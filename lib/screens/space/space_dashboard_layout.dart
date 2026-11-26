@@ -298,7 +298,12 @@ extension _SpaceDashboardLayout on _RelationshipSpacePageState {
           [
             if (daysTogether != null)
               '$daysTogether day${daysTogether == 1 ? '' : 's'} together',
-            live ?? 'since ${_closeSince()}',
+            // (a phone has room for one of them: "since …" was cut to
+            // "since Aug 14, …" — the days already tell it there)
+            if (live != null)
+              live
+            else if (roomy || daysTogether == null)
+              'since ${_closeSince()}',
           ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

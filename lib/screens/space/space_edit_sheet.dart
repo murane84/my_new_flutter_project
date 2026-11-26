@@ -189,6 +189,66 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
     });
   }
 
+  /// A background control (shared with Appearance), in the Space's colour.
+  Widget _bgSlider(ColorScheme scheme, Color accent,
+      {required IconData icon,
+      required String title,
+      required ValueNotifier<double> value,
+      required ValueChanged<double> onChanged,
+      required String low,
+      required String high}) {
+    final ink = readableTint(accent, _cardColor(scheme));
+    return ValueListenableBuilder<double>(
+      valueListenable: value,
+      builder: (_, v, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: ink),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(title,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface)),
+              ),
+              Text('${(v * 100).round()}%',
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w800, color: ink)),
+            ],
+          ),
+          Row(
+            children: [
+              Text(low,
+                  style: TextStyle(
+                      fontSize: 11.5, color: scheme.onSurfaceVariant)),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 5,
+                    activeTrackColor: accent,
+                    thumbColor: accent,
+                    inactiveTrackColor: accent.withValues(alpha: 0.16),
+                    overlayColor: accent.withValues(alpha: 0.12),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 16),
+                  ),
+                  child: Slider(value: v, onChanged: onChanged),
+                ),
+              ),
+              Text(high,
+                  style: TextStyle(
+                      fontSize: 11.5, color: scheme.onSurfaceVariant)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   /// A tiny live preview of a pattern background in [accent].
   Widget _patternThumb(
       ColorScheme scheme, Color accent, String style, IconData icon) {
@@ -253,7 +313,9 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
                   duration: Motion.quick,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
+                    // (the Space's tint on the surface, like the cards)
+                    color: Color.alphaBlend(
+                        accent.withValues(alpha: 0.08), scheme.surface),
                     borderRadius: BorderRadius.circular(Radii.lg),
                     border: Border.all(
                       color: selected
@@ -508,15 +570,22 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
               ),
             ),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  veil.withValues(alpha: isDark ? 0.52 : 0.64),
-                  veil.withValues(alpha: isDark ? 0.44 : 0.54),
-                ],
+          // The page's own veil (it follows Photo clarity), so what you
+          // set here is what Our Space shows.
+          ValueListenableBuilder<double>(
+            valueListenable: wallpaperClarity,
+            builder: (_, _, _) => DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    veil.withValues(
+                        alpha: wallpaperVeilAlpha(isDark ? 0.46 : 0.58)),
+                    veil.withValues(
+                        alpha: wallpaperVeilAlpha(isDark ? 0.34 : 0.42)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -550,7 +619,10 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
                 'watermark' => AlutaWatermarkWallpaper(
                     tint: accent, isDark: isDark, strength: v),
                 'default' => AlutaDoodleWallpaper(
-                    tint: accent, isDark: isDark, base: scheme.surface),
+                    tint: accent,
+                    isDark: isDark,
+                    base: scheme.surface,
+                    strength: v),
                 _ => CustomPaint(
                     painter: RomanticPatternPainter(
                       color: accent.withValues(
@@ -713,6 +785,32 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
                     (_bgUrl ?? '').startsWith('/attachments/')),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          // The same two controls as Appearance (shared with your chats):
+          // a pattern's colour strength, or a photo's clarity — whichever
+          // this background uses, live on the page behind.
+          if ((_bgUrl ?? '').isEmpty)
+            _bgSlider(scheme, accent,
+                icon: Icons.format_color_fill_rounded,
+                title: 'Pattern strength',
+                value: motifStrength,
+                onChanged: setMotifStrength,
+                low: 'Soft',
+                high: 'Bold')
+          else
+            _bgSlider(scheme, accent,
+                icon: Icons.wallpaper_rounded,
+                title: 'Photo clarity',
+                value: wallpaperClarity,
+                onChanged: setWallpaperClarity,
+                low: 'Faint',
+                high: 'Clear'),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('Also changes your chat wallpapers.',
+                style: TextStyle(
+                    fontSize: 11.5, color: scheme.onSurfaceVariant)),
           ),
             ],
           ));

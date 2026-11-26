@@ -552,8 +552,8 @@ class _BackdropSlidersCard extends StatelessWidget {
       onChanged: setMotifStrength,
       low: 'Soft',
       high: 'Bold',
-      guide: 'How rich the theme-colour backdrops look — the Motif hearts '
-          'and the Aluta Watermark.',
+      guide: 'How rich the theme-colour patterns look — Default, Motif and '
+          'Watermark, in your chats and Our Space.',
     );
 
     return DecoratedBox(

@@ -357,10 +357,12 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
     }
     // "Default": the chat's music doodle, in this Space's colour.
     if (_space['background_style'] == 'default') {
-      return AlutaDoodleWallpaper(
-          tint: _accent,
-          isDark: Theme.of(context).brightness == Brightness.dark,
-          base: scheme.surface);
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return ValueListenableBuilder<double>(
+        valueListenable: motifStrength,
+        builder: (_, v, _) => AlutaDoodleWallpaper(
+            tint: _accent, isDark: isDark, base: scheme.surface, strength: v),
+      );
     }
     Widget glow(double size, double alpha) => Container(
           width: size,

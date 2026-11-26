@@ -10,7 +10,12 @@ class AlutaDoodleWallpaper extends StatelessWidget {
     required this.tint,
     required this.isDark,
     this.base,
+    this.strength = 0.6,
   });
+
+  /// 0..1 — the Appearance "theme colour strength" slider, shared with the
+  /// Motif and the Watermark (so all three patterns answer the same control).
+  final double strength;
 
   /// The colour the doodles take on (lifted towards white on dark).
   final Color tint;
@@ -28,7 +33,8 @@ class AlutaDoodleWallpaper extends StatelessWidget {
             (isDark ? const Color(0xFF141011) : const Color(0xFFF3ECEA)),
       ),
       child: CustomPaint(
-        painter: _DoodlePainter(isDark: isDark, tint: tint),
+        painter: _DoodlePainter(
+            isDark: isDark, tint: tint, strength: strength.clamp(0.0, 1.0)),
         size: Size.infinite,
       ),
     );
@@ -38,7 +44,9 @@ class AlutaDoodleWallpaper extends StatelessWidget {
 class _DoodlePainter extends CustomPainter {
   final bool isDark;
   final Color tint;
-  const _DoodlePainter({required this.isDark, required this.tint});
+  final double strength;
+  const _DoodlePainter(
+      {required this.isDark, required this.tint, required this.strength});
 
   static const List<IconData> _icons = [
     Icons.music_note_rounded,
@@ -56,7 +64,9 @@ class _DoodlePainter extends CustomPainter {
     // Very low alpha keeps it a whisper behind the bubbles. On dark, the
     // theme colour lifted towards white (as the Motif and Watermark do).
     final ink = isDark ? Color.lerp(tint, Colors.white, 0.35)! : tint;
-    final color = ink.withAlpha(isDark ? 14 : 15);
+    // (the same curve as the Watermark: ~the old fixed look at the default)
+    final a = (isDark ? 0.055 : 0.059) * (0.55 + strength * 0.9);
+    final color = ink.withValues(alpha: a.clamp(0.0, 1.0));
     const cell = 66.0;
     var i = 0;
     for (double y = 0; y < size.height + cell; y += cell) {
@@ -95,5 +105,5 @@ class _DoodlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DoodlePainter old) =>
-      old.isDark != isDark || old.tint != tint;
+      old.isDark != isDark || old.tint != tint || old.strength != strength;
 }

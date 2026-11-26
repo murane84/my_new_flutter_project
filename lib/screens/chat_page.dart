@@ -8107,8 +8107,11 @@ class _ChatPageState extends State<ChatPage>
                               bottomInset: 64),
                         );
                       }
-                      return AlutaDoodleWallpaper(
-                          isDark: isDark, tint: scheme.primary);
+                      return ValueListenableBuilder<double>(
+                        valueListenable: motifStrength,
+                        builder: (_, v, _) => AlutaDoodleWallpaper(
+                            isDark: isDark, tint: scheme.primary, strength: v),
+                      );
                     },
                   ),
                 ),

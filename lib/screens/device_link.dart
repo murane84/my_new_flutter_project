@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,17 +17,12 @@ import '../utils/popup_shell.dart';
 import '../utils/readable.dart' show accentInk;
 import '../utils/radii.dart';
 import '../utils/motion.dart';
+import '../utils/this_device.dart';
 
-/// A friendly label + platform tag for THIS device (used when it links itself).
-({String label, String platform}) _describeThisDevice() {
-  if (kIsWeb) return (label: 'Web browser', platform: 'web');
-  if (Platform.isWindows) return (label: 'Windows PC', platform: 'windows');
-  if (Platform.isMacOS) return (label: 'Mac', platform: 'macos');
-  if (Platform.isLinux) return (label: 'Linux PC', platform: 'linux');
-  if (Platform.isAndroid) return (label: 'Android device', platform: 'android');
-  if (Platform.isIOS) return (label: 'iPhone/iPad', platform: 'ios');
-  return (label: 'Computer', platform: 'desktop');
-}
+/// A friendly label + platform tag for THIS device (used when it links
+/// itself) — the same naming as every other sign-in (utils/this_device).
+({String label, String platform}) _describeThisDevice() =>
+    describeThisDevice();
 
 // QR payload wrapper so the phone scanner only reacts to Aluta link codes.
 const String _linkPrefix = 'aluta://link/';
@@ -324,11 +317,17 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
         sent = await SealHandover.instance.send(code: code, computerPub: pub);
         if (!mounted) return;
       }
+      final bumped = (res['signed_out_device'] ?? '').toString().trim();
       showToast(
           context,
-          sent
-              ? 'Computer linked — your chats are on their way there.'
-              : 'Computer linked — you’re signed in there now.',
+          [
+            sent
+                ? 'Computer linked — your chats are on their way there.'
+                : 'Computer linked — you’re signed in there now.',
+            // Past the limit, the device used least recently made room.
+            if (bumped.isNotEmpty)
+              '$bumped was signed out to make room (5 devices at most).',
+          ].join(' '),
           type: ToastType.success);
       Navigator.of(context).pop(true);
     } else {
@@ -528,6 +527,81 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
     }
   }
 
+  bool _signingOutOthers = false;
+
+  /// "N of 5 devices" and, with others signed in, one way to end them all.
+  Widget _footer(ColorScheme scheme) {
+    final others = _devices.where((d) => d['current'] != true).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+              '${_devices.length} of 5 devices · each one signs in on its own; '
+              'a new one past 5 signs out the one used least recently.',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          if (others > 0) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _signingOutOthers ? null : _signOutOthers,
+              icon: _signingOutOthers
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(Icons.logout_rounded, color: scheme.error, size: 18),
+              label: Text('Sign out all other devices',
+                  style: TextStyle(color: scheme.error)),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: scheme.error.withAlpha(90)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Radii.lg)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _signOutOthers() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Sign out all other devices?'),
+        content: const Text(
+            'Every device except this one will be signed out right away.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dctx, true),
+              child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _signingOutOthers = true);
+    final n = await ApiService().revokeOtherDevices();
+    if (!mounted) return;
+    setState(() => _signingOutOthers = false);
+    if (n == null) {
+      showToast(context, 'Couldn’t sign them out — try again',
+          type: ToastType.error);
+      return;
+    }
+    showToast(
+        context,
+        n == 0
+            ? 'No other devices were signed in'
+            : '$n device${n == 1 ? '' : 's'} signed out',
+        type: ToastType.success);
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -563,13 +637,14 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                 Icon(Icons.devices_other_rounded,
                     size: 56, color: scheme.outlineVariant),
                 const SizedBox(height: 12),
-                Text('No linked computers',
+                Text('No other devices',
                     style: TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 Text(
-                  'Log in on a computer by scanning its QR from the '
-                  'menu → “Link a computer”.',
+                  'Sign in on another phone or a computer with your '
+                  'password, or scan its QR from the menu → “Link a '
+                  'computer”. Up to 5 devices at once.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
@@ -585,10 +660,11 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
         shrinkWrap: true,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: _devices.length,
+        itemCount: _devices.length + 1,
         separatorBuilder: (_, _) => Divider(
             height: 1, color: scheme.outlineVariant.withAlpha(70)),
         itemBuilder: (_, i) {
+          if (i == _devices.length) return _footer(scheme);
           final d = _devices[i];
           final id = (d['id'] as num?)?.toInt() ?? -1;
           final platform = (d['platform'] ?? '').toString();

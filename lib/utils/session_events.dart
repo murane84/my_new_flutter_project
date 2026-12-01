@@ -10,6 +10,10 @@ class SessionEvents {
 
   final ValueNotifier<bool> expired = ValueNotifier<bool>(false);
 
+  /// A sign-in that went past the device limit signed out the device used
+  /// least recently: its name, for one toast once Home is up.
+  String? signedOutToMakeRoom;
+
   void markExpired() {
     if (!expired.value) expired.value = true;
   }

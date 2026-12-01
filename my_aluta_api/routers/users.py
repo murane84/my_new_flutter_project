@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime, timezone
@@ -186,10 +186,25 @@ def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 
+def _sid_of_request(request: Request):
+    """The device session (sid) of the token on [request], if any."""
+    auth = (request.headers.get("authorization") or "")
+    tok = auth[7:] if auth.lower().startswith("bearer ") else ""
+    if not tok:
+        return None
+    try:
+        from jose import jwt as _jwt
+        from config import SECRET_KEY, ALGORITHM
+        return _jwt.decode(tok, SECRET_KEY, algorithms=[ALGORITHM]).get("sid")
+    except Exception:
+        return None
+
+
 # Update own profile: username / phone / password. Email is immutable.
 @router.patch("/users/me/update", response_model=UserOut, tags=["Users"])
 def update_profile(
     payload: schemas.UserUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -238,6 +253,11 @@ def update_profile(
             raise HTTPException(status_code=400, detail="Current password is incorrect")
         current_user.hashed_password = get_password_hash(payload.new_password)
         current_user.must_change_password = False
+        # A new password signs out every OTHER device (this one stays), like
+        # a reset does — someone with the old one is out.
+        import device_sessions as sessions
+        sessions.revoke_all(db, current_user.id,
+                            keep_sid=_sid_of_request(request))
 
     db.commit()
     db.refresh(current_user)

@@ -64,6 +64,8 @@ def main() -> int:
         user.hashed_password = hash_password(new_pw)
         user.must_change_password = True   # force a change at next sign-in
         user.refresh_token = None          # sign out existing sessions
+        import device_sessions as sessions
+        sessions.revoke_all(db, user.id)   # linked devices too
         db.commit()
         print(f"OK — password reset for user #{user.id} "
               f"(username={user.username}, email={user.email}, "

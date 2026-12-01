@@ -85,19 +85,23 @@ def _set_password(db: Session, user: User, new_password: str) -> None:
                             detail="New password must be at least 6 characters.")
     user.hashed_password = get_password_hash(new_password)
     user.refresh_token = None  # kick any lingering sessions
+    import device_sessions as sessions
+    sessions.revoke_all(db, user.id)  # linked devices too
     db.commit()
 
 
-def _complete_session(db: Session, user: User) -> dict:
-    """Mark the user online and mint a token pair (shared by sign-in paths)."""
+def _complete_session(db: Session, user: User, request: Request) -> dict:
+    """Mark the user online and give this device its own session (shared by
+    sign-in paths; device_sessions.py) — another device stays signed in."""
     user.is_online = True
     user.last_login = datetime.now(timezone.utc)
-    access_token, refresh_token = create_tokens(user.email)
-    user.refresh_token = refresh_token
-    db.commit()
+    import device_sessions as sessions
+    s = sessions.start(db, user, request)
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
+        "access_token": s["access_token"],
+        "refresh_token": s["refresh_token"],
+        **({"signed_out_device": s["signed_out_device"]}
+           if s.get("signed_out_device") else {}),
         "token_type": "bearer",
         "email": user.email,
         "username": user.username,
@@ -326,7 +330,8 @@ def oz_signin_status(challenge_id: str = Query(...)):
 
 
 @router.post("/signin/complete")
-def oz_signin_complete(payload: ChallengeOnly, db: Session = Depends(get_db)):
+def oz_signin_complete(payload: ChallengeOnly, request: Request,
+                       db: Session = Depends(get_db)):
     try:
         res = oz.consume(payload.challenge_id)
     except oz.OzAuthError:
@@ -342,7 +347,7 @@ def oz_signin_complete(payload: ChallengeOnly, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=400,
                             detail="Account not found for this approval.")
-    out = _complete_session(db, user)
+    out = _complete_session(db, user, request)
     if payload.trust:
         out["trust_token"] = issue_trust(db, user)
     return out
@@ -373,7 +378,8 @@ def oz_twostep(payload: TwoStepSet, db: Session = Depends(get_db),
 
 
 @router.post("/twostep/code")
-def oz_twostep_code(payload: TwoStepCode, db: Session = Depends(get_db)):
+def oz_twostep_code(payload: TwoStepCode, request: Request,
+                    db: Session = Depends(get_db)):
     """Finish a two-step sign-in with an Ozilane offline code or a backup code
     when the phone can't approve. The password is re-checked here."""
     user = get_user_by_email(db, payload.email)
@@ -393,7 +399,7 @@ def oz_twostep_code(payload: TwoStepCode, db: Session = Depends(get_db)):
                                 detail=f"Too many tries. Locked for {locked} "
                                        f"minutes.")
         raise HTTPException(status_code=400, detail="Invalid or expired code.")
-    out = _complete_session(db, user)
+    out = _complete_session(db, user, request)
     if payload.trust:
         out["trust_token"] = issue_trust(db, user)
     return out

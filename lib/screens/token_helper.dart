@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -170,3 +172,22 @@ Map<String, String> mediaAuthHeaders(String url) {
   }
   return const {};
 }
+
+/// The device session id (`sid`) inside a JWT — which of the account's
+/// signed-in devices a token belongs to. Null for an older sign-in.
+String? sessionIdOf(String? jwt) {
+  if (jwt == null) return null;
+  final parts = jwt.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final p = base64Url.normalize(parts[1]);
+    final m = jsonDecode(utf8.decode(base64Url.decode(p)));
+    final sid = m is Map ? m['sid'] : null;
+    return sid is String && sid.isNotEmpty ? sid : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// This device's own session id (from the saved access token).
+Future<String?> mySessionId() async => sessionIdOf(await getToken());

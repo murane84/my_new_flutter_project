@@ -88,7 +88,7 @@ def _mine(db: Session, me: User, device_id: str) -> E2eeDevice:
 
 
 def _sid_of(token: str):
-    """The linked-computer session id in this token (None on a phone)."""
+    """The device session id in this token (None on an older sign-in)."""
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]).get("sid")
     except JWTError:
@@ -154,9 +154,16 @@ def post_prekeys(body: PreKeysIn, db: Session = Depends(get_db),
 
 @router.get("/prekeys/count")
 def prekey_count(device_id: str, db: Session = Depends(get_db),
+                 token: str = Depends(oauth2_scheme),
                  me: User = Depends(get_current_user)):
     d = _mine(db, me, device_id)
     d.last_seen_at = datetime.now(timezone.utc)
+    # Every sign-in is its own session now: keep this install's keys tied to
+    # the session it's signed in with (asked on every app start), so signing
+    # that device out takes its keys too.
+    sid = _sid_of(token)
+    if sid and d.sid != sid:
+        d.sid = sid
     n = db.query(E2eePreKey).filter(E2eePreKey.device_pk == d.id).count()
     db.commit()
     return {"count": n, "spk_id": d.spk_id}

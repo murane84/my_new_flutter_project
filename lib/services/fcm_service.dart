@@ -15,7 +15,7 @@ import 'live_session_service.dart' show activeLiveSession;
 import 'notif_service.dart';
 import '../widgets/reply_banner.dart';
 import '../screens/api_service.dart';
-import '../screens/token_helper.dart' show getToken;
+import '../screens/token_helper.dart' show getToken, mySessionId;
 import '../utils/app_config.dart';
 import '../utils/session_events.dart';
 import '../e2ee/seal_ingress.dart';
@@ -371,6 +371,20 @@ Future<void> handleFcmData(Map<String, dynamic> data,
         id: alutaNotifId('update_nudge', from),
         payload: {'kind': 'app_update'},
         actions: const [(kOpen, 'Update')],
+      );
+    } else if (type == 'new_signin') {
+      // Another device signed in to my account (never this one itself).
+      if (foreground) return; // (Home shows it live)
+      final sid = (data['sid'] ?? '').toString();
+      if (sid.isNotEmpty && sid == await mySessionId()) return;
+      await showAlutaNotification(
+        channel: alutaTeamChannel,
+        title: (data['title'] ?? 'New sign-in 🔐').toString(),
+        body: (data['body'] ?? 'A new device signed in to your Aluta.')
+            .toString(),
+        id: alutaNotifId('new_signin', sid),
+        payload: {'kind': 'devices'},
+        actions: const [(kOpen, 'Open')],
       );
     } else if (type == 'partner_updated') {
       // The partner I invited is on the new version now.

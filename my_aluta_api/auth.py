@@ -352,16 +352,18 @@ def login_user(user: UserLogin, request: Request, db: Session = Depends(get_db))
     if step:
         return {"two_step_required": True, "email": db_user.email, **step}
 
-    # Normal completion.
+    # Normal completion: this device gets its own session (device_sessions.py) —
+    # signing in here never signs another device out.
     db_user.is_online = True
     db_user.last_login = datetime.now(timezone.utc)
     update_last_seen(db_user.id, db)
-    access_token, refresh_token = create_tokens(db_user.email)
-    db_user.refresh_token = refresh_token
-    db.commit()
+    import device_sessions as sessions
+    s = sessions.start(db, db_user, request)
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
+        "access_token": s["access_token"],
+        "refresh_token": s["refresh_token"],
+        **({"signed_out_device": s["signed_out_device"]}
+           if s.get("signed_out_device") else {}),
         "token_type": "bearer",
         "email": db_user.email,
         "username": db_user.username,
@@ -410,10 +412,27 @@ def refresh_access_token(
     return {"access_token": new_access_token, "token_type": "bearer"}
 
 @router.post("/logout")
-def logout_user(db: Session = Depends(get_db), current_user: User = Depends(get_active_user)):
+def logout_user(db: Session = Depends(get_db),
+                token: str = Depends(oauth2_scheme),
+                current_user: User = Depends(get_current_user)):
+    """Sign THIS device out: its session ends (others stay signed in). A
+    token from before sessions (no sid) ends the account's old shared
+    refresh token, as before."""
     current_user.is_online = False
     current_user.last_seen = datetime.now(timezone.utc)
-    current_user.refresh_token = None
+    try:
+        sid = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]).get("sid")
+    except JWTError:
+        sid = None
+    if sid:
+        import device_sessions as sessions
+        s = db.query(DeviceSession).filter(
+            DeviceSession.sid == sid,
+            DeviceSession.user_id == current_user.id).first()
+        if s and not s.revoked:
+            sessions.revoke(db, s)
+    else:
+        current_user.refresh_token = None
     db.commit()
     return {"message": f"{current_user.username} logged out successfully."}
 
@@ -557,6 +576,8 @@ def password_reset(payload: PasswordReset, db: Session = Depends(get_db)):
     user.hashed_password = get_password_hash(new_pw)
     # Invalidate any lingering session so a thief with the old password is out.
     user.refresh_token = None
+    import device_sessions as sessions
+    sessions.revoke_all(db, user.id)
     db.commit()
     return {"message": "Password updated. Sign in with your new password."}
 
@@ -651,6 +672,8 @@ def password_reset_confirm(payload: EmailCodeReset, db: Session = Depends(get_db
 
     user.hashed_password = get_password_hash(new_pw)
     user.refresh_token = None
+    import device_sessions as sessions
+    sessions.revoke_all(db, user.id)  # every device, linked ones too
     rec.used = True
     db.commit()
     return {"message": "Password updated. Sign in with your new password."}
@@ -770,6 +793,16 @@ def link_approve(
         label=(link.device_label or "Computer"),
         platform=(link.device_platform or "desktop"),
     )
+    # The same limit as every sign-in: past it, the device used least
+    # recently is signed out (and named in the answer).
+    import device_sessions as sessions
+    others = sessions.active(db, current_user.id)
+    bumped = None
+    if len(others) >= sessions.MAX_SESSIONS:
+        oldest = min(others, key=lambda s: s.last_seen_at or s.created_at
+                     or now)
+        bumped = oldest.label or "A device"
+        sessions.revoke(db, oldest)
     db.add(session)
     access_token, refresh_token = create_tokens(current_user.email, sid=sid)
     link.user_id = current_user.id
@@ -787,6 +820,7 @@ def link_approve(
         link.expires_at = now + e2ee_handover.WAIT
     db.commit()
     return {"ok": True, "linked_as": current_user.username,
+            **({"signed_out_device": bumped} if bumped else {}),
             **({"seal_pub": link.seal_pub} if handover else {})}
 
 
@@ -841,15 +875,33 @@ def revoke_device(
     )
     if not s:
         raise HTTPException(status_code=404, detail="Device not found")
-    s.revoked = True
-    # Its end-to-end keys go with it: friends stop sealing for a computer
-    # that can no longer sign in.
-    from models import E2eeDevice
-    db.query(E2eeDevice).filter(E2eeDevice.user_id == current_user.id,
-                                E2eeDevice.sid == s.sid).delete(
-        synchronize_session=False)
+    # Its end-to-end keys go with it (friends stop sealing for a device that
+    # can no longer sign in), and if it's connected it leaves at once.
+    import device_sessions as sessions
+    sessions.revoke(db, s)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/devices/revoke-others")
+def revoke_other_devices(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Sign out every device but this one."""
+    try:
+        sid = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]).get("sid")
+    except JWTError:
+        sid = None
+    import device_sessions as sessions
+    n = sessions.revoke_all(db, current_user.id, keep_sid=sid)
+    if not sid:
+        # This device is on an older sign-in (no session of its own): the
+        # account's shared refresh token stays with it.
+        pass
+    db.commit()
+    return {"ok": True, "signed_out": n}
 
 
 @router.get("/link/poll")

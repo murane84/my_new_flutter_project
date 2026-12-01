@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'user.dart';
 import '../utils/app_config.dart';
 import '../utils/session_events.dart';
+import '../utils/this_device.dart';
 import '../services/biometric_service.dart';
 import '../services/story_posting.dart';
 import '../services/media_store.dart';
@@ -627,7 +628,9 @@ class ApiService {
     try {
       final resp = await http.post(
         Uri.parse('${await _baseUrl}/auth/ozilane/signin/complete'),
-        headers: {'Content-Type': 'application/json'},
+        // (which device this is: it gets its own session)
+        headers: {'Content-Type': 'application/json',
+            ...await thisDeviceHeaders()},
         body: jsonEncode({'challenge_id': challengeId, 'trust': trust}),
       );
       final b = _tryDecode(resp.body);
@@ -636,6 +639,7 @@ class ApiService {
         final refresh = (b['refresh_token'] ?? '').toString();
         if (token.isNotEmpty) await saveToken(token);
         if (refresh.isNotEmpty) await saveRefreshToken(refresh);
+        _noteSignedOutToMakeRoom(b);
         if (b['trust_token'] != null) {
           await saveTrustToken(b['trust_token'].toString());
         }
@@ -697,7 +701,8 @@ class ApiService {
     try {
       final resp = await http.post(
         Uri.parse('${await _baseUrl}/auth/ozilane/twostep/code'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json',
+            ...await thisDeviceHeaders()},
         body: jsonEncode({
           'email': email,
           'password': password,
@@ -712,6 +717,7 @@ class ApiService {
         final refresh = (b['refresh_token'] ?? '').toString();
         if (token.isNotEmpty) await saveToken(token);
         if (refresh.isNotEmpty) await saveRefreshToken(refresh);
+        _noteSignedOutToMakeRoom(b);
         if (b['trust_token'] != null) {
           await saveTrustToken(b['trust_token'].toString());
         }
@@ -769,7 +775,8 @@ class ApiService {
       final trust = await getTrustToken();
       final response = await http.post(
         Uri.parse('${await _baseUrl}/auth/login'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json',
+            ...await thisDeviceHeaders()},
         body: jsonEncode({
           'email': email,
           'password': password,
@@ -797,6 +804,7 @@ class ApiService {
         if (refresh.isNotEmpty) {
           await saveRefreshToken(refresh);
         }
+        _noteSignedOutToMakeRoom(data);
         return {
           'success': true,
           'username': data['username'] ?? '',
@@ -944,6 +952,31 @@ class ApiService {
     } catch (e) {
       _logger.e('listDevices exception: $e');
       return [];
+    }
+  }
+
+  /// Past the device limit, a sign-in signs out the device used least
+  /// recently: Home says which, once.
+  void _noteSignedOutToMakeRoom(Map b) {
+    final who = (b['signed_out_device'] ?? '').toString().trim();
+    if (who.isNotEmpty) SessionEvents.instance.signedOutToMakeRoom = who;
+  }
+
+  /// Sign out every device but this one. Returns how many, or null.
+  Future<int?> revokeOtherDevices() async {
+    try {
+      final token = await _getToken();
+      if (token == null) return null;
+      final resp = await http.post(
+        Uri.parse('${await _baseUrl}/auth/devices/revoke-others'),
+        headers: _authHeaders(token),
+      );
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final b = jsonDecode(resp.body);
+      return b is Map ? (b['signed_out'] as num?)?.toInt() ?? 0 : 0;
+    } catch (e) {
+      _logger.e('revokeOtherDevices exception: $e');
+      return null;
     }
   }
 

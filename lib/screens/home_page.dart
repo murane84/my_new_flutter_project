@@ -835,6 +835,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // When the token genuinely expires (server returns 401/403), sign out to a
     // fresh login instead of leaving the user stuck offline.
     SessionEvents.instance.expired.addListener(_onSessionExpired);
+    // A sign-in past the device limit signed the least-used device out:
+    // say which, once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final who = SessionEvents.instance.signedOutToMakeRoom;
+      if (who == null || !mounted) return;
+      SessionEvents.instance.signedOutToMakeRoom = null;
+      showToast(context, '$who was signed out to make room — 5 devices at most',
+          type: ToastType.info, duration: const Duration(seconds: 4));
+    });
     // Screenshot / photo shared into Aluta → surface the "pick a chat to send"
     // banner and react if one arrives while Home is already open.
     ShareInbox.instance.addListener(_onSharePending);
@@ -2667,6 +2676,32 @@ class HomePageState extends rp.ConsumerState<HomePage>
       return;
     }
     // A friend opened a live "Listening Room" → surface a drop-in card in the
+    // Another device just signed in to my account (each sign-in is its own
+    // session): tell this one, so a sign-in that wasn't me is seen at once.
+    if (type == 'new_signin') {
+      final data = (event['data'] as Map?) ?? const {};
+      unawaited(mySessionId().then((mine) {
+        if (!mounted || data['sid'] == mine) return;
+        showToast(
+            context,
+            '🔐 ${(data['line'] ?? 'New sign-in').toString()} — not you? '
+            'Menu → Linked devices',
+            type: ToastType.info,
+            duration: const Duration(seconds: 5));
+      }));
+      return;
+    }
+    // A device was signed out (from another device, a password change…):
+    // if it's this one, end here now rather than at the next request.
+    if (type == 'session_revoked') {
+      final sids = ((event['data'] as Map?)?['sids'] as List?) ?? const [];
+      unawaited(mySessionId().then((mine) {
+        if (mine != null && sids.contains(mine)) {
+          SessionEvents.instance.markExpired();
+        }
+      }));
+      return;
+    }
     // Live Room slot. (Ignore my own room echoed back to me.)
     if (type == 'live_room_available') {
       final data = (event['data'] as Map?) ?? const {};

@@ -1511,6 +1511,8 @@ def admin_user_reset(user_id: int, payload: UserActionIn,
     u.hashed_password = get_password_hash(temp)
     u.must_change_password = True
     u.refresh_token = None
+    import device_sessions as sessions
+    sessions.revoke_all(db, u.id)  # every device, linked ones too
     c = _control(db, u.id)
     c.signed_out_at = _now()
     _save_control(db, c)
@@ -1573,6 +1575,8 @@ def admin_user_delete(user_id: int, payload: UserActionIn,
     c.delete_after = _now() + DELETE_FREEZE
     c.reason = (payload.reason or "").strip()[:200] or None
     u.refresh_token = None
+    import device_sessions as sessions
+    sessions.revoke_all(db, u.id)
     _save_control(db, c)
     _audit(db, "user_delete_scheduled", user_id=ctx.user.id,
            device_id=ctx.device.id, target=f"user:{u.id}",

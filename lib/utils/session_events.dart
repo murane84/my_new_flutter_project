@@ -14,6 +14,10 @@ class SessionEvents {
   /// least recently: its name, for one toast once Home is up.
   String? signedOutToMakeRoom;
 
+  /// Why the session ended, when it's known (this device was signed out
+  /// from another one) — the sign-out toast says it instead of "expired".
+  String? endedBecause;
+
   void markExpired() {
     if (!expired.value) expired.value = true;
   }

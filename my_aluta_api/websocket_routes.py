@@ -334,6 +334,9 @@ def _authenticate_ws(token: Optional[str], user_id: int) -> Optional[User]:
     import account_control
     if account_control.check(user.id, payload.get("iat")):
         return None  # paused / being deleted / signed out everywhere
+    import device_sessions
+    if not device_sessions.token_alive(payload):
+        return None  # this device was signed out (Linked devices)
     return user
 
 

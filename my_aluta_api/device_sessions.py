@@ -78,6 +78,21 @@ def describe(request) -> tuple[str, str]:
     return (label or "Device", platform)
 
 
+def token_alive(payload: dict) -> bool:
+    """For the sockets (which don't go through auth's request check): a
+    token bound to a device session is good only while that session is."""
+    sid = (payload or {}).get("sid")
+    if not sid:
+        return True  # an older sign-in (the shared refresh token)
+    from database import SessionLocal
+    db = SessionLocal()
+    try:
+        s = db.query(DeviceSession).filter(DeviceSession.sid == sid).first()
+        return bool(s and not s.revoked)
+    finally:
+        db.close()
+
+
 def active(db: Session, user_id: int) -> list[DeviceSession]:
     return (db.query(DeviceSession)
             .filter(DeviceSession.user_id == user_id,

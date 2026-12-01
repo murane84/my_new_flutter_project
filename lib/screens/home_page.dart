@@ -1143,8 +1143,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
     // Best-effort tell the user why they're back at login.
     if (mounted) {
-      showToast(context, 'Your session expired — please sign in again',
-          type: ToastType.info, duration: const Duration(seconds: 3));
+      final why = SessionEvents.instance.endedBecause;
+      SessionEvents.instance.endedBecause = null;
+      showToast(
+          context,
+          why ?? 'Your session expired — please sign in again',
+          type: ToastType.info,
+          duration: const Duration(seconds: 3));
     }
 
     await ApiService().logoutUser();
@@ -2697,6 +2702,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final sids = ((event['data'] as Map?)?['sids'] as List?) ?? const [];
       unawaited(mySessionId().then((mine) {
         if (mine != null && sids.contains(mine)) {
+          SessionEvents.instance.endedBecause =
+              'This device was signed out of your Aluta';
           SessionEvents.instance.markExpired();
         }
       }));

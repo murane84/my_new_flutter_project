@@ -447,6 +447,14 @@ def _authenticate_ws(token: Optional[str], user_id: int) -> Optional[User]:
         db.close()
     if not user or user.id != user_id:
         return None
+    # The same gates as the chat socket: a paused / signed-out-everywhere
+    # account, or a device signed out from Linked devices, can't join.
+    import account_control
+    if account_control.check(user.id, payload.get("iat")):
+        return None
+    import device_sessions
+    if not device_sessions.token_alive(payload):
+        return None
     return user
 
 

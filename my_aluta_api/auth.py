@@ -819,6 +819,9 @@ def link_approve(
     if handover:
         link.expires_at = now + e2ee_handover.WAIT
     db.commit()
+    # Like every sign-in: the account's devices hear of it.
+    sessions._announce(current_user.id, sid, session.label, session.platform,
+                       True)
     return {"ok": True, "linked_as": current_user.username,
             **({"signed_out_device": bumped} if bumped else {}),
             **({"seal_pub": link.seal_pub} if handover else {})}

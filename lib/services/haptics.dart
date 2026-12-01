@@ -46,13 +46,13 @@ class Haptics {
   Future<void> setEnabled(bool v) async {
     enabled.value = v;
     await _save(_kOn, v);
-    if (v) HapticFeedback.selectionClick(); // feel what you just enabled
+    if (v && supported) HapticFeedback.selectionClick(); // feel it
   }
 
   Future<void> setTabs(bool v) async {
     tabs.value = v;
     await _save(_kTabs, v);
-    if (v && enabled.value) HapticFeedback.selectionClick();
+    if (v && enabled.value && supported) HapticFeedback.selectionClick();
   }
 
   Future<void> _save(String k, bool v) async {
@@ -66,7 +66,10 @@ class Haptics {
   /// Read the saved choice now (call once at start-up).
   static Future<void> init() => instance._load();
 
-  static bool get _on => instance.enabled.value;
+  // Only where there's something to vibrate (as Appearance shows the switch):
+  // on the web, a buzz before the first tap is blocked by the browser and
+  // logged as an error.
+  static bool get _on => supported && instance.enabled.value;
 
   /// Switching a tab / section — one light tick, on every tab bar alike.
   static Future<void> tab() async {

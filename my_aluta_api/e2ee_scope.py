@@ -508,8 +508,15 @@ def history_needs(conversation_id: int, device_id: str,
                   me: User = Depends(get_current_user)):
     """For a group that shares its history: the members who joined after some
     of its messages were sealed, per older scope this device holds a key of —
-    with their devices, so this device can hand them those keys."""
-    members = _sharing_group(db, conversation_id, me)
+    with their devices, so this device can hand them those keys.
+    A group that keeps its history simply needs nothing (the app asks on
+    every group it opens: not an error)."""
+    try:
+        members = _sharing_group(db, conversation_id, me)
+    except HTTPException as e:
+        if e.status_code == 403:
+            return {"needs": []}
+        raise
     out = []
     for scope in _group_scopes(db, conversation_id):
         try:

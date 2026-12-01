@@ -1114,8 +1114,10 @@ class ApiService {
         // Full server logout can revoke the refresh token, so only call it when
         // we are NOT keeping that token for fingerprint re-login.
         if (!keepForBiometric) {
+          // (it lives under /auth — the old "/logout" answered 405, so a
+          // sign-out never revoked this device's refresh token)
           await http.post(
-            Uri.parse('${await _baseUrl}/logout'),
+            Uri.parse('${await _baseUrl}/auth/logout'),
             headers: _authHeaders(token),
           );
         }
@@ -1138,14 +1140,35 @@ class ApiService {
   bool _refreshRejected = false;
   bool get refreshWasRejected => _refreshRejected;
 
+  // App-wide (ApiService is made per call): one refresh at a time — a burst
+  // of expired calls shares it instead of each hitting /auth/refresh — and a
+  // refresh token the server refused is never sent again (a new sign-in
+  // brings a new one). The session's end is announced once, from here.
+  static Future<(bool, bool)>? _refreshing;
+  static String? _refusedRefresh;
+
   Future<bool> refreshAccessToken() async {
+    final running = _refreshing;
+    final (ok, rejected) = await (running ?? (_refreshing = _refreshOnce()));
+    if (running == null) _refreshing = null;
+    _refreshRejected = rejected;
+    if (rejected) SessionEvents.instance.markExpired();
+    return ok;
+  }
+
+  /// (refreshed, the server refused the session)
+  Future<(bool, bool)> _refreshOnce() async {
+    final refresh = await getRefreshToken();
+    if (refresh == null || refresh.isEmpty) return (false, true);
+    if (refresh == _refusedRefresh) return (false, true);
+    final ok = await _refreshCall(refresh);
+    if (_refreshRejected) _refusedRefresh = refresh;
+    return (ok, _refreshRejected);
+  }
+
+  Future<bool> _refreshCall(String refresh) async {
     _refreshRejected = false;
     try {
-      final refresh = await getRefreshToken();
-      if (refresh == null || refresh.isEmpty) {
-        _refreshRejected = true; // nothing to refresh with → truly need re-login
-        return false;
-      }
       final res = await http.post(
         Uri.parse('${await _baseUrl}/auth/refresh'),
         headers: _authHeaders(refresh),
@@ -5049,6 +5072,9 @@ class ApiService {
 
   // FRIEND STATUS
   Future<Map<String, dynamic>> fetchFriendStatus(int friendId) async {
+    // No person behind id 0 (a group chat, a not-yet-loaded id): nothing to
+    // ask — it only ever came back 404.
+    if (friendId <= 0) return {};
     try {
       final token = await _getToken();
       if (token == null) return {};

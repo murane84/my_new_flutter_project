@@ -643,7 +643,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Sign in on another phone or a computer with your '
-                  'password, or scan its QR from the menu → “Link a '
+                  'password, or scan its QR from Menu → Devices → “Link a '
                   'computer”. Up to 5 devices at once.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: scheme.onSurfaceVariant),

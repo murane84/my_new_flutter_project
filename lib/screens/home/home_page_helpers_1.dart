@@ -530,6 +530,10 @@ extension _HomePageHelpers1 on HomePageState {
         }
       case 'feedback':
         showAppPopup(context, const FeedbackScreen(), avatarFlight: true);
+      case 'devices':
+        // "New sign-in" → the list, to sign it out if it wasn't you.
+        showAppPopup(context, const LinkedDevicesScreen(),
+            avatarFlight: true);
       case 'app_update':
         // "Aluta 1.0.3 is ready" → straight to its card (Update / what's new).
         AppUpdater.instance.check(context, manual: true);

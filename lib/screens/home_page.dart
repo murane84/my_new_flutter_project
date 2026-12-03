@@ -2690,7 +2690,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         showToast(
             context,
             '🔐 ${(data['line'] ?? 'New sign-in').toString()} — not you? '
-            'Menu → Linked devices',
+            'Menu → Devices → Linked devices',
             type: ToastType.info,
             duration: const Duration(seconds: 5));
       }));

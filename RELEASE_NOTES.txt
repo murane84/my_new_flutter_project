@@ -1,12 +1,8 @@
-📖 Tap the book under a message: "Opened" now tells you which day, not just the time.
-🕒 Message info, secret hearts and the photo viewer show times the same way — on the 12-hour clock, with the day when it matters.
-📋 On desktop, paste one screenshot after another with Ctrl+V — the message box is ready again as soon as a photo is sent.
-🔒 Duo statuses, sticker and GIF statuses, and your reactions to statuses are now end-to-end encrypted.
-🔒 Our Space is now end-to-end encrypted, including reactions, saved songs and their dedications, and voice notes. Only the titles in Our Playlist stay readable, so the playlist can tell when the same song is added twice.
-💞 Saving a song or sticker status to Our Space adds it only once.
-🖼️ In Our Space, text stays readable over any background photo, even the darkest or busiest one at full clarity.
-✨ A calmer Our Space: one streak instead of two, no "0" on the banner, the cards in one style, and one gentle next step instead of three.
-🎧 When your person plays a song, their photo at the top of Our Space turns like a record.
-🎨 Our Space backgrounds match the chat wallpapers: Default, Motif, Watermark, Gallery or your own photo, in your Space's colour.
-🌙 In dark mode, every wallpaper pattern takes your theme colour.
-📜 The privacy policy and terms now describe what's encrypted. Nothing new to accept.
+💻 Use Aluta on up to 5 devices at once — signing in on one never signs you out of another.
+🔔 A new sign-in on your account is announced on your other devices. Tap the notice to see Linked devices and sign out anything that isn't you.
+📋 Linked devices now shows every device you're signed in on, with "Sign out all other devices".
+🔑 Changing your password signs out every other device.
+🔐 Signing out now fully signs this device out, and a signed-out device leaves at once.
+🎚️ Our Space Settings → Background has its own slider: Pattern strength for Default, Motif and Watermark, or Photo clarity for a photo, shared with your chats.
+🌙 The Default wallpaper pattern now gets softer or bolder with the strength slider too, in chats and Our Space.
+📱 On phones, the Our Space banner shows "104 days together" in full.

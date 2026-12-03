@@ -1182,8 +1182,14 @@ class ApiService {
 
   Future<bool> refreshAccessToken() async {
     final running = _refreshing;
-    final (ok, rejected) = await (running ?? (_refreshing = _refreshOnce()));
-    if (running == null) _refreshing = null;
+    var ok = false, rejected = false;
+    try {
+      (ok, rejected) = await (running ?? (_refreshing = _refreshOnce()));
+    } finally {
+      // (never left set by a refresh that threw — the next one would wait
+      // on it forever)
+      if (running == null) _refreshing = null;
+    }
     _refreshRejected = rejected;
     if (rejected) SessionEvents.instance.markExpired();
     return ok;

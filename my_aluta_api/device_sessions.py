@@ -183,12 +183,19 @@ def _announce(user_id: int, sid: str, label: str, platform: str,
                                             "line": line}})
     except Exception:
         pass
+    # (off the request: FCM calls must never slow the sign-in itself)
+    def _push():
+        try:
+            from push import send_push_to_user
+            send_push_to_user(user_id, {
+                "type": "new_signin", "sid": sid,
+                "title": "New sign-in 🔐",
+                "body": f"{label} just signed in to your Aluta. Not you? "
+                        "Open Linked devices to sign it out."})
+        except Exception:
+            pass
     try:
-        from push import send_push_to_user
-        send_push_to_user(user_id, {
-            "type": "new_signin", "sid": sid,
-            "title": "New sign-in 🔐",
-            "body": f"{label} just signed in to your Aluta. Not you? "
-                    "Open Linked devices to sign it out."})
+        import threading
+        threading.Thread(target=_push, daemon=True).start()
     except Exception:
         pass

@@ -834,6 +834,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     ConnectionStatus.instance.online.addListener(_onGlobalConnChanged);
     // When the token genuinely expires (server returns 401/403), sign out to a
     // fresh login instead of leaving the user stuck offline.
+    // A fresh Home is a fresh session: an expiry flagged while no Home was
+    // listening (a fingerprint sign-in refused on the login screen) must not
+    // stay "true" — or the next real expiry would never fire.
+    SessionEvents.instance.reset();
+    SessionEvents.instance.endedBecause = null;
     SessionEvents.instance.expired.addListener(_onSessionExpired);
     // A sign-in past the device limit signed the least-used device out:
     // say which, once.
@@ -1153,6 +1158,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
 
     await ApiService().logoutUser();
+    // The server refused this session (or signed this device out): its
+    // refresh token is dead, so the fingerprint button mustn't offer it.
+    await removeRefreshToken();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('access_token');

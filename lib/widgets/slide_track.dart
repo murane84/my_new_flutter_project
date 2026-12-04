@@ -129,17 +129,26 @@ class SlideTrack extends StatelessWidget {
                 ),
               ),
             ),
-            Row(children: [
-              for (var i = 0; i < count; i++)
-                AnimatedContainer(
-                  duration: dur,
-                  curve: Curves.easeOutCubic,
-                  width: widths[i],
-                  height: height,
-                  child: segment(context, i, i == sel,
-                      folded ? i == sel : even >= labelWidth, on),
-                ),
-            ]),
+            // While the widths glide to a new panel size their sum can briefly
+            // exceed it (the panel shrank first): clip, never overflow.
+            ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: double.infinity,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < count; i++)
+                    AnimatedContainer(
+                      duration: dur,
+                      curve: Curves.easeOutCubic,
+                      width: widths[i],
+                      height: height,
+                      child: segment(context, i, i == sel,
+                          folded ? i == sel : even >= labelWidth, on),
+                    ),
+                ]),
+              ),
+            ),
           ]),
         ),
       );

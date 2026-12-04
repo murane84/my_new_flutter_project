@@ -202,7 +202,7 @@ extension _HomeMenu on HomePageState {
   }
 
   /// My Pochi: the user's own money diary (Coin Diary inside Aluta). Saved
-  /// under this account only ('aluta_pochi_<id>'), carried by Aluta's
+  /// under this account only (`aluta_pochi_<id>`), carried by Aluta's
   /// encrypted backups, and protected by Aluta's own lock.
   void _openMyPochi() {
     final uid = _myUserId;

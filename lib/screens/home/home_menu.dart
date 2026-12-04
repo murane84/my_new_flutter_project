@@ -47,6 +47,12 @@ extension _HomeMenu on HomePageState {
           },
           onTap: _showQuickStatusSheet,
         ),
+        // 💰 My Pochi — your own money diary, private to this account.
+        GenieMenuEntry(
+          icon: Icons.account_balance_wallet_rounded,
+          label: 'My Pochi',
+          onTap: _openMyPochi,
+        ),
         // Your listening, any day (not only the Sunday recap).
         GenieMenuEntry(
           icon: Icons.insights_rounded,
@@ -192,6 +198,31 @@ extension _HomeMenu on HomePageState {
             onTap: _logout,
             destructive: true),
       ],
+    );
+  }
+
+  /// My Pochi: the user's own money diary (Coin Diary inside Aluta). Saved
+  /// under this account only ('aluta_pochi_<id>'), carried by Aluta's
+  /// encrypted backups, and protected by Aluta's own lock.
+  void _openMyPochi() {
+    final uid = _myUserId;
+    if (uid == null) return;
+    final accent = Theme.of(context).colorScheme.primary.toARGB32();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => pochi.PochiPage(
+          host: pochi.PochiHost(
+            storagePrefix: 'aluta_pochi_$uid',
+            ownLock: false,
+            title: 'My Pochi',
+            tagline: 'Your money, privately',
+            defaultAccent: accent,
+            backupNudge: false,
+            exitLabel: 'Back to Aluta',
+            onExit: () => Navigator.of(ctx).maybePop(),
+          ),
+        ),
+      ),
     );
   }
 }

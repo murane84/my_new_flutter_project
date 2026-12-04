@@ -135,6 +135,15 @@ dependencies:
   camera: ^0.11.0+2
   camera_windows: ^0.2.6+2
 
+  # My Pochi — the money diary shared with Coin Diary (D:\CoinDiary):
+  # pochi is the whole diary (screens, storage), coin_core its readers for
+  # mobile-money / bank SMS, receipts and statements. Local path packages
+  # for now; move to a git dependency before CI builds Aluta elsewhere.
+  pochi:
+    path: ../CoinDiary/packages/pochi
+  coin_core:
+    path: ../CoinDiary/packages/coin_core
+
   # Utilities
   logger: ^2.6.1
   intl: ^0.20.2

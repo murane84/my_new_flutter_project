@@ -144,6 +144,9 @@ import '../utils/time_utils.dart';
 // Prefixed: this file also imports package:provider, which exports colliding
 // names (Consumer, Provider, ChangeNotifierProvider). `rp.` keeps them distinct.
 import 'package:flutter_riverpod/flutter_riverpod.dart' as rp;
+// My Pochi (the money diary shared with Coin Diary). Prefixed: it exports
+// a `store` and other short names.
+import 'package:pochi/pochi.dart' as pochi;
 import '../widgets/swipe_action_tile.dart';
 import '../state/playback_state.dart';
 import '../state/unread_state.dart';
@@ -4021,6 +4024,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await SealIngress.signOut();
     NowPlayingPresence.instance.stop();
     LiveInbox.instance.clearAll(); // no messages carried into another account
+    pochi.Pochi.close(); // …nor this account's money in My Pochi
     BlockList.instance.clear(); // …nor whom this account blocked
     await ConnectedContactsService.instance.clear();
     await ApiService().logoutUser();

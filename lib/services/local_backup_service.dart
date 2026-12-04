@@ -34,7 +34,10 @@ class LocalBackupService {
       k.startsWith('aluta_group_sealed_') ||
       k == 'cached_friends_v1' ||
       k == 'cached_groups_v1' ||
-      k == 'cached_spaces_v1';
+      k == 'cached_spaces_v1' ||
+      // 💰 My Pochi's money, one key per account ('aluta_pochi_<id>.v1').
+      // Its drafts and screen positions are left out on purpose.
+      (k.startsWith('aluta_pochi_') && k.endsWith('.v1'));
 
   /// Produce the encrypted backup as a UTF-8 string (write it to a .alutabak
   /// file and let the user save/share it). Throws if [passphrase] is empty.

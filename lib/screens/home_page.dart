@@ -147,6 +147,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' as rp;
 // My Pochi (the money diary shared with Coin Diary). Prefixed: it exports
 // a `store` and other short names.
 import 'package:pochi/pochi.dart' as pochi;
+import '../services/pochi_wallet_names.dart';
 import '../widgets/swipe_action_tile.dart';
 import '../state/playback_state.dart';
 import '../state/unread_state.dart';
@@ -442,7 +443,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _setFriendLayer(_friendLayer == 'glow' ? 'circle' : 'glow',
         forward: onRight, rippleFrom: fx);
   }
-  static const List<String> _kLayers = ['harmony', 'circle', 'glow'];
+
+  /// Desktop Wallet Diary toggle — the same in-and-out as Glow's.
+  void _togglePochiFrom(BuildContext button) {
+    final fx = _rippleXOf(button);
+    _setFriendLayer(_friendLayer == 'pochi' ? 'circle' : 'pochi',
+        forward: (fx ?? 0) >= 0.5, rippleFrom: fx);
+  }
+
+  /// Glow and Wallet Diary take the whole panel on every width (Harmony and
+  /// Circle share it as two columns on wide screens).
+  bool get _panelLayer => _friendLayer == 'glow' || _friendLayer == 'pochi';
+
+  static const List<String> _kLayers = ['harmony', 'circle', 'glow', 'pochi'];
 
   /// [forward] / [rippleFrom] override where the change seems to come from
   /// (the desktop Glow toggle: always from the button, both ways).
@@ -632,7 +645,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         e.logicalKey == LogicalKeyboardKey.keyF) {
       if (!mounted ||
           MediaQuery.sizeOf(context).width < 640 ||
-          _friendLayer == 'glow' ||
+          _panelLayer ||
           ModalRoute.of(context)?.isCurrent != true) {
         return false;
       }
@@ -647,7 +660,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       LogicalKeyboardKey.digit4,
     ].indexOf(e.logicalKey);
     if (i < 0 || !mounted) return false;
-    if (_friendLayer == 'glow') return false;
+    if (_panelLayer) return false;
     // Only while Home is the page in front (not under Appearance, a chat
     // route, a sheet or a dialog).
     if (ModalRoute.of(context)?.isCurrent != true) return false;
@@ -4356,7 +4369,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final wide = MediaQuery.sizeOf(context).width >= 600;
     // Wide: the Circle column is always beside Harmony — unless Glow fills
     // the panel.
-    if (wide) return _friendLayer != 'glow';
+    if (wide) return !_panelLayer;
     return _activeFriendId == null &&
         _activeGroup == null &&
         _friendLayer == 'circle';
@@ -4396,6 +4409,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _scrollListToTop(_harmonyScroll);
       case 'glow':
         glowScrollTopRequest.value++;
+      case 'pochi':
+        break;
     }
   }
 
@@ -5785,6 +5800,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
               SizedBox(width: tight ? 6 : 10),
               _layerTab(scheme, 'glow', 'Glow', Icons.auto_awesome_rounded, 0,
                   compact: tight),
+              SizedBox(width: tight ? 6 : 10),
+              _layerTab(scheme, 'pochi', 'Wallet Diary',
+                  Icons.account_balance_wallet_rounded, 0,
+                  compact: tight),
             ];
           }(),
           const Spacer(),
@@ -5817,6 +5836,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
             builder: (bctx) => _layerTab(
                 scheme, 'glow', 'Glow', Icons.auto_awesome_rounded, 0,
                 onTap: () => _toggleGlowFrom(bctx)),
+          ),
+          const SizedBox(width: 10),
+          Builder(
+            builder: (bctx) => _layerTab(scheme, 'pochi', 'Wallet Diary',
+                Icons.account_balance_wallet_rounded, 0,
+                onTap: () => _togglePochiFrom(bctx)),
           ),
           const Spacer(),
         ],
@@ -6548,7 +6573,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // (Desktop / tablet shows the Circle column beside Harmony, so there it's
     // on screen unless Glow has the panel.)
     final circleShown = _friendLayer == 'circle' ||
-        (MediaQuery.sizeOf(context).width >= 600 && _friendLayer != 'glow');
+        (MediaQuery.sizeOf(context).width >= 600 && !_panelLayer);
     final circleMax = _circleView != 'all' &&
         circleShown &&
         _activeGroup == null &&
@@ -6559,7 +6584,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // the chat screen's home layer — before leaving the app.
     // (Wide screens show Harmony and Circle together — only Glow is "away".)
     final layerAway = _friendLayer != 'circle' &&
-        (_friendLayer == 'glow' || MediaQuery.sizeOf(context).width < 600) &&
+        (_panelLayer || MediaQuery.sizeOf(context).width < 600) &&
         _activeGroup == null &&
         _activeFriendId == null &&
         !_playerExpanded &&

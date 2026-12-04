@@ -28,6 +28,7 @@ extension _HomeHub on HomePageState {
     final lay = layer ?? _friendLayer;
     final harmony = lay == 'harmony';
     if (lay == 'glow') return const GlowFeed();
+    if (lay == 'pochi') return _pochiLayer();
 
     // HARMONY layer is unchanged: contextual search + a single scrolling list.
     // (Swiping between pages is the SectionSwipePath around all of this.)

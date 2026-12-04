@@ -57,6 +57,7 @@ class _RedactTokens(_logging.Filter):
 for _name in ("uvicorn.access", "uvicorn.error", "uvicorn"):
     _logging.getLogger(_name).addFilter(_RedactTokens())
 from routers import feedback as feedback_router
+from routers import pochi_names as pochi_names_router
 from routers import free_music as free_music_router
 from routers import cover_art as cover_art_router
 from routers import e2ee_keys as e2ee_keys_router
@@ -192,6 +193,9 @@ import admin_billing
 app.include_router(admin_billing.router)
 # "Send feedback" from the app (worked through in the admin panel).
 app.include_router(feedback_router.router)
+# My Pochi: wallet names users add, shared so others can pick them
+# (name, type and colour only — no money data).
+app.include_router(pochi_names_router.router)
 # "Free music": search songs that are legally free to download (Jamendo CC +
 # Internet Archive CC / public domain). JAMENDO_CLIENT_ID enables Jamendo.
 app.include_router(free_music_router.router)

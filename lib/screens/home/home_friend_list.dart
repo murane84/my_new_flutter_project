@@ -175,8 +175,8 @@ extension _HomeFriendListView on HomePageState {
                       // Section transitions), coming from the side each
                       // layer lives on — so every move inside the chat
                       // screen feels alike, none snapping, none "special".
-                      final layerKey = _friendLayer == 'glow'
-                          ? 'glow'
+                      final layerKey = _panelLayer
+                          ? _friendLayer
                           : (wide ? 'columns' : _friendLayer);
                       final switched = SectionSwitch(
                         key: _layerBoxKey,
@@ -197,12 +197,12 @@ extension _HomeFriendListView on HomePageState {
                         // section (status rings · record · bubbles), Glow's
                         // light; desktop paints each column its own.
                         child: AmbientBackdrop(
-                          motif: _friendLayer == 'glow'
+                          motif: _panelLayer
                               ? AmbientMotif.glow
                               : wide || _friendLayer == 'harmony'
                                   ? AmbientMotif.harmony
                                   : circleMotif(_circleView),
-                          right: _friendLayer != 'glow' && wide
+                          right: !_panelLayer && wide
                               ? circleMotif(_circleView)
                               : null,
                         ),
@@ -238,7 +238,8 @@ extension _HomeFriendListView on HomePageState {
   /// Circle as I left it. Null past either end.
   String? _pathStep(bool forward) {
     if (_friendLayer == 'harmony') return forward ? 'circle' : null;
-    if (_friendLayer == 'glow') return forward ? null : 'circle';
+    if (_friendLayer == 'glow') return forward ? 'pochi' : 'circle';
+    if (_friendLayer == 'pochi') return forward ? null : 'glow';
     final order = HomePageState.kCircleViews
         .where((k) => k != 'stories' || _myUserId != null)
         .toList();
@@ -251,6 +252,7 @@ extension _HomeFriendListView on HomePageState {
   Widget _pathPage(String step, List<Map<String, dynamic>> harmonyEntries,
       List<Map<String, dynamic>> circleEntries, ColorScheme scheme,
       Color textColor) {
+    if (step == 'pochi') return _pochiLayer();
     if (step == 'glow') {
       return Center(
         child: ConstrainedBox(
@@ -268,7 +270,8 @@ extension _HomeFriendListView on HomePageState {
   }
 
   void _goPathStep(String step) {
-    if (step == 'harmony' || step == 'glow' || step == 'circle') {
+    if (step == 'harmony' || step == 'glow' || step == 'circle' ||
+        step == 'pochi') {
       _setFriendLayer(step);
       return;
     }
@@ -290,6 +293,8 @@ extension _HomeFriendListView on HomePageState {
     final layer = _friendLayer;
     return Builder(
                     builder: (context) {
+                      // Wallet Diary (fourth layer) fills the panel too.
+                      if (layer == 'pochi') return _pochiLayer();
                       // Glow (third layer) fills the panel on any width.
                       if (layer == 'glow') {
                         final feed = Center(
@@ -344,9 +349,11 @@ extension _HomeFriendListView on HomePageState {
         prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 38, maxHeight: 38),
         suffixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38, maxHeight: 38),
         hintText: hint,
-        prefixIcon: const Icon(Icons.search, size: 20),
+        prefixIcon: const Icon(Icons.search, size: 20),
+
         filled: true,
-        fillColor: scheme.surfaceContainerHighest,
+        fillColor: scheme.surfaceContainerHighest,
+
       ),
     );
   }

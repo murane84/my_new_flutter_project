@@ -1745,3 +1745,34 @@ def _stamp_read(target, value, oldvalue, initiator):
             target.delivered_at = now
         if not target.delivered:
             target.delivered = True
+
+
+class PochiWalletName(Base):
+    """A wallet name a My Pochi user added (a SACCOS, VICOBA, PayPal…) that
+    other users can pick too. Public by design: only the name, its type and
+    colour — never balances, numbers or who added it. `hidden` lets the
+    owner take a bad name down from the admin side. Auto-created by
+    create_all; no ALTER."""
+    __tablename__ = "pochi_wallet_names"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String, unique=True, index=True, nullable=False)  # slug of the name
+    name = Column(String, nullable=False)       # as the first user typed it
+    kind = Column(String, nullable=False, default="other")  # bank|mobile|other
+    color = Column(Integer, nullable=False)     # ARGB, from the first user
+    users = Column(Integer, nullable=False, default=0)
+    hidden = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PochiWalletNameUse(Base):
+    """Who counts toward a name's `users`, kept only as a keyed hash so the
+    table can't tell which person uses which bank. Auto-created by
+    create_all; no ALTER."""
+    __tablename__ = "pochi_wallet_name_uses"
+    __table_args__ = (UniqueConstraint("key", "user_hash", name="uq_pochi_name_use"),)
+
+    id = Column(Integer, primary_key=True)
+    key = Column(String, index=True, nullable=False)
+    user_hash = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

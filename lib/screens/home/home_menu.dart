@@ -47,10 +47,11 @@ extension _HomeMenu on HomePageState {
           },
           onTap: _showQuickStatusSheet,
         ),
-        // 💰 My Pochi — your own money diary, private to this account.
+        // 💰 My Wallet Diary — the fourth layer (Harmony · Circle · Glow ·
+        // Wallet Diary): your own money diary, private to this account.
         GenieMenuEntry(
           icon: Icons.account_balance_wallet_rounded,
-          label: 'My Pochi',
+          label: 'My Wallet Diary',
           onTap: _openMyPochi,
         ),
         // Your listening, any day (not only the Sunday recap).
@@ -201,28 +202,38 @@ extension _HomeMenu on HomePageState {
     );
   }
 
-  /// My Pochi: the user's own money diary (Coin Diary inside Aluta). Saved
-  /// under this account only (`aluta_pochi_<id>`), carried by Aluta's
-  /// encrypted backups, and protected by Aluta's own lock.
+  /// My Wallet Diary: the user's own money diary (Coin Diary inside Aluta),
+  /// the fourth layer beside Harmony, Circle and Glow. Saved under this
+  /// account only (`aluta_pochi_<id>`), carried by Aluta's encrypted
+  /// backups, and protected by Aluta's own lock.
   void _openMyPochi() {
+    if (_myUserId == null) return;
+    setState(() {
+      _activeFriendId = null;
+      _activeGroup = null;
+    });
+    _setFriendLayer('pochi');
+  }
+
+  /// The Wallet Diary layer's page (one host per account).
+  Widget _pochiLayer() {
     final uid = _myUserId;
-    if (uid == null) return;
+    if (uid == null) return const SizedBox.shrink();
     final accent = Theme.of(context).colorScheme.primary.toARGB32();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (ctx) => pochi.PochiPage(
-          host: pochi.PochiHost(
-            storagePrefix: 'aluta_pochi_$uid',
-            ownLock: false,
-            title: 'My Pochi',
-            tagline: 'Your money, privately',
-            defaultAccent: accent,
-            backupNudge: false,
-            exitLabel: 'Back to Aluta',
-            onExit: () => Navigator.of(ctx).maybePop(),
-          ),
-        ),
+    return pochi.PochiPage(
+      key: ValueKey('pochi-$uid'),
+      host: pochi.PochiHost(
+        storagePrefix: 'aluta_pochi_$uid',
+        ownLock: false,
+        title: 'My Wallet Diary',
+        tagline: 'Your money, privately',
+        defaultAccent: accent,
+        backupNudge: false,
+        exitLabel: 'Chats',
+        onExit: () => _setFriendLayer('circle'),
+        walletNames: const AlutaWalletNames(),
       ),
     );
   }
+
 }

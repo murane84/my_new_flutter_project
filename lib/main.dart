@@ -133,8 +133,13 @@ void main() async {
   }
   // Hold the native launch logo until the splash has its logo decoded
   // (SplashScreen lifts it), with a safety net so it can never get stuck.
-  FlutterNativeSplash.preserve(widgetsBinding: binding);
-  Future.delayed(const Duration(seconds: 4), _liftNativeSplash);
+  // Not on the web: web/index.html has its own intro (faded out on the
+  // first frame), and the package's web removal needs a script that page
+  // doesn't have ("Did you forget to run flutter_native_splash:create?").
+  if (!kIsWeb) {
+    FlutterNativeSplash.preserve(widgetsBinding: binding);
+    Future.delayed(const Duration(seconds: 4), _liftNativeSplash);
+  }
   // My Vibration choice, read before the first tap can buzz.
   unawaited(Haptics.init());
   // Which Aluta this is, on every request (the server answers each build
@@ -614,6 +619,7 @@ bool _nativeSplashUp = true;
 void _liftNativeSplash() {
   if (!_nativeSplashUp) return;
   _nativeSplashUp = false;
+  if (kIsWeb) return; // never held on the web (see main)
   FlutterNativeSplash.remove();
 }
 const double _kLogo = 120;

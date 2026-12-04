@@ -451,6 +451,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
         forward: (fx ?? 0) >= 0.5, rippleFrom: fx);
   }
 
+  /// Close any open chat, then show [layer] (from the ⋮ menu).
+  void _openLayerFresh(String layer) {
+    setState(() {
+      _activeFriendId = null;
+      _activeGroup = null;
+    });
+    _setFriendLayer(layer);
+  }
+
   /// Glow and Wallet Diary take the whole panel on every width (Harmony and
   /// Circle share it as two columns on wide screens).
   bool get _panelLayer => _friendLayer == 'glow' || _friendLayer == 'pochi';

@@ -208,11 +208,7 @@ extension _HomeMenu on HomePageState {
   /// backups, and protected by Aluta's own lock.
   void _openMyPochi() {
     if (_myUserId == null) return;
-    setState(() {
-      _activeFriendId = null;
-      _activeGroup = null;
-    });
-    _setFriendLayer('pochi');
+    _openLayerFresh('pochi');
   }
 
   /// The Wallet Diary layer's page (one host per account).

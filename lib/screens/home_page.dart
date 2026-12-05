@@ -170,6 +170,7 @@ import '../widgets/pill_search.dart';
 import '../services/haptics.dart';
 import '../services/drafts.dart';
 import '../widgets/slide_track.dart';
+import '../widgets/liquid_morph.dart';
 import '../widgets/edge_scroll_row.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
@@ -405,6 +406,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // conversations are the first thing in view. (setState lives here in the main
   // class; the hub builder in home_hub.dart just calls _setFriendLayer.)
   String _friendLayer = 'circle';
+  // The phone header's layer pills, in order — measured so the lit drop can
+  // flow between them (LiquidPillRow).
+  static const _layerOrder = ['harmony', 'circle', 'glow', 'pochi'];
+  final Map<String, GlobalKey> _layerPillKeys = {
+    for (final k in _layerOrder) k: GlobalKey(),
+  };
   // Contextual-search query for the HARMONY layer (spaces). The CIRCLE layer
   // uses the existing _searchQuery / _filterFriends. Switching layers clears the
   // box so a query never bleeds from one side to the other.
@@ -5798,21 +5805,51 @@ class HomePageState extends rp.ConsumerState<HomePage>
           // header, so the whole screen below is that layer's content.
           // Three layers: on tight phones only the lit pill keeps its label
           // (the others go icon-only) so the row never overflows.
+          // The lit look flows from pill to pill like a drop of water.
           ...() {
             final tight = constraints.maxWidth < 400;
+            final k = _layerPillKeys;
             return [
-              _layerTab(scheme, 'harmony', 'Harmony', Icons.favorite_rounded,
-                  _harmonyBadge(), compact: tight),
-              SizedBox(width: tight ? 6 : 10),
-              _layerTab(scheme, 'circle', 'Circle', Icons.forum_rounded,
-                  _circleBadge(), compact: tight),
-              SizedBox(width: tight ? 6 : 10),
-              _layerTab(scheme, 'glow', 'Glow', Icons.auto_awesome_rounded, 0,
-                  compact: tight),
-              SizedBox(width: tight ? 6 : 10),
-              _layerTab(scheme, 'pochi', 'Wallet Diary',
-                  Icons.account_balance_wallet_rounded, 0,
-                  compact: tight),
+              LiquidPillRow(
+                  selected: _layerOrder.indexOf(_friendLayer),
+                  keys: [for (final l in _layerOrder) k[l]!],
+                  // Under the pills: the drop's accent glow.
+                  paintBehind: (canvas, drop, head) => canvas.drawPath(
+                      drop.shift(const Offset(0, 3)),
+                      Paint()
+                        ..color = scheme.primary.withValues(alpha: 0.26)
+                        ..maskFilter = const MaskFilter.blur(
+                            BlurStyle.normal, Depth.sm / 2)),
+                  // Over them: the tint and its rim (it flows over a pill it
+                  // passes, like water over glass).
+                  paintFront: (canvas, drop, head) {
+                    canvas.drawPath(
+                        drop, Paint()..color = scheme.primary.withAlpha(30));
+                    canvas.drawPath(
+                        drop,
+                        Paint()
+                          ..style = PaintingStyle.stroke
+                          ..strokeWidth = 1
+                          ..color = scheme.primary.withAlpha(130));
+                  },
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    _layerTab(scheme, 'harmony', 'Harmony',
+                        Icons.favorite_rounded, _harmonyBadge(),
+                        compact: tight, pillKey: k['harmony']),
+                    SizedBox(width: tight ? 6 : 10),
+                    _layerTab(scheme, 'circle', 'Circle', Icons.forum_rounded,
+                        _circleBadge(),
+                        compact: tight, pillKey: k['circle']),
+                    SizedBox(width: tight ? 6 : 10),
+                    _layerTab(scheme, 'glow', 'Glow',
+                        Icons.auto_awesome_rounded, 0,
+                        compact: tight, pillKey: k['glow']),
+                    SizedBox(width: tight ? 6 : 10),
+                    _layerTab(scheme, 'pochi', 'Wallet Diary',
+                        Icons.account_balance_wallet_rounded, 0,
+                        compact: tight, pillKey: k['pochi']),
+                  ]),
+                ),
             ];
           }(),
           const Spacer(),

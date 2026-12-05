@@ -808,8 +808,13 @@ extension _HomeHub on HomePageState {
   /// One layer toggle-pill for the mobile header: icon + label + badge, lit when
   /// active and calm when not. Tapping switches the whole friend body to it.
   Widget _layerTab(ColorScheme scheme, String key, String label, IconData icon,
-      int badge, {bool compact = false, VoidCallback? onTap}) {
+      int badge,
+      {bool compact = false, VoidCallback? onTap, GlobalKey? pillKey}) {
     final active = _friendLayer == key;
+    // In the phone row the lit look (tint, rim, glow) is the water drop that
+    // flows between the pills (LiquidPillRow), so the pill itself stays bare.
+    final drop = pillKey != null;
+    final lit = active && !drop;
     // Tight phones: the inactive pills drop their label (icon only).
     final showLabel = !compact || active;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -838,21 +843,31 @@ extension _HomeHub on HomePageState {
           clipBehavior: Clip.none,
           children: [
             AnimatedContainer(
+              key: pillKey,
               duration: Motion.quick,
               padding: EdgeInsets.symmetric(
                   horizontal: showLabel ? 12 : 9, vertical: 7),
               decoration: BoxDecoration(
-                color: active ? scheme.primary.withAlpha(30) : idleBg,
+                color: lit
+                    ? scheme.primary.withAlpha(30)
+                    : active
+                        ? Colors.transparent
+                        : idleBg,
                 borderRadius: BorderRadius.circular(Radii.xl),
                 border: Border.all(
-                  color: active
+                  color: lit
                       ? scheme.primary.withAlpha(130)
-                      : scheme.primary.withValues(alpha: isDark ? 0.40 : 0.30),
+                      : active
+                          ? Colors.transparent
+                          : scheme.primary
+                              .withValues(alpha: isDark ? 0.40 : 0.30),
                   width: active ? 1 : 1.2,
                 ),
                 // Active lifts with an accent glow; idle sits on a soft shadow.
                 boxShadow: active
-                    ? [
+                    ? !lit
+                        ? const []
+                        : [
                         BoxShadow(
                           color: scheme.primary.withValues(alpha: 0.26),
                           blurRadius: Depth.sm,

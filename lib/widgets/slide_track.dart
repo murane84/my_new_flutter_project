@@ -3,14 +3,17 @@ import 'package:flutter/material.dart';
 import '../utils/readable.dart' show readableOn;
 import '../utils/motion.dart';
 import '../utils/depth.dart';
+import 'liquid_morph.dart';
 
 /// Aluta's ONE "pick one of these" control: a sunken track with a raised,
-/// lit key that slides (with a little spring) to the chosen segment.
+/// lit key that moves to the chosen segment like a drop of water
+/// (it stretches, pinches off and settles — LiquidMorph).
 /// Used by Circle's All · Status · Listening · Circle, Glow's categories and
 /// search's kinds — so every such row looks and moves exactly alike.
 ///
 /// The top-level Harmony · Circle · Glow pills stay separate floating pills
-/// (they move between whole areas); this track is always the level below.
+/// (they move between whole areas, their lit state flowing the same way —
+/// LiquidPillRow); this track is always the level below.
 class SlideTrack extends StatelessWidget {
   const SlideTrack({
     super.key,
@@ -87,51 +90,48 @@ class SlideTrack extends StatelessWidget {
             border:
                 Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
           ),
-          child: Stack(children: [
-            // The raised, lit key — slides (with a little spring).
-            AnimatedPositioned(
-              duration: dur,
-              curve: Curves.easeOutBack,
-              left: left + 3,
-              top: 3,
-              bottom: 3,
-              width: widths[sel] - 6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(height / 2 - 3),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [thumbTop, scheme.primary, thumbBot],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: scheme.primary.withValues(alpha: 0.45),
-                      blurRadius: Depth.sm,
-                      offset: const Offset(0, 3),
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.30),
-                      blurRadius: Depth.xs,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                // A glassy highlight along its top edge.
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Container(
-                    height: 1.2,
-                    margin: const EdgeInsets.symmetric(horizontal: 10),
-                    color: Colors.white.withValues(alpha: 0.35),
-                  ),
-                ),
-              ),
-            ),
-            // While the widths glide to a new panel size their sum can briefly
-            // exceed it (the panel shrank first): clip, never overflow.
-            ClipRect(
+          // The raised, lit key — moves like a drop of water to the new
+          // choice (stretches, pinches off, settles: LiquidMorph).
+          child: LiquidMorph(
+            selectedIndex: sel,
+            target: Rect.fromLTWH(left + 3, 3, widths[sel] - 6, height - 6),
+            paintBehind: (canvas, drop, head) {
+              final b = drop.getBounds();
+              canvas.drawPath(
+                  drop.shift(const Offset(0, 3)),
+                  Paint()
+                    ..color = scheme.primary.withValues(alpha: 0.45)
+                    ..maskFilter =
+                        const MaskFilter.blur(BlurStyle.normal, Depth.sm / 2));
+              canvas.drawPath(
+                  drop.shift(const Offset(0, 1)),
+                  Paint()
+                    ..color = Colors.black.withValues(alpha: 0.30)
+                    ..maskFilter =
+                        const MaskFilter.blur(BlurStyle.normal, Depth.xs / 2));
+              canvas.drawPath(
+                  drop,
+                  Paint()
+                    ..shader = LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [thumbTop, scheme.primary, thumbBot],
+                      stops: const [0.0, 0.55, 1.0],
+                    ).createShader(
+                        Rect.fromLTRB(b.left, head.top, b.right, head.bottom)));
+              // A glassy highlight along its top edge.
+              if (head.width > 24) {
+                canvas.drawLine(
+                    Offset(head.left + 10, head.top + 0.6),
+                    Offset(head.right - 10, head.top + 0.6),
+                    Paint()
+                      ..color = Colors.white.withValues(alpha: 0.35)
+                      ..strokeWidth = 1.2);
+              }
+            },
+            // While the widths glide to a new panel size their sum can
+            // briefly exceed it (the panel shrank first): clip, never overflow.
+            child: ClipRect(
               child: OverflowBox(
                 alignment: Alignment.centerLeft,
                 minWidth: 0,
@@ -149,7 +149,7 @@ class SlideTrack extends StatelessWidget {
                 ]),
               ),
             ),
-          ]),
+          ),
         ),
       );
     });

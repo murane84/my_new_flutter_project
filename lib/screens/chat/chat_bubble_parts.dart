@@ -157,8 +157,8 @@ class _ReactionButtonState extends State<_ReactionButton> {
 }
 
 // ─── Chat bubble with a WhatsApp-style beak/tail ─────────────────────────────
-/// A rounded-rectangle bubble whose bottom-outer corner grows a small triangular
-/// tail pointing toward the sender. Drawn as ONE continuous path so the fill,
+/// A rounded-rectangle bubble whose bottom-outer corner flows into a soft,
+/// curved tail pointing toward the sender. Drawn as ONE continuous path so the fill,
 /// border and shadow all follow the beak seamlessly (via [ShapeDecoration]).
 ///   • [tailOnRight] true  → tail at the bottom-right (my messages)
 ///   • [tailOnRight] false → tail at the bottom-left  (the friend's messages)
@@ -201,42 +201,44 @@ class _BubbleBorder extends ShapeBorder {
       return path;
     }
 
+    // The tail: a soft swoosh (iMessage-like) rather than a straight beak —
+    // the outer edge flows down out of the bubble's side in one concave
+    // curve to a fine, slightly rounded tip, and the underside runs flat
+    // back along the bottom. Drawn for the right side (mine), mirrored for
+    // the left, so both always match.
     final t = tailSize;
     final top = rect.top;
     final bottom = rect.bottom;
+    final left = rect.left;
+    final tip = rect.right;
+    final bodyR = tip - t;
+    // How far up the side the swoosh starts: ~2.5× the tail's width, never
+    // into the top corner on a one-line bubble.
+    final h = math.min(t * 2.6, math.max(0.0, bottom - top - r));
 
-    if (tailOnRight) {
-      // Body inset from the right by [t]; beak protrudes into that gap.
-      final left = rect.left;
-      final bodyR = rect.right - t;
-      path.moveTo(left + r, top);
-      path.lineTo(bodyR - r, top);
-      path.arcToPoint(Offset(bodyR, top + r), radius: Radius.circular(r));
-      path.lineTo(bodyR, bottom - t); // down the right edge to the beak base
-      path.lineTo(rect.right, bottom); // out to the beak tip
-      path.lineTo(bodyR, bottom); // back to the body's bottom-right
-      path.lineTo(left + r, bottom);
-      path.arcToPoint(Offset(left, bottom - r), radius: Radius.circular(r));
-      path.lineTo(left, top + r);
-      path.arcToPoint(Offset(left + r, top), radius: Radius.circular(r));
-      path.close();
-    } else {
-      // Body inset from the left by [t]; beak protrudes into that gap.
-      final right = rect.right;
-      final bodyL = rect.left + t;
-      path.moveTo(bodyL + r, top);
-      path.lineTo(right - r, top);
-      path.arcToPoint(Offset(right, top + r), radius: Radius.circular(r));
-      path.lineTo(right, bottom - r);
-      path.arcToPoint(Offset(right - r, bottom), radius: Radius.circular(r));
-      path.lineTo(bodyL, bottom); // along the bottom to the body's bottom-left
-      path.lineTo(rect.left, bottom); // out to the beak tip
-      path.lineTo(bodyL, bottom - t); // back up to the body's left edge
-      path.lineTo(bodyL, top + r);
-      path.arcToPoint(Offset(bodyL + r, top), radius: Radius.circular(r));
-      path.close();
-    }
-    return path;
+    path.moveTo(left + r, top);
+    path.lineTo(bodyR - r, top);
+    path.arcToPoint(Offset(bodyR, top + r), radius: Radius.circular(r));
+    path.lineTo(bodyR, bottom - h);
+    // Out and down in one concave sweep, arriving almost level at the tip.
+    path.cubicTo(bodyR, bottom - h * 0.32, tip - t * 0.28, bottom - 0.9,
+        tip - 0.4, bottom - 0.45);
+    // A hair of rounding at the very tip, then flat along the bottom.
+    path.quadraticBezierTo(tip, bottom, tip - 1.6, bottom);
+    path.lineTo(left + r, bottom);
+    path.arcToPoint(Offset(left, bottom - r), radius: Radius.circular(r));
+    path.lineTo(left, top + r);
+    path.arcToPoint(Offset(left + r, top), radius: Radius.circular(r));
+    path.close();
+
+    if (tailOnRight) return path;
+    // The friend's side: the same shape, mirrored left-right.
+    final cx = (rect.left + rect.right) / 2;
+    final mirror = Matrix4.identity()
+      ..translateByDouble(cx, 0, 0, 1)
+      ..scaleByDouble(-1, 1, 1, 1)
+      ..translateByDouble(-cx, 0, 0, 1);
+    return path.transform(mirror.storage);
   }
 
   @override

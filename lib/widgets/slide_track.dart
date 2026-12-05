@@ -7,7 +7,7 @@ import 'liquid_morph.dart';
 
 /// Aluta's ONE "pick one of these" control: a sunken track with a raised,
 /// lit key that moves to the chosen segment like a drop of water
-/// (it stretches, pinches off and settles — LiquidMorph).
+/// (it stretches, drains into it and settles — LiquidMorph).
 /// Used by Circle's All · Status · Listening · Circle, Glow's categories and
 /// search's kinds — so every such row looks and moves exactly alike.
 ///
@@ -67,6 +67,33 @@ class SlideTrack extends StatelessWidget {
         left += widths[i];
       }
       const dur = Motion.emphasized;
+      // The segments: [wet] = the look on the lit key (for every segment —
+      // it only shows through the water), else the resting look, the chosen
+      // one included (the water covers it).
+      // While the widths glide to a new panel size their sum can briefly
+      // exceed it (the panel shrank first): clip, never overflow.
+      Widget row(bool wet) => SlideTrackLook(
+          kind: wet ? SlideTrackLookKind.wet : SlideTrackLookKind.dry,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: 0,
+              maxWidth: double.infinity,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < count; i++)
+                  AnimatedContainer(
+                    duration: dur,
+                    curve: Curves.easeOutCubic,
+                    width: widths[i],
+                    height: height,
+                    // (a Builder: the segment reads its look from SlideTrackLook)
+                    child: Builder(
+                        builder: (ctx) => segment(ctx, i, i == sel,
+                            folded ? i == sel : even >= labelWidth, on)),
+                  ),
+              ]),
+            ),
+          ));
       return SizedBox(
         height: height,
         child: DecoratedBox(
@@ -91,7 +118,7 @@ class SlideTrack extends StatelessWidget {
                 Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
           ),
           // The raised, lit key — moves like a drop of water to the new
-          // choice (stretches, pinches off, settles: LiquidMorph).
+          // choice (stretches, drains into it, settles: LiquidMorph).
           child: LiquidMorph(
             selectedIndex: sel,
             target: Rect.fromLTWH(left + 3, 3, widths[sel] - 6, height - 6),
@@ -119,41 +146,62 @@ class SlideTrack extends StatelessWidget {
                       stops: const [0.0, 0.55, 1.0],
                     ).createShader(
                         Rect.fromLTRB(b.left, head.top, b.right, head.bottom)));
-              // A glassy highlight along its top edge.
-              if (head.width > 24) {
-                canvas.drawLine(
-                    Offset(head.left + 10, head.top + 0.6),
-                    Offset(head.right - 10, head.top + 0.6),
-                    Paint()
-                      ..color = Colors.white.withValues(alpha: 0.35)
-                      ..strokeWidth = 1.2);
-              }
+              // A soft sheen on the water's upper half — it travels with
+              // the strand too, so the whole drop reads as one glassy body.
+              canvas.save();
+              canvas.clipPath(drop);
+              canvas.drawRect(
+                  Rect.fromLTRB(b.left, head.top, b.right,
+                      head.top + head.height * 0.5),
+                  Paint()
+                    ..shader = LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.30),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ).createShader(Rect.fromLTRB(b.left, head.top, b.right,
+                        head.top + head.height * 0.5)));
+              canvas.restore();
             },
-            // While the widths glide to a new panel size their sum can
-            // briefly exceed it (the panel shrank first): clip, never overflow.
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.centerLeft,
-                minWidth: 0,
-                maxWidth: double.infinity,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (var i = 0; i < count; i++)
-                    AnimatedContainer(
-                      duration: dur,
-                      curve: Curves.easeOutCubic,
-                      width: widths[i],
-                      height: height,
-                      child: segment(context, i, i == sel,
-                          folded ? i == sel : even >= labelWidth, on),
-                    ),
-                ]),
-              ),
-            ),
+            // The labels' "on the key" look, shown only where the water is:
+            // text lights up as the water reaches it, dims as it drains.
+            wet: IgnorePointer(child: ExcludeSemantics(child: row(true))),
+            // Dry: every label in its resting look (the lit one is drawn
+            // by [wet] on the water).
+            child: row(false),
           ),
         ),
       );
     });
   }
+}
+
+enum SlideTrackLookKind { dry, wet }
+
+/// Which look a [SlideTrack] segment wears where it's drawn: the track draws
+/// its row twice — DRY (every label resting, taps live) and WET (every label
+/// in the lit look, shown only through the water) — so a label lights up
+/// exactly as the water reaches it. A segment's own logic still uses its
+/// real `selected`; only its colours ask [lit].
+class SlideTrackLook extends InheritedWidget {
+  const SlideTrackLook({super.key, required this.kind, required super.child});
+  final SlideTrackLookKind kind;
+
+  /// Whether a segment shows the lit (on-the-key) look here. Outside a
+  /// track's rows (no look given): just [selected].
+  static bool lit(BuildContext context, bool selected) =>
+      switch (context
+          .dependOnInheritedWidgetOfExactType<SlideTrackLook>()
+          ?.kind) {
+        SlideTrackLookKind.wet => true,
+        SlideTrackLookKind.dry => false,
+        null => selected,
+      };
+
+  @override
+  bool updateShouldNotify(SlideTrackLook old) => old.kind != kind;
 }
 
 /// The standard inside of a [SlideTrack] segment: icon (+ label), tap.
@@ -180,7 +228,8 @@ class SlideTrackSegment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = selected ? onKey : scheme.onSurfaceVariant;
+    final lit = SlideTrackLook.lit(context, selected);
+    final fg = lit ? onKey : scheme.onSurfaceVariant;
     return Tooltip(
       message: tooltip ?? (labelled ? '' : label),
       child: Semantics(
@@ -199,7 +248,7 @@ class SlideTrackSegment extends StatelessWidget {
                 AnimatedScale(
                   duration: Motion.standard,
                   curve: Curves.easeOutBack,
-                  scale: selected ? 1.12 : 1,
+                  scale: lit ? 1.12 : 1,
                   child: Icon(icon, size: 15, color: fg),
                 ),
                 if (labelled) ...[
@@ -209,8 +258,7 @@ class SlideTrackSegment extends StatelessWidget {
                       duration: Motion.quick,
                       style: TextStyle(
                           fontSize: 12,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
+                          fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
                           color: fg),
                       child: Text(label,
                           maxLines: 1,

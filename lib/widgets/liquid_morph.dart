@@ -23,8 +23,14 @@ class LiquidMorph extends StatefulWidget {
     required this.child,
     this.paintBehind,
     this.paintFront,
+    this.wet,
     this.duration = const Duration(milliseconds: 640),
   });
+
+  /// Shown over [child] only where the water is (clipped to the drop) — the
+  /// labels' "on the key" look, so text turns light exactly as the water
+  /// reaches it and goes back as it drains away.
+  final Widget? wet;
 
   final Rect? target;
 
@@ -89,14 +95,28 @@ class _LiquidMorphState extends State<LiquidMorph>
       animation: _c,
       builder: (_, child) {
         final to = _to;
+        final shape =
+            to == null ? null : _LiquidPainter.dropAt(_from, to, _c.value);
+        final wet = widget.wet;
         return CustomPaint(
-          painter: to == null || widget.paintBehind == null
+          painter: shape == null || widget.paintBehind == null
               ? null
-              : _LiquidPainter(_from, to, _c.value, widget.paintBehind!),
-          foregroundPainter: to == null || widget.paintFront == null
+              : _LiquidPainter(shape, widget.paintBehind!),
+          foregroundPainter: shape == null || widget.paintFront == null
               ? null
-              : _LiquidPainter(_from, to, _c.value, widget.paintFront!),
-          child: child,
+              : _LiquidPainter(shape, widget.paintFront!),
+          child: wet == null
+              ? child
+              : Stack(children: [
+                  child!,
+                  if (shape != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ClipPath(
+                            clipper: _DropClip(shape.$1), child: wet),
+                      ),
+                    ),
+                ]),
         );
       },
       child: widget.child,
@@ -104,13 +124,28 @@ class _LiquidMorphState extends State<LiquidMorph>
   }
 }
 
-class _LiquidPainter extends CustomPainter {
-  _LiquidPainter(this.from, this.to, this.t, this.paintDrop);
+class _DropClip extends CustomClipper<Path> {
+  _DropClip(this.path);
+  final Path path;
+  @override
+  Path getClip(Size size) => path;
+  @override
+  bool shouldReclip(covariant _DropClip old) => old.path != path;
+}
 
-  final Rect? from;
-  final Rect to;
-  final double t;
+class _LiquidPainter extends CustomPainter {
+  _LiquidPainter(this.shape, this.paintDrop);
+
+  /// The drop's outline and its head (the new pill) this frame.
+  final (Path, Rect) shape;
   final void Function(Canvas, Path, Rect) paintDrop;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintDrop(canvas, shape.$1, shape.$2);
+
+  @override
+  bool shouldRepaint(covariant _LiquidPainter old) => true;
 
   static double _clamp(double v) => v.clamp(0.0, 1.0);
 
@@ -129,22 +164,21 @@ class _LiquidPainter extends CustomPainter {
   static Path _capsule(Rect r) => Path()
     ..addRRect(RRect.fromRectAndRadius(r, Radius.circular(r.shortestSide / 2)));
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// The water this frame: its outline and its head (the new pill).
+  static (Path, Rect) dropAt(Rect? from, Rect to, double t) {
     final f = from;
-    if (f == null || t >= 1) {
-      paintDrop(canvas, _capsule(to), to);
-      return;
-    }
+    if (f == null || t >= 1) return (_capsule(to), to);
     var head = Rect.lerp(f, to, headT(t))!;
     final cy = head.center.dy;
 
-    // 4. Arrival: the new pill bulges a little, then settles (decaying).
+    // 4. Arrival: the new pill bulges a little, then settles (decaying) —
+    // the side the water came in from swells first, as a real drop would.
     if (t > 0.6) {
       final k = (t - 0.6) / 0.4;
       final w = math.sin(k * math.pi * 2) * (1 - k) * 0.09;
+      final dir = (to.center.dx - f.center.dx).sign;
       head = Rect.fromCenter(
-          center: head.center,
+          center: head.center.translate(-dir * w * head.width * 0.3, 0),
           width: head.width * (1 + w),
           height: head.height * (1 - w * 0.6));
     }
@@ -192,12 +226,8 @@ class _LiquidPainter extends CustomPainter {
         }
       }
     }
-    paintDrop(canvas, drop, head);
+    return (drop, head);
   }
-
-  @override
-  bool shouldRepaint(covariant _LiquidPainter old) =>
-      old.t != t || old.to != to || old.from != from;
 }
 
 

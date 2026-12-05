@@ -569,11 +569,6 @@ extension _HomeHub on HomePageState {
   }) {
     final (key, icon, text, n, what) = s;
     final hot = n > 0 && !selected;
-    final fg = selected
-        ? onThumb
-        : hot
-            ? accentInk(scheme)
-            : scheme.onSurfaceVariant;
     // Tooltips use the shared view's full names ("Your circle", "Status &
     // Stories", "Listening now") — the segment shows the short one.
     final full = switch (key) {
@@ -604,7 +599,15 @@ extension _HomeHub on HomePageState {
         child: _PulseOnRise(
           value: n,
           color: scheme.primary,
-          child: SizedBox(
+          // Its colours follow the track's look (lit only under the water).
+          child: Builder(builder: (ctx) {
+            final lit = SlideTrackLook.lit(ctx, selected);
+            final fg = lit
+                ? onThumb
+                : hot
+                    ? accentInk(scheme)
+                    : scheme.onSurfaceVariant;
+            return SizedBox(
             height: 38,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -612,7 +615,7 @@ extension _HomeHub on HomePageState {
                 AnimatedScale(
                   duration: Motion.standard,
                   curve: Curves.easeOutBack,
-                  scale: selected ? 1.12 : 1,
+                  scale: lit ? 1.12 : 1,
                   child: Icon(icon, size: 15, color: fg),
                 ),
                 if (labelled) ...[
@@ -623,7 +626,7 @@ extension _HomeHub on HomePageState {
                       style: TextStyle(
                           fontSize: 12,
                           fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
+                              lit ? FontWeight.w800 : FontWeight.w600,
                           color: fg),
                       child: Text(text,
                           maxLines: 1, overflow: TextOverflow.fade,
@@ -649,7 +652,8 @@ extension _HomeHub on HomePageState {
                 ],
               ],
             ),
-          ),
+          );
+          }),
         ),
       ),
     );

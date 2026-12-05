@@ -1842,8 +1842,9 @@ class OurWalletEntry(Base):
 class OurWalletJoinRequest(Base):
     """A request to (re)join a group's Our Wallet Diary. Accepted only when
     EVERY member who is in says yes; any no declines it; unanswered after
-    14 days it expires (never auto-approved). `voters` is who was in when
-    it was made; someone who leaves meanwhile no longer counts."""
+    14 days it expires (never auto-approved). Who decides is whoever is in
+    at the time (our_wallet.tally); `voters` only records who was in when
+    it was made."""
     __tablename__ = "our_wallet_join_requests"
 
     id = Column(Integer, primary_key=True, index=True)

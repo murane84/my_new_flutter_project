@@ -21,6 +21,8 @@ FEATURE_BUILD = {
     "sealed_groups": 21,
     # 1.0.26 (build 27): opens sealed reactions in a status's "Viewed by".
     "sealed_story_reactions": 27,
+    # 1.0.28 (build 29): Our Wallet Diary — its pushes and its join votes.
+    "our_wallet": 29,
 }
 
 BUILD_HEADER = "x-aluta-build"

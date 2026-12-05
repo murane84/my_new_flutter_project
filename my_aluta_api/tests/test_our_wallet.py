@@ -109,6 +109,31 @@ def test_only_members_in_vote_and_once_decided_no_more(db):
         ow.vote(db, req, BOB, True)
 
 
+def test_someone_accepted_meanwhile_gets_a_say(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    ow.leave(db, w, BOB)
+    r_caro = ow.request_join(db, w, CARO)
+    r_bob = ow.request_join(db, w, BOB)
+    ow.vote(db, r_bob, ALICE, True)
+    assert r_bob.state == "accepted"  # Bob is in now…
+    ow.vote(db, r_caro, ALICE, True)
+    assert r_caro.state == "open"     # …so Caro needs his yes too
+    ow.vote(db, r_caro, BOB, True)
+    assert r_caro.state == "accepted"
+
+
+def test_members_on_an_older_app_dont_stall_a_vote(db, monkeypatch):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    monkeypatch.setattr(ow, "can_vote", lambda db, uid: uid != BOB)
+    req = ow.request_join(db, w, CARO)
+    with pytest.raises(ow.WalletError):
+        ow.vote(db, req, BOB, True)
+    ow.vote(db, req, ALICE, True)
+    assert req.state == "accepted"
+
+
 def test_a_voter_who_leaves_no_longer_counts(db):
     w = group_on(db)
     ow.leave(db, w, CARO)

@@ -6,8 +6,9 @@ The rules (Design spec rev. 3, 4 Dec 2026):
   puts every current group member IN.
 * A member may LEAVE (or an admin removes them). Out members get no wallet
   notifications and see the menu item greyed out.
-* To (re)join, a group member sends a REQUEST. Every member who is in votes;
-  it is accepted only when ALL of them say yes. Any no declines it. After
+* To (re)join, a group member sends a REQUEST. Every member who is in votes
+  (whoever is in at the time — someone accepted meanwhile gets a say, someone
+  who left doesn't); it is accepted only when ALL of them say yes. Any no declines it. After
   14 days unanswered it expires — never auto-approved.
 * Every member who is in posts, counted at once. An entry that puts a debt on
   another member names them and waits for their ✓.
@@ -30,6 +31,16 @@ SEALED_PREFIX = "🔒s1."
 MAX_PAYLOAD = 16000
 REQUEST_DAYS = 14
 KINDS = ("group", "space")
+
+
+# Who can take part in a vote. The router sets this to "their Aluta has Our
+# Wallet Diary" (compat.py), so a member still on an older app can't stall a
+# join request they can't even see. Tests leave it open to everyone.
+def _anyone(db, uid: int) -> bool:
+    return True
+
+
+can_vote = _anyone
 
 
 class WalletError(Exception):
@@ -163,13 +174,6 @@ def _votes(req) -> dict:
         return {}
 
 
-def _voters(req) -> list:
-    try:
-        return [int(x) for x in json.loads(req.voters or "[]")]
-    except Exception:
-        return []
-
-
 def open_request(db, w: OurWallet, uid: int) -> Optional[OurWalletJoinRequest]:
     reqs = (db.query(OurWalletJoinRequest)
             .filter(OurWalletJoinRequest.wallet_id == w.id,
@@ -225,7 +229,7 @@ def vote(db, req: OurWalletJoinRequest, uid: int, yes: bool) -> OurWalletJoinReq
     evaluate(db, req)
     if req.state != "open":
         raise WalletError("This request is already decided")
-    if uid not in _voters(req) or not is_in(db, w, uid):
+    if uid == req.user_id or not is_in(db, w, uid) or not can_vote(db, uid):
         raise WalletError("Only members who are in decide", 403)
     v = _votes(req)
     v[str(uid)] = bool(yes)
@@ -236,9 +240,12 @@ def vote(db, req: OurWalletJoinRequest, uid: int, yes: bool) -> OurWalletJoinReq
 
 
 def tally(db, req: OurWalletJoinRequest) -> dict:
-    """Who still decides (voters who are still in), and how they voted."""
+    """Who decides: EVERY member who is in right now (someone accepted
+    meanwhile gets a say too; someone who left no longer counts), except
+    members whose app can't show the wallet. And how they voted."""
     w = db.get(OurWallet, req.wallet_id)
-    still = [u for u in _voters(req) if is_in(db, w, u)]
+    still = sorted(u for u in members_in(db, w)
+                   if u != req.user_id and can_vote(db, u))
     v = _votes(req)
     return {
         "needed": len(still),

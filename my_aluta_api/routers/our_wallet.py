@@ -24,11 +24,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+import compat
 import crud_conversations as cc
 import our_wallet as ow
 from auth import get_current_user
 from database import get_db
-from models import OurWalletEntry, OurWalletJoinRequest, OurWallet, User
+from models import (AppInstall, OurWallet, OurWalletEntry,
+                    OurWalletJoinRequest, RelationshipSpace, User)
 from websocket_manager import safe_notify_user
 
 try:
@@ -39,6 +41,17 @@ except Exception:  # pragma: no cover - push is optional
 router = APIRouter(prefix="/our-wallet", tags=["Our Wallet Diary"])
 
 TITLE = "Our Wallet Diary"
+
+
+def _has_wallet(db: Session, uid: int) -> bool:
+    """Does this person's Aluta have Our Wallet Diary (compat.py)? An older
+    one would show our push as a blank "new message" and can't vote."""
+    row = db.get(AppInstall, uid)
+    return bool(compat.build_supports(row.build if row else None, "our_wallet"))
+
+
+# Members on an older Aluta never stall a join vote.
+ow.can_vote = _has_wallet
 
 
 class EnableIn(BaseModel):
@@ -72,7 +85,9 @@ class _Place:
 
     def __init__(self, wallet: OurWallet, kind: str, open_ref: dict,
                  title: str = "", is_admin: bool = False,
-                 group_members: Optional[list] = None):
+                 group_members: Optional[list] = None,
+                 space: Optional[RelationshipSpace] = None):
+        self.space = space
         self.wallet = wallet
         self.kind = kind
         self.open_ref = open_ref       # uid -> ref string for that user's app
@@ -87,8 +102,11 @@ def _group(db: Session, cid: int, me: int, create: bool = True) -> _Place:
         raise HTTPException(status_code=404, detail="Group not found")
     w = ow.ensure(db, "group", str(cid)) if create else ow.find(db, "group", str(cid))
     members = cc.member_ids(db, cid)
-    # A sealed group's name is sealed: the app shows its own name for it.
-    title = conv.title if conv.title and not conv.title.startswith("🔒") else ""
+    # As the other group pushes send it: a sealed name ("🔒s1.…") whole —
+    # the phone opens it — a plain one cut to 80.
+    title = conv.title or ""
+    if not title.startswith("🔒s1."):
+        title = title[:80]
     return _Place(w, "group", {u: str(cid) for u in members}, title,
                   cc.is_admin(db, cid, me), members)
 
@@ -105,7 +123,34 @@ def _space(db: Session, sid: int, me: int) -> _Place:
     refs = {me: str(sid)}
     if sib is not None:
         refs[partner] = str(sib.id)
-    return _Place(w, "space", refs)
+    return _Place(w, "space", refs, space=space)
+
+
+def _space_read_only(db: Session, me: User, space: RelationshipSpace) -> bool:
+    """Like Our Diary and Our Playlist: a Space past the plan's limit is
+    read-only until the plan is renewed (routers/spaces.py _lapse_guard)."""
+    try:
+        import billing
+        cap = billing.limit(db, me, "spaces")
+        if cap == billing.UNLIMITED:
+            return False
+        ids = [sid for (sid,) in (
+            db.query(RelationshipSpace.id)
+            .filter(RelationshipSpace.owner_id == me.id)
+            .order_by(RelationshipSpace.is_primary.desc(),
+                      RelationshipSpace.created_at, RelationshipSpace.id)
+            .all())]
+        return space.id in ids[cap:]
+    except Exception:
+        return False
+
+
+def _writable(db: Session, place: _Place, me: User) -> None:
+    if place.space is not None and _space_read_only(db, me, place.space):
+        raise HTTPException(
+            status_code=402,
+            detail="This Our Space is read-only until your plan is renewed "
+                   "— everything in it is safe.")
 
 
 def _place(db: Session, kind: str, ref: int, me: int) -> _Place:
@@ -144,18 +189,28 @@ def _tell(db: Session, place: _Place, who: User, event: str, line: str,
             safe_notify_user(uid, {"type": "our_wallet", "data": data})
         except Exception:
             pass
-        if send_push_to_user is not None:
+        # Only to an Aluta that knows this push; the app shows it (and keeps
+        # quiet for a muted group), so the line names no amounts.
+        if send_push_to_user is not None and _has_wallet(db, uid):
+            push = {
+                "type": "our_wallet",
+                "body": line,
+                "wallet_kind": place.kind,
+                "wallet_ref": ref,
+                "wallet_event": event,
+                "from_id": str(who.id),
+                "from_name": who.username or "",
+            }
+            if place.kind == "group":
+                push["conversation_id"] = ref
+                push["group_title"] = place.title or "Your group"
+            else:
+                push["space_id"] = ref
+            for k in ("entry_id", "request_id"):
+                if extra and k in extra:
+                    push[k] = str(extra[k])
             try:
-                send_push_to_user(uid, {
-                    "type": "our_wallet",
-                    "title": f"{TITLE} · {place.title}" if place.title else TITLE,
-                    "body": line,
-                    "wallet_kind": place.kind,
-                    "wallet_ref": ref,
-                    "wallet_event": event,
-                    "from_id": str(who.id),
-                    "from_name": who.username or "",
-                })
+                send_push_to_user(uid, push)
             except Exception:
                 pass
 
@@ -326,6 +381,7 @@ def list_entries(kind: str, ref: int, after: int = 0, limit: int = 500,
 def add_entry(kind: str, ref: int, body: EntryIn, db: Session = Depends(get_db),
               me: User = Depends(get_current_user)):
     place = _place(db, kind, ref, me.id)
+    _writable(db, place, me)
     try:
         e = ow.add_entry(db, place.wallet, me.id, body.payload,
                          tagged_user_id=body.tagged_user_id,
@@ -343,6 +399,22 @@ def add_entry(kind: str, ref: int, body: EntryIn, db: Session = Depends(get_db),
     return ow.entry_dict(e)
 
 
+def _place_of_wallet(db: Session, w: OurWallet, me: int) -> Optional[_Place]:
+    """The wallet seen from [me], found from the wallet itself."""
+    if w.kind == "group":
+        return _group(db, int(w.ref), me)
+    from models import SpaceMember
+    from routers import spaces as sp
+    mine = (db.query(RelationshipSpace)
+            .join(SpaceMember, SpaceMember.space_id == RelationshipSpace.id)
+            .filter(RelationshipSpace.owner_id == me).all())
+    for s in mine:
+        pk, _ = sp._bond_pair_key(s, me)
+        if pk == w.ref:
+            return _space(db, s.id, me)
+    return None
+
+
 @router.post("/entries/{eid}/confirm")
 def confirm(eid: int, body: ConfirmIn, db: Session = Depends(get_db),
             me: User = Depends(get_current_user)):
@@ -350,13 +422,15 @@ def confirm(eid: int, body: ConfirmIn, db: Session = Depends(get_db),
     w = db.get(OurWallet, e.wallet_id) if e else None
     if e is None or w is None or not ow.is_in(db, w, me.id):
         raise HTTPException(status_code=404, detail="Entry not found")
+    place = _place_of_wallet(db, w, me.id)
+    if place is not None:
+        _writable(db, place, me)
     try:
         ow.confirm_entry(db, e, me.id, body.ok)
     except ow.WalletError as err:
         _fail(err)
     db.commit()
-    if w.kind == "group":
-        place = _group(db, int(w.ref), me.id)
+    if place is not None and e.author_id:
         _tell(db, place, me, "confirmed",
               f"{me.username or 'A member'} {'confirmed' if body.ok else 'did not agree with'} an entry",
               to={e.author_id} if e.author_id else set(), extra={"entry_id": e.id})

@@ -1,0 +1,355 @@
+"""Our Wallet Diary — the shared money record of a group or an Our Space bond.
+
+The rules (Design spec rev. 3, 4 Dec 2026):
+* Kept apart from chat. Entries are their own rows, never messages.
+* A group's wallet is OFF until a group admin turns it on. Turning it on
+  puts every current group member IN.
+* A member may LEAVE (or an admin removes them). Out members get no wallet
+  notifications and see the menu item greyed out.
+* To (re)join, a group member sends a REQUEST. Every member who is in votes;
+  it is accepted only when ALL of them say yes. Any no declines it. After
+  14 days unanswered it expires — never auto-approved.
+* Every member who is in posts, counted at once. An entry that puts a debt on
+  another member names them and waits for their ✓.
+* Our Space (a 1:1 bond): always on, both partners in, nothing to request.
+* The server stores each entry as the app sent it — sealed in a sealed group
+  or bond — and never needs to read it. Nothing is deleted; a mistake is
+  fixed with a correcting entry.
+
+Everything here takes a SQLAlchemy session and plain values, so the router
+stays thin and this file can be tested on its own (tests/test_our_wallet.py).
+"""
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Iterable, Optional
+
+from models import (OurWallet, OurWalletEntry, OurWalletJoinRequest,
+                    OurWalletMember)
+
+SEALED_PREFIX = "🔒s1."
+MAX_PAYLOAD = 16000
+REQUEST_DAYS = 14
+KINDS = ("group", "space")
+
+
+class WalletError(Exception):
+    """A rule was broken; `status` is the HTTP code to answer with."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt):
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+# ── wallets and who is in ────────────────────────────────────────────────────
+
+def find(db, kind: str, ref: str) -> Optional[OurWallet]:
+    return (db.query(OurWallet)
+            .filter(OurWallet.kind == kind, OurWallet.ref == str(ref)).first())
+
+
+def ensure(db, kind: str, ref: str) -> OurWallet:
+    if kind not in KINDS:
+        raise WalletError("Unknown wallet kind")
+    w = find(db, kind, ref)
+    if w is None:
+        w = OurWallet(kind=kind, ref=str(ref), enabled=False)
+        db.add(w)
+        db.flush()
+    return w
+
+
+def _row(db, w: OurWallet, uid: int) -> Optional[OurWalletMember]:
+    return (db.query(OurWalletMember)
+            .filter(OurWalletMember.wallet_id == w.id,
+                    OurWalletMember.user_id == uid).first())
+
+
+def _set(db, w: OurWallet, uid: int, status: str, by: Optional[int]) -> None:
+    r = _row(db, w, uid)
+    if r is None:
+        db.add(OurWalletMember(wallet_id=w.id, user_id=uid, status=status,
+                               changed_by=by, changed_at=_now()))
+    elif r.status != status:
+        r.status = status
+        r.changed_by = by
+        r.changed_at = _now()
+    db.flush()
+
+
+def members_in(db, w: OurWallet) -> set:
+    return {r.user_id for r in db.query(OurWalletMember)
+            .filter(OurWalletMember.wallet_id == w.id,
+                    OurWalletMember.status == "in").all()}
+
+
+def is_in(db, w: Optional[OurWallet], uid: int) -> bool:
+    if w is None or not w.enabled:
+        return False
+    r = _row(db, w, uid)
+    return r is not None and r.status == "in"
+
+
+def member_rows(db, w: OurWallet) -> list:
+    return db.query(OurWalletMember).filter(OurWalletMember.wallet_id == w.id).all()
+
+
+# ── a group's switch, leaving and removing ───────────────────────────────────
+
+def set_enabled(db, w: OurWallet, on: bool, admin_id: int,
+                group_members: Iterable[int]) -> OurWallet:
+    """An admin turns a group's wallet on or off. The first time it is turned
+    on, everyone in the group is in. Turning it off hides it; nothing is
+    lost, and turning it on again keeps who was in and out."""
+    if w.kind != "group":
+        raise WalletError("Only a group's wallet has a switch")
+    first = on and not member_rows(db, w)
+    w.enabled = bool(on)
+    w.enabled_by = admin_id
+    w.updated_at = _now()
+    if first:
+        for uid in set(group_members):
+            _set(db, w, uid, "in", admin_id)
+    db.flush()
+    return w
+
+
+def open_bond(db, pair_key: str, a: int, b: int) -> OurWallet:
+    """An Our Space bond's wallet: always on, both partners in."""
+    w = ensure(db, "space", pair_key)
+    if not w.enabled:
+        w.enabled = True
+        w.updated_at = _now()
+    for uid in (a, b):
+        if _row(db, w, uid) is None:
+            _set(db, w, uid, "in", None)
+    db.flush()
+    return w
+
+
+def leave(db, w: OurWallet, uid: int) -> None:
+    if w.kind != "group":
+        raise WalletError("An Our Space wallet is shared by both of you")
+    if not is_in(db, w, uid):
+        raise WalletError("You are not in this wallet")
+    _set(db, w, uid, "out", uid)
+    _recheck_open_requests(db, w)
+
+
+def remove(db, w: OurWallet, admin_id: int, uid: int) -> None:
+    if w.kind != "group":
+        raise WalletError("An Our Space wallet is shared by both of you")
+    if not is_in(db, w, uid):
+        raise WalletError("Not in this wallet")
+    _set(db, w, uid, "out", admin_id)
+    _recheck_open_requests(db, w)
+
+
+# ── asking to (re)join, and the all-yes vote ─────────────────────────────────
+
+def _votes(req) -> dict:
+    try:
+        return {str(k): bool(v) for k, v in json.loads(req.votes or "{}").items()}
+    except Exception:
+        return {}
+
+
+def _voters(req) -> list:
+    try:
+        return [int(x) for x in json.loads(req.voters or "[]")]
+    except Exception:
+        return []
+
+
+def open_request(db, w: OurWallet, uid: int) -> Optional[OurWalletJoinRequest]:
+    reqs = (db.query(OurWalletJoinRequest)
+            .filter(OurWalletJoinRequest.wallet_id == w.id,
+                    OurWalletJoinRequest.user_id == uid,
+                    OurWalletJoinRequest.state == "open").all())
+    for r in reqs:
+        evaluate(db, r)
+    return next((r for r in reqs if r.state == "open"), None)
+
+
+def open_requests(db, w: OurWallet) -> list:
+    reqs = (db.query(OurWalletJoinRequest)
+            .filter(OurWalletJoinRequest.wallet_id == w.id,
+                    OurWalletJoinRequest.state == "open")
+            .order_by(OurWalletJoinRequest.id).all())
+    for r in reqs:
+        evaluate(db, r)
+    return [r for r in reqs if r.state == "open"]
+
+
+def request_join(db, w: OurWallet, uid: int) -> OurWalletJoinRequest:
+    if w.kind != "group":
+        raise WalletError("Nothing to ask: both of you are in")
+    if not w.enabled:
+        raise WalletError("This group's wallet is off")
+    if is_in(db, w, uid):
+        raise WalletError("You are already in")
+    if open_request(db, w, uid) is not None:
+        raise WalletError("Your request is already waiting")
+    voters = sorted(members_in(db, w))
+    req = OurWalletJoinRequest(
+        wallet_id=w.id, user_id=uid, state="open",
+        voters=json.dumps(voters), votes="{}",
+        created_at=_now(), expires_at=_now() + timedelta(days=REQUEST_DAYS))
+    db.add(req)
+    db.flush()
+    evaluate(db, req)  # nobody in → nobody to ask: accepted at once
+    return req
+
+
+def withdraw(db, req: OurWalletJoinRequest, uid: int) -> None:
+    if req.user_id != uid:
+        raise WalletError("Not your request", 403)
+    if req.state != "open":
+        raise WalletError("This request is already decided")
+    req.state = "withdrawn"
+    req.decided_at = _now()
+    db.flush()
+
+
+def vote(db, req: OurWalletJoinRequest, uid: int, yes: bool) -> OurWalletJoinRequest:
+    w = db.get(OurWallet, req.wallet_id)
+    evaluate(db, req)
+    if req.state != "open":
+        raise WalletError("This request is already decided")
+    if uid not in _voters(req) or not is_in(db, w, uid):
+        raise WalletError("Only members who are in decide", 403)
+    v = _votes(req)
+    v[str(uid)] = bool(yes)
+    req.votes = json.dumps(v)
+    db.flush()
+    evaluate(db, req)
+    return req
+
+
+def tally(db, req: OurWalletJoinRequest) -> dict:
+    """Who still decides (voters who are still in), and how they voted."""
+    w = db.get(OurWallet, req.wallet_id)
+    still = [u for u in _voters(req) if is_in(db, w, u)]
+    v = _votes(req)
+    return {
+        "needed": len(still),
+        "yes": sum(1 for u in still if v.get(str(u)) is True),
+        "no": sum(1 for u in still if v.get(str(u)) is False),
+        "waiting_for": [u for u in still if str(u) not in v],
+        "voters": still,
+    }
+
+
+def evaluate(db, req: OurWalletJoinRequest) -> str:
+    """Decide the request if it can be decided. Returns its state."""
+    if req.state != "open":
+        return req.state
+    w = db.get(OurWallet, req.wallet_id)
+    t = tally(db, req)
+    if t["no"] > 0:
+        req.state = "declined"
+    elif t["yes"] == t["needed"]:  # every member still in said yes (or none left)
+        req.state = "accepted"
+        _set(db, w, req.user_id, "in", None)
+    elif _now() > _aware(req.expires_at):
+        req.state = "expired"
+    else:
+        return req.state
+    req.decided_at = _now()
+    db.flush()
+    return req.state
+
+
+def _recheck_open_requests(db, w: OurWallet) -> None:
+    """Someone left: a request they were the last 'yes' for may now pass."""
+    for r in (db.query(OurWalletJoinRequest)
+              .filter(OurWalletJoinRequest.wallet_id == w.id,
+                      OurWalletJoinRequest.state == "open").all()):
+        evaluate(db, r)
+
+
+# ── entries ──────────────────────────────────────────────────────────────────
+
+def add_entry(db, w: OurWallet, author: int, payload: str,
+              tagged_user_id: Optional[int] = None, needs_ok: bool = False,
+              corrects: Optional[int] = None) -> OurWalletEntry:
+    if not is_in(db, w, author):
+        raise WalletError("Only members who are in can post", 403)
+    text = str(payload or "")
+    if not text.strip():
+        raise WalletError("Empty entry")
+    if len(text) > MAX_PAYLOAD:
+        raise WalletError("Entry is too large")
+    if text.startswith("🔒") and not text.startswith(SEALED_PREFIX):
+        raise WalletError("Entry is not valid")
+    if corrects is not None:
+        old = db.get(OurWalletEntry, int(corrects))
+        if old is None or old.wallet_id != w.id:
+            raise WalletError("The entry to correct is not in this wallet")
+    confirm = "none"
+    if tagged_user_id is not None:
+        tagged_user_id = int(tagged_user_id)
+        if tagged_user_id != author and not is_in(db, w, tagged_user_id):
+            raise WalletError("The tagged member is not in this wallet")
+        # A debt put on someone else waits for their ✓.
+        if needs_ok and tagged_user_id != author:
+            confirm = "waiting"
+    e = OurWalletEntry(
+        wallet_id=w.id, author_id=author, payload=text,
+        sealed=text.startswith(SEALED_PREFIX), corrects=corrects,
+        tagged_user_id=tagged_user_id, confirm=confirm, created_at=_now())
+    db.add(e)
+    db.flush()
+    return e
+
+
+def entries(db, w: OurWallet, after: int = 0, limit: int = 500) -> list:
+    return (db.query(OurWalletEntry)
+            .filter(OurWalletEntry.wallet_id == w.id, OurWalletEntry.id > after)
+            .order_by(OurWalletEntry.id).limit(max(1, min(limit, 1000))).all())
+
+
+def confirm_entry(db, e: OurWalletEntry, uid: int, ok: bool) -> OurWalletEntry:
+    if e.tagged_user_id != uid or e.confirm == "none":
+        raise WalletError("Nothing for you to confirm", 403)
+    e.confirm = "ok" if ok else "no"
+    e.confirm_at = _now()
+    db.flush()
+    return e
+
+
+def entry_dict(e: OurWalletEntry) -> dict:
+    return {
+        "id": e.id,
+        "author_id": e.author_id,
+        "payload": e.payload,
+        "sealed": e.sealed,
+        "corrects": e.corrects,
+        "tagged_user_id": e.tagged_user_id,
+        "confirm": e.confirm,
+        "created_at": _aware(e.created_at).isoformat() if e.created_at else None,
+    }
+
+
+def request_dict(db, r: OurWalletJoinRequest) -> dict:
+    t = tally(db, r)
+    return {
+        "id": r.id,
+        "user_id": r.user_id,
+        "state": r.state,
+        "needed": t["needed"],
+        "yes": t["yes"],
+        "no": t["no"],
+        "waiting_for": t["waiting_for"],
+        "voters": t["voters"],
+        "expires_at": _aware(r.expires_at).isoformat() if r.expires_at else None,
+    }

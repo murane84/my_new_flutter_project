@@ -1776,3 +1776,83 @@ class PochiWalletNameUse(Base):
     key = Column(String, index=True, nullable=False)
     user_hash = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+# ── Our Wallet Diary (shared money record of a group or an Our Space bond) ──
+# Kept apart from chat: entries never become messages. Amounts and notes
+# travel sealed (the app seals the entry; the server stores the text it gets
+# and can't read a sealed one). See our_wallet.py. Auto-created by
+# create_all; no ALTER.
+
+class OurWallet(Base):
+    """One Our Wallet Diary: a group's (kind 'group', ref = conversation id)
+    or an Our Space bond's (kind 'space', ref = the pair key 'lo:hi', so both
+    partners' mirror Spaces share one wallet). A group's is off until an
+    admin turns it on; a bond's is always on."""
+    __tablename__ = "our_wallets"
+    __table_args__ = (UniqueConstraint("kind", "ref", name="uq_our_wallet"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String, nullable=False)          # group | space
+    ref = Column(String, nullable=False, index=True)
+    enabled = Column(Boolean, nullable=False, default=False)
+    enabled_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class OurWalletMember(Base):
+    """Who is in an Our Wallet Diary. 'in' members see it, post to it and
+    are notified; 'out' (left or removed) see its menu item greyed out and
+    must ask to rejoin. A group member with no row (joined the group after
+    the wallet was turned on) is out too."""
+    __tablename__ = "our_wallet_members"
+    __table_args__ = (UniqueConstraint("wallet_id", "user_id", name="uq_our_wallet_member"),)
+
+    id = Column(Integer, primary_key=True)
+    wallet_id = Column(Integer, ForeignKey("our_wallets.id", ondelete="CASCADE"),
+                       index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     index=True, nullable=False)
+    status = Column(String, nullable=False, default="in")   # in | out
+    changed_by = Column(Integer, nullable=True)
+    changed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class OurWalletEntry(Base):
+    """One money entry. `payload` is what the app sent: sealed ("🔒s1.…")
+    in a sealed group or bond. Never deleted — a mistake is fixed by a new
+    entry that `corrects` it. An entry that puts a debt on another member
+    names them (`tagged_user_id`) and waits for their ✓ (`confirm`)."""
+    __tablename__ = "our_wallet_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    wallet_id = Column(Integer, ForeignKey("our_wallets.id", ondelete="CASCADE"),
+                       index=True, nullable=False)
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    payload = Column(Text, nullable=False)
+    sealed = Column(Boolean, nullable=False, default=False)
+    corrects = Column(Integer, nullable=True)
+    tagged_user_id = Column(Integer, nullable=True)
+    confirm = Column(String, nullable=False, default="none")  # none | waiting | ok | no
+    confirm_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class OurWalletJoinRequest(Base):
+    """A request to (re)join a group's Our Wallet Diary. Accepted only when
+    EVERY member who is in says yes; any no declines it; unanswered after
+    14 days it expires (never auto-approved). `voters` is who was in when
+    it was made; someone who leaves meanwhile no longer counts."""
+    __tablename__ = "our_wallet_join_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    wallet_id = Column(Integer, ForeignKey("our_wallets.id", ondelete="CASCADE"),
+                       index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    state = Column(String, nullable=False, default="open")  # open|accepted|declined|expired|withdrawn
+    voters = Column(Text, nullable=False, default="[]")     # JSON [user ids]
+    votes = Column(Text, nullable=False, default="{}")      # JSON {"uid": true|false}
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    decided_at = Column(DateTime(timezone=True), nullable=True)

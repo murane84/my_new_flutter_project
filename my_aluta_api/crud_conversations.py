@@ -598,6 +598,15 @@ def remove_member(db: Session, conversation_id: int, user_id: int) -> bool:
     if not m:
         return False
     db.delete(m)
+    # Out of the group → out of its Our Wallet Diary too, so a join vote
+    # never waits for someone who is no longer there.
+    try:
+        import our_wallet
+        w = our_wallet.find(db, "group", str(conversation_id))
+        if w is not None and our_wallet.is_in(db, w, int(user_id)):
+            our_wallet.remove(db, w, int(user_id), int(user_id))
+    except Exception:
+        pass
     db.commit()
     return True
 

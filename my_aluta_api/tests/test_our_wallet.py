@@ -1,0 +1,176 @@
+"""Our Wallet Diary rules (our_wallet.py) on an in-memory database.
+
+Run from my_aluta_api:  python -m pytest tests/test_our_wallet.py -q
+"""
+import os
+import sys
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import our_wallet as ow  # noqa: E402
+from models import Base, User  # noqa: E402
+
+ALICE, BOB, CARO, DAN = 1, 2, 3, 4
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    s = sessionmaker(bind=engine)()
+    for uid, name in [(ALICE, "alice"), (BOB, "bob"), (CARO, "caro"), (DAN, "dan")]:
+        s.add(User(id=uid, username=name, email=f"{name}@x", hashed_password="x"))
+    s.commit()
+    yield s
+    s.close()
+
+
+def group_on(db, members=(ALICE, BOB, CARO)):
+    w = ow.ensure(db, "group", "10")
+    ow.set_enabled(db, w, True, ALICE, members)
+    return w
+
+
+def test_off_until_an_admin_turns_it_on(db):
+    w = ow.ensure(db, "group", "10")
+    assert not w.enabled
+    assert not ow.is_in(db, w, ALICE)
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "{}")
+
+
+def test_turning_on_puts_every_member_in(db):
+    w = group_on(db)
+    assert ow.members_in(db, w) == {ALICE, BOB, CARO}
+
+
+def test_off_and_on_again_keeps_who_left(db):
+    w = group_on(db)
+    ow.leave(db, w, BOB)
+    ow.set_enabled(db, w, False, ALICE, [ALICE, BOB, CARO])
+    assert not ow.is_in(db, w, ALICE)  # hidden while off
+    ow.set_enabled(db, w, True, ALICE, [ALICE, BOB, CARO])
+    assert ow.members_in(db, w) == {ALICE, CARO}
+
+
+def test_leaving_and_removing(db):
+    w = group_on(db)
+    ow.leave(db, w, BOB)
+    ow.remove(db, w, ALICE, CARO)
+    assert ow.members_in(db, w) == {ALICE}
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, BOB, "{}")
+
+
+def test_rejoin_needs_every_member_yes(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    assert req.state == "open"
+    ow.vote(db, req, ALICE, True)
+    assert req.state == "open"  # Bob hasn't answered
+    ow.vote(db, req, BOB, True)
+    assert req.state == "accepted"
+    assert ow.is_in(db, w, CARO)
+
+
+def test_any_no_declines(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.vote(db, req, ALICE, True)
+    ow.vote(db, req, BOB, False)
+    assert req.state == "declined"
+    assert not ow.is_in(db, w, CARO)
+
+
+def test_late_group_joiner_must_ask(db):
+    w = group_on(db)
+    assert not ow.is_in(db, w, DAN)  # joined the group after: out
+    req = ow.request_join(db, w, DAN)
+    assert sorted(ow.tally(db, req)["voters"]) == [ALICE, BOB, CARO]
+
+
+def test_only_members_in_vote_and_once_decided_no_more(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    with pytest.raises(ow.WalletError):
+        ow.vote(db, req, DAN, True)  # not in the wallet
+    with pytest.raises(ow.WalletError):
+        ow.vote(db, req, CARO, True)  # can't vote on yourself
+    ow.vote(db, req, ALICE, False)
+    with pytest.raises(ow.WalletError):
+        ow.vote(db, req, BOB, True)
+
+
+def test_a_voter_who_leaves_no_longer_counts(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.vote(db, req, ALICE, True)
+    ow.leave(db, w, BOB)  # the last one we were waiting for
+    assert req.state == "accepted"
+
+
+def test_expires_after_14_days_never_auto_approved(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.vote(db, req, ALICE, True)
+    req.expires_at = ow._now() - timedelta(seconds=1)
+    assert ow.evaluate(db, req) == "expired"
+    assert not ow.is_in(db, w, CARO)
+
+
+def test_one_open_request_at_a_time_and_withdraw(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    with pytest.raises(ow.WalletError):
+        ow.request_join(db, w, CARO)
+    ow.withdraw(db, req, CARO)
+    assert ow.request_join(db, w, CARO).state == "open"
+
+
+def test_entries_sealed_kept_and_corrected(db):
+    w = group_on(db)
+    a = ow.add_entry(db, w, ALICE, "🔒s1.abc")
+    assert a.sealed
+    b = ow.add_entry(db, w, BOB, "🔒s1.def", corrects=a.id)
+    assert [e.id for e in ow.entries(db, w)] == [a.id, b.id]
+    assert [e.id for e in ow.entries(db, w, after=a.id)] == [b.id]
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "🔒bad")
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "x" * (ow.MAX_PAYLOAD + 1))
+
+
+def test_debt_on_someone_waits_for_their_ok(db):
+    w = group_on(db)
+    e = ow.add_entry(db, w, ALICE, "🔒s1.loan", tagged_user_id=BOB, needs_ok=True)
+    assert e.confirm == "waiting"
+    with pytest.raises(ow.WalletError):
+        ow.confirm_entry(db, e, CARO, True)
+    ow.confirm_entry(db, e, BOB, True)
+    assert e.confirm == "ok"
+    # A refund to someone (no debt on them) counts at once.
+    r = ow.add_entry(db, w, ALICE, "🔒s1.refund", tagged_user_id=BOB)
+    assert r.confirm == "none"
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "🔒s1.x", tagged_user_id=DAN)  # not in
+
+
+def test_our_space_bond_is_always_on_for_both(db):
+    w = ow.open_bond(db, "1:2", ALICE, BOB)
+    assert w.enabled and ow.members_in(db, w) == {ALICE, BOB}
+    with pytest.raises(ow.WalletError):
+        ow.leave(db, w, ALICE)
+    with pytest.raises(ow.WalletError):
+        ow.request_join(db, w, CARO)
+    assert ow.open_bond(db, "1:2", BOB, ALICE).id == w.id

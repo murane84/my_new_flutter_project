@@ -316,48 +316,6 @@ class _DiaryComposerState extends State<_DiaryComposer> {
                 color: scheme.onSurfaceVariant)),
       );
 
-  Widget _modeSeg(ColorScheme scheme, String label, IconData icon,
-      bool selected, VoidCallback onTap) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: selected ? widget.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(Radii.md),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                        color: widget.accent.withValues(alpha: 0.35),
-                        blurRadius: Depth.sm,
-                        offset: const Offset(0, 3))
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon,
-                  size: 17,
-                  color: selected ? Colors.white : scheme.onSurfaceVariant),
-              const SizedBox(width: 7),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color:
-                          selected ? Colors.white : scheme.onSurfaceVariant)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _fontPill(ColorScheme scheme, (String, String) f) {
     final selected = _font == f.$1;
     return GestureDetector(
@@ -608,14 +566,20 @@ class _DiaryComposerState extends State<_DiaryComposer> {
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
                 borderRadius: BorderRadius.circular(Radii.lg),
               ),
-              child: Row(
-                children: [
-                  _modeSeg(scheme, 'Memory', Icons.auto_stories_rounded,
-                      !_planMode, () => setState(() => _planMode = false)),
-                  const SizedBox(width: 4),
-                  _modeSeg(scheme, 'Plan ahead', Icons.event_rounded, _planMode,
-                      () => setState(() => _planMode = true)),
+              child: LiquidChoice(
+                items: const [
+                  LiquidChoiceItem('Memory', icon: Icons.auto_stories_rounded),
+                  LiquidChoiceItem('Plan ahead', icon: Icons.event_rounded),
                 ],
+                selected: _planMode ? 1 : 0,
+                onSelected: (i) => setState(() => _planMode = i == 1),
+                color: widget.accent,
+                expand: true,
+                gap: 4,
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                iconSize: 17,
+                fontSize: 13.5,
               ),
             ),
             if (!_planMode) ...[

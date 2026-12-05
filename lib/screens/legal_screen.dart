@@ -11,6 +11,7 @@ import '../utils/radii.dart';
 import '../utils/depth.dart';
 import '../widgets/section_swipe_path.dart';
 import '../widgets/section_switch.dart';
+import '../widgets/liquid_choice.dart';
 
 // Height of the Aluta app header (toolbar). The full-page legal views start
 // just under it, so the "Aluta" title + overflow (⋮) menu stay visible above.
@@ -272,13 +273,22 @@ class _LegalHubState extends State<_LegalHub> {
   // it apart as a footer bar, and SafeArea keeps it above the phone gesture bar.
   Widget _footerTabs(ColorScheme scheme, bool isWide) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final row = Row(
-      children: [
-        for (int i = 0; i < _kLegalDocs.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: _tab(scheme, i)),
-        ],
+    // Equal-width pills; the lit one moves like a drop of water (taps and
+    // swipes alike), the same motion as every other pill row in Aluta.
+    final row = LiquidChoice(
+      items: [
+        for (final d in _kLegalDocs) LiquidChoiceItem(d.tab, icon: d.icon),
       ],
+      selected: _index,
+      onSelected: (i) => _selectTab(i, tapped: true),
+      color: scheme.primary,
+      look: LiquidChoiceLook.tint,
+      expand: true,
+      gap: 8,
+      height: 38,
+      fontSize: 13,
+      idleFill: scheme.surfaceContainerHighest.withAlpha(120),
+      idleBorder: scheme.outlineVariant.withAlpha(80),
     );
     return Container(
       width: double.infinity,
@@ -301,57 +311,6 @@ class _LegalHubState extends State<_LegalHub> {
                 ),
               )
             : row,
-      ),
-    );
-  }
-
-  Widget _tab(ColorScheme scheme, int i) {
-    final doc = _kLegalDocs[i];
-    final selected = i == _index;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.xl),
-        onTap: selected ? null : () => _selectTab(i, tapped: true),
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primary.withAlpha(30)
-                : scheme.surfaceContainerHighest.withAlpha(120),
-            borderRadius: BorderRadius.circular(Radii.xl),
-            border: Border.all(
-              color: selected
-                  ? scheme.primary.withAlpha(150)
-                  : scheme.outlineVariant.withAlpha(80),
-            ),
-          ),
-          // Centre the icon + label inside the equal-width pill.
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(doc.icon,
-                  size: 16,
-                  color:
-                      selected ? scheme.primary : scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  doc.tab,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

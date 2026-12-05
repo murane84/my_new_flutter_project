@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../services/haptics.dart';
+import '../../widgets/liquid_choice.dart';
 
 import '../../utils/net_image.dart' show authNetworkImageProvider;
 import '../../utils/readable.dart' show accentInk;
@@ -194,32 +195,43 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
   // Phones cap big counts so the four tabs always fit.
   static String _n(int n, bool fit) => fit && n > 99 ? '99+' : '$n';
 
-  TabBar _tabBar(ColorScheme scheme, {bool inline = false, bool fit = false}) =>
-      TabBar(
-        controller: _tabs,
-        onTap: (_) => Haptics.tab(),
-        labelColor: scheme.primary,
-        unselectedLabelColor: scheme.onSurfaceVariant,
-        indicatorColor: scheme.primary,
-        indicatorSize: TabBarIndicatorSize.label,
-        dividerColor: inline
-            ? Colors.transparent
-            : scheme.outlineVariant.withValues(alpha: 0.4),
-        labelPadding: fit
-            ? const EdgeInsets.symmetric(horizontal: 2)
-            : (inline ? const EdgeInsets.symmetric(horizontal: 12) : null),
-        isScrollable: !fit,
-        tabAlignment: fit ? TabAlignment.fill : TabAlignment.start,
-        labelStyle: TextStyle(
-            fontWeight: FontWeight.w700, fontSize: fit ? 12.5 : 13),
-        unselectedLabelStyle: TextStyle(
-            fontWeight: FontWeight.w500, fontSize: fit ? 12.5 : 13),
-        tabs: [
-          Tab(text: 'Songs (${_n(widget.songs.length, fit)})'),
-          Tab(text: 'Media (${_n(widget.media.length, fit)})'),
-          Tab(text: 'Links (${_n(widget.links.length, fit)})'),
-          Tab(text: 'Docs (${_n(widget.docs.length, fit)})'),
-        ],
+  /// Songs · Media · Links · Docs — pills whose lit one moves like a drop
+  /// of water (taps and swipes alike), the same motion as every pill row in
+  /// Aluta. Narrow phones share the width evenly; wider screens size each
+  /// pill to its label and scroll if they ever run out of room.
+  Widget _tabBar(ColorScheme scheme, {bool fit = false}) => ListenableBuilder(
+        listenable: _tabs,
+        builder: (context, _) {
+          final pills = LiquidChoice(
+            items: [
+              LiquidChoiceItem('Songs (${_n(widget.songs.length, fit)})'),
+              LiquidChoiceItem('Media (${_n(widget.media.length, fit)})'),
+              LiquidChoiceItem('Links (${_n(widget.links.length, fit)})'),
+              LiquidChoiceItem('Docs (${_n(widget.docs.length, fit)})'),
+            ],
+            selected: _tabs.index,
+            onSelected: (i) {
+              Haptics.tab();
+              _tabs.animateTo(i);
+            },
+            color: scheme.primary,
+            look: LiquidChoiceLook.tint,
+            expand: fit,
+            gap: fit ? 4 : 6,
+            height: 34,
+            padding: EdgeInsets.symmetric(horizontal: fit ? 4 : 12),
+          );
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: fit
+                ? pills
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: pills,
+                  ),
+          );
+        },
       );
 
   // Inside the chat panel: the conversation header stays above and the
@@ -272,7 +284,7 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
                         message: total == 0
                             ? 'Nothing shared yet'
                             : '$total shared · tap one to find it in the chat',
-                        child: _tabBar(scheme, inline: true, fit: narrow),
+                        child: _tabBar(scheme, fit: narrow),
                       ),
                     ),
                     // The total as a small raised 3D badge — a lit pink
@@ -398,19 +410,12 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title, overflow: TextOverflow.ellipsis),
-        bottom: TabBar(
-          controller: _tabs,
-          onTap: (_) => Haptics.tab(),
-          labelColor: scheme.primary,
-          indicatorColor: scheme.primary,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [
-            Tab(text: 'Songs (${widget.songs.length})'),
-            Tab(text: 'Media (${widget.media.length})'),
-            Tab(text: 'Links (${widget.links.length})'),
-            Tab(text: 'Docs (${widget.docs.length})'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: _tabBar(scheme),
+          ),
         ),
       ),
       body: TabBarView(

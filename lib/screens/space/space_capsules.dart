@@ -189,38 +189,6 @@ class _CapsuleComposeSheetState extends State<_CapsuleComposeSheet> {
     }
   }
 
-  Widget _modeSeg(ColorScheme scheme, String m, IconData icon, String label) {
-    final sel = _mode == m;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _mode = m),
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: sel ? widget.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(Radii.md),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon,
-                  size: 16,
-                  color: sel ? Colors.white : scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: sel ? Colors.white : scheme.onSurface)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _pickTile(
       ColorScheme scheme, IconData icon, String label, VoidCallback onTap) {
     return InkWell(
@@ -318,14 +286,21 @@ class _CapsuleComposeSheetState extends State<_CapsuleComposeSheet> {
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(Radii.lg),
               ),
-              child: Row(
-                children: [
-                  _modeSeg(scheme, 'message', Icons.mail_rounded,
-                      'Just a message'),
-                  const SizedBox(width: 4),
-                  _modeSeg(scheme, 'sync_listen', Icons.headphones_rounded,
-                      'Listen together'),
+              child: LiquidChoice(
+                items: const [
+                  LiquidChoiceItem('Just a message', icon: Icons.mail_rounded),
+                  LiquidChoiceItem('Listen together',
+                      icon: Icons.headphones_rounded),
                 ],
+                selected: _mode == 'sync_listen' ? 1 : 0,
+                onSelected: (i) => setState(
+                    () => _mode = i == 1 ? 'sync_listen' : 'message'),
+                color: widget.accent,
+                expand: true,
+                gap: 4,
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                idleInk: scheme.onSurface,
               ),
             ),
             const SizedBox(height: 14),

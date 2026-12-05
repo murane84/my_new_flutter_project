@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 import '../widgets/pill_search.dart';
 import '../widgets/edge_scroll_row.dart';
+import '../widgets/liquid_choice.dart';
 import '../utils/radii.dart';
 import '../utils/keyboard.dart';
 
@@ -300,9 +301,7 @@ class _GifPickerState extends State<GifPicker> {
                 ),
               ),
               const SizedBox(width: 8),
-              _modePill(scheme, 'GIFs', false),
-              const SizedBox(width: 6),
-              _modePill(scheme, 'Stickers', true),
+              _modeSwitch(scheme),
             ],
           ),
         ),
@@ -330,34 +329,20 @@ class _GifPickerState extends State<GifPicker> {
     );
   }
 
-  /// Compact GIFs / Stickers pill, sized to its label so it sits inline on the
-  /// search row. Selecting the other mode reloads recents + re-fetches.
-  Widget _modePill(ColorScheme scheme, String label, bool stickers) {
-    final selected = _stickers == stickers;
-    return GestureDetector(
-      onTap: () {
-        if (_stickers == stickers) return;
-        setState(() => _stickers = stickers);
+  /// Compact GIFs / Stickers pills, sized to their labels so they sit inline
+  /// on the search row; the lit one moves like a drop of water. Selecting the
+  /// other mode reloads recents + re-fetches.
+  Widget _modeSwitch(ColorScheme scheme) {
+    return LiquidChoice(
+      items: const [LiquidChoiceItem('GIFs'), LiquidChoiceItem('Stickers')],
+      selected: _stickers ? 1 : 0,
+      color: scheme.primary,
+      idleFill: scheme.surfaceContainerHighest,
+      onSelected: (i) {
+        setState(() => _stickers = i == 1);
         _loadRecent();
         _fetch(_searchCtrl.text.trim());
       },
-      child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(Radii.xl),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
     );
   }
 

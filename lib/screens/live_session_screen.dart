@@ -29,6 +29,7 @@ import 'relationship_space_page.dart'
     show pickDiaryReaction, resolveAvatarUrl;
 import '../utils/marquee_text.dart';
 import '../widgets/animated_reaction.dart';
+import '../widgets/liquid_choice.dart';
 import '../widgets/tap_chip.dart';
 import '../widgets/now_glow.dart';
 import '../widgets/person_avatar.dart';
@@ -1892,27 +1893,39 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
       child: Column(
         children: [
           if (kbOpen) _miniNowPlaying(scheme) else _mobilePlayerTop(theme, scheme),
-          TabBar(
-            onTap: (_) => Haptics.tab(),
-            labelColor: scheme.primary,
-            unselectedLabelColor: scheme.onSurfaceVariant,
-            indicatorColor: scheme.primary,
-            tabs: [
-              // Songs the host said yes to that I haven't saved yet sit on
-              // top of Queue ("Ready to keep") — a count here so they're
-              // found on a phone too.
-              Tab(
-                  height: 40,
-                  child: Badge(
-                    isLabelVisible: !_isHost && _c.songYes.isNotEmpty,
-                    label: Text('${_c.songYes.length}'),
-                    backgroundColor: scheme.primary,
-                    offset: const Offset(14, -6),
-                    child: const Text('Queue'),
-                  )),
-              const Tab(height: 40, child: Text('People')),
-            ],
-          ),
+          // Queue · People — the lit pill moves like a drop of water (taps
+          // and swipes alike). Songs the host said yes to that I haven't
+          // saved yet sit on top of Queue ("Ready to keep") — a count here
+          // so they're found on a phone too.
+          Builder(builder: (context) {
+            final tabs = DefaultTabController.of(context);
+            return ListenableBuilder(
+              listenable: tabs,
+              builder: (context, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                child: LiquidChoice(
+                  items: [
+                    LiquidChoiceItem('Queue',
+                        badge: !_isHost && _c.songYes.isNotEmpty
+                            ? '${_c.songYes.length}'
+                            : null),
+                    const LiquidChoiceItem('People'),
+                  ],
+                  selected: tabs.index,
+                  onSelected: (i) {
+                    Haptics.tab();
+                    tabs.animateTo(i);
+                  },
+                  color: scheme.primary,
+                  look: LiquidChoiceLook.tint,
+                  expand: true,
+                  gap: 8,
+                  height: 36,
+                  fontSize: 13,
+                ),
+              ),
+            );
+          }),
           Expanded(
             child: TabBarView(
               children: [

@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 /// Aluta's "water drop" move for a lit pill / key going from one choice to
 /// the next. Instead of sliding as a rigid block, the pill behaves like a
 /// drop of water:
-///   1. its front reaches out towards the new choice while its back holds on
-///      (it stretches, joined by a liquid bridge);
-///   2. the bridge thins into a neck and pinches off;
-///   3. the small droplet left behind rushes after and is absorbed;
-///   4. the drop settles with a little wobble.
+///   1. its front reaches out to the new choice and swells there, joined to
+///      the old place by a strand of the same water;
+///   2. the strand thins in the middle the further it stretches;
+///   3. the old place drains along it and is swallowed whole — never a drop
+///      left behind, the old pill clean;
+///   4. the new pill bulges a little and settles.
 ///
 /// [target] is the lit rect in this widget's own coordinates (null until
 /// measured). [paintBehind] paints the drop under [child] (a key behind its
@@ -119,19 +120,14 @@ class _LiquidPainter extends CustomPainter {
   static double headT(double t) =>
       Curves.easeOutCubic.transform(_clamp(t / 0.6));
 
-  /// When the bridge pinches off; after it, the droplet left behind is
-  /// absorbed by this point.
-  static const _pinch = 0.34;
-  static const _absorbed = 0.84;
+  /// By this point the old place has drained completely into the new one.
+  static const _drained = 0.8;
 
   static Rect headAt(Rect? from, Rect to, double t) =>
       from == null ? to : Rect.lerp(from, to, headT(t))!;
 
   static Path _capsule(Rect r) => Path()
     ..addRRect(RRect.fromRectAndRadius(r, Radius.circular(r.shortestSide / 2)));
-
-  static Path _dot(Offset c, double r) =>
-      Path()..addOval(Rect.fromCircle(center: c, radius: r));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -141,10 +137,9 @@ class _LiquidPainter extends CustomPainter {
       return;
     }
     var head = Rect.lerp(f, to, headT(t))!;
-    final h = head.height;
     final cy = head.center.dy;
 
-    // 4. Arrival: a small wobble — wider and flatter, then back (decaying).
+    // 4. Arrival: the new pill bulges a little, then settles (decaying).
     if (t > 0.6) {
       final k = (t - 0.6) / 0.4;
       final w = math.sin(k * math.pi * 2) * (1 - k) * 0.09;
@@ -155,47 +150,46 @@ class _LiquidPainter extends CustomPainter {
     }
 
     var drop = _capsule(head);
-    if (t < _pinch) {
-      // 1–2. The back holds on where it was, draining (narrowing) as the
-      // front pulls away; a liquid bridge joins them, its neck thinning to
-      // nothing at the pinch.
-      final p = t / _pinch;
-      final tw = _lerp(f.width, f.height * 0.9, Curves.easeIn.transform(p));
-      final tail = Rect.fromCenter(
-          center: f.center, width: tw, height: f.height * (1 - 0.12 * p));
-      final neck = (h / 2) * 0.92 * (1 - Curves.easeIn.transform(p));
-      final x1 = tail.center.dx, x2 = head.center.dx;
-      final dx = x2 - x1;
-      if (dx.abs() > 0.5 && neck > 0.4) {
-        final hh = math.min(tail.height, head.height) / 2 * 0.98;
-        final mid = (x1 + x2) / 2;
-        final bridge = Path()
-          ..moveTo(x1, cy - hh)
-          ..cubicTo(x1 + dx * 0.35, cy - hh, mid - dx * 0.18, cy - neck, mid,
-              cy - neck)
-          ..cubicTo(mid + dx * 0.18, cy - neck, x2 - dx * 0.35, cy - hh, x2,
-              cy - hh)
-          ..lineTo(x2, cy + hh)
-          ..cubicTo(x2 - dx * 0.35, cy + hh, mid + dx * 0.18, cy + neck, mid,
-              cy + neck)
-          ..cubicTo(mid - dx * 0.18, cy + neck, x1 + dx * 0.35, cy + hh, x1,
-              cy + hh)
-          ..close();
-        drop = Path.combine(PathOperation.union, drop, bridge);
-      }
-      drop = Path.combine(PathOperation.union, drop, _capsule(tail));
-    } else if (t < _absorbed) {
-      // 3. Pinched off: the droplet left behind (and a tiny satellite, as
-      // water does) rushes after the drop, shrinking, and is absorbed.
-      final p =
-          Curves.easeInOut.transform((t - _pinch) / (_absorbed - _pinch));
-      final x = _lerp(f.center.dx, head.center.dx, p);
-      drop = Path.combine(PathOperation.union, drop,
-          _dot(Offset(x, cy), _lerp(h * 0.34, h * 0.12, p)));
-      if (p < 0.6) {
-        final sx = _lerp(f.center.dx, x, 0.55);
-        drop = Path.combine(PathOperation.union, drop,
-            _dot(Offset(sx, cy), h * 0.09 * (1 - p / 0.6)));
+    if (t < _drained) {
+      // 1–3. One body of water, never broken: the old place drains (it
+      // shrinks where it was and is drawn along the strand) while the front
+      // swells at the new one; the strand between thins in the middle as it
+      // stretches, and is swallowed whole — the old place left clean.
+      final p = t / _drained;
+      final left = 1 - Curves.easeIn.transform(p); // what's still behind
+      final tcx = _lerp(f.center.dx, head.center.dx,
+          Curves.easeIn.transform(p) * 0.9);
+      final th = f.height * left;
+      final tw = math.max(
+          th, _lerp(f.width, f.height, Curves.easeOut.transform(p)) * left);
+      if (th > 0.6) {
+        final tail = Rect.fromCenter(
+            center: Offset(tcx, cy), width: tw, height: th);
+        drop = Path.combine(PathOperation.union, drop, _capsule(tail));
+        // The strand: as thick as each end where it joins, thinnest in the
+        // middle — thinner the further it stretches.
+        final x1 = tcx, x2 = head.center.dx;
+        final dx = x2 - x1;
+        if (dx.abs() > 0.5) {
+          final a = th / 2 * 0.98, b = head.height / 2 * 0.98;
+          final stretch = _clamp(dx.abs() / (f.width * 2.2));
+          final neck = math.min(math.min(a, b),
+              head.height / 2 * (0.82 - 0.58 * stretch));
+          final mid = (x1 + x2) / 2;
+          final strand = Path()
+            ..moveTo(x1, cy - a)
+            ..cubicTo(x1 + dx * 0.3, cy - a, mid - dx * 0.2, cy - neck, mid,
+                cy - neck)
+            ..cubicTo(mid + dx * 0.2, cy - neck, x2 - dx * 0.3, cy - b, x2,
+                cy - b)
+            ..lineTo(x2, cy + b)
+            ..cubicTo(x2 - dx * 0.3, cy + b, mid + dx * 0.2, cy + neck, mid,
+                cy + neck)
+            ..cubicTo(mid - dx * 0.2, cy + neck, x1 + dx * 0.3, cy + a, x1,
+                cy + a)
+            ..close();
+          drop = Path.combine(PathOperation.union, drop, strand);
+        }
       }
     }
     paintDrop(canvas, drop, head);

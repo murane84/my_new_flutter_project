@@ -2815,19 +2815,19 @@ extension _ChatPageHelpers3 on _ChatPageState {
           children: [
             avatarStack,
             const SizedBox(width: 2),
-            CustomPaint(
-                size: const Size(6, 14), painter: _TypingTail(recvBubble)),
+            // The same bubble as a received message — its soft curved tail
+            // pointing to the typist (the tail lives in the bubble's left
+            // gutter, hence the extra 7 px of padding there).
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.fromLTRB(12 + 7, 9, 12, 9),
+              decoration: ShapeDecoration(
                 color: recvBubble,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(Radii.lg),
-                  topRight: Radius.circular(Radii.lg),
-                  bottomRight: Radius.circular(Radii.lg),
-                  bottomLeft: Radius.circular(4),
-                ),
-                boxShadow: [
+                shape: const _BubbleBorder(
+                    radius: 18,
+                    tailSize: 7,
+                    tailOnRight: false,
+                    showTail: true),
+                shadows: [
                   BoxShadow(
                     color: Colors.black.withAlpha(isDark ? 46 : 20),
                     blurRadius: Depth.sm,
@@ -3001,27 +3001,6 @@ extension _ChatPageHelpers3 on _ChatPageState {
                 ),
               );
   }
-}
-
-// A small speech-bubble tail (beak) pointing left toward the typist's avatar.
-class _TypingTail extends CustomPainter {
-  final Color color;
-  _TypingTail(this.color);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final path = Path()
-      ..moveTo(size.width, 2)
-      ..lineTo(0, size.height / 2)
-      ..lineTo(size.width, size.height - 2)
-      ..close();
-    canvas.drawPath(path, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TypingTail old) => old.color != color;
 }
 
 // A gently pulsing mic shown in the presence bubble while a peer records audio.

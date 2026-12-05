@@ -5809,8 +5809,18 @@ class HomePageState extends rp.ConsumerState<HomePage>
           ...() {
             final tight = constraints.maxWidth < 400;
             final k = _layerPillKeys;
+            // The pills take what the row has left (the online chip and
+            // the rest keep their place on the right); if a long lit label
+            // ("Wallet Diary") is a hair too wide on a narrow phone, the
+            // row scales down a touch instead of overflowing.
             return [
-              LiquidPillRow(
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: LiquidPillRow(
                   selected: _layerOrder.indexOf(_friendLayer),
                   keys: [for (final l in _layerOrder) k[l]!],
                   // Under the pills: the drop's accent glow.
@@ -5850,9 +5860,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
                         compact: tight, pillKey: k['pochi']),
                   ]),
                 ),
+                  ),
+                ),
+              ),
             ];
           }(),
-          const Spacer(),
         ] else ...[
           _PanelToggleBtn(
             isFullScreen: _isChatFullScreen,

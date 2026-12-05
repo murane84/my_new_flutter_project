@@ -4,6 +4,7 @@ import '../utils/readable.dart' show readableOn;
 import '../utils/motion.dart';
 import '../utils/depth.dart';
 import 'liquid_morph.dart';
+import '../services/haptics.dart';
 
 /// Aluta's ONE "pick one of these" control: a sunken track with a raised,
 /// lit key that moves to the chosen segment like a drop of water
@@ -22,7 +23,13 @@ class SlideTrack extends StatelessWidget {
     required this.segment,
     this.fold = false,
     this.height = 38,
+    this.landingTick = false,
   });
+
+  /// Tick as the water lands (rows that only switch content in place). Rows
+  /// whose tap also turns the page (Circle, Glow) keep their tick on the
+  /// tap, in time with the page's own beat.
+  final bool landingTick;
 
   final int count;
   final int selected;
@@ -121,6 +128,7 @@ class SlideTrack extends StatelessWidget {
           // choice (stretches, drains into it, settles: LiquidMorph).
           child: LiquidMorph(
             selectedIndex: sel,
+            onLanded: landingTick ? Haptics.tab : null,
             target: Rect.fromLTWH(left + 3, 3, widths[sel] - 6, height - 6),
             paintBehind: (canvas, drop, head) {
               final b = drop.getBounds();

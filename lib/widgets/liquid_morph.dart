@@ -6,10 +6,14 @@ import 'package:flutter/material.dart';
 /// drop of water:
 ///   1. its front reaches out to the new choice and swells there, joined to
 ///      the old place by a strand of the same water;
-///   2. the strand thins in the middle the further it stretches;
-///   3. the old place drains along it and is swallowed whole — never a drop
-///      left behind, the old pill clean;
-///   4. the new pill bulges a little and settles.
+///   2. the strand thins in the middle the further it stretches, and both
+///      ends are pulled out of their pill shape — their shoulders ease into
+///      the strand, balanced above and below;
+///   3. the old place drains along it, leaning the way the water goes, its
+///      back end narrowing to a small round tip (liquid never makes a sharp
+///      corner) that follows the water in — the old pill left clean;
+///   4. only then is the new one a whole pill again; it bulges a little and
+///      settles. Short hops take ~0.5 s, a pour across the row ~0.75 s.
 ///
 /// [target] is the lit rect in this widget's own coordinates (null until
 /// measured). [paintBehind] paints the drop under [child] (a key behind its
@@ -24,7 +28,8 @@ class LiquidMorph extends StatefulWidget {
     this.paintBehind,
     this.paintFront,
     this.wet,
-    this.duration = const Duration(milliseconds: 640),
+    this.duration,
+    this.onLanded,
   });
 
   /// Shown over [child] only where the water is (clipped to the drop) — the
@@ -39,7 +44,12 @@ class LiquidMorph extends StatefulWidget {
   final Widget child;
   final void Function(Canvas canvas, Path drop, Rect head)? paintBehind;
   final void Function(Canvas canvas, Path drop, Rect head)? paintFront;
-  final Duration duration;
+  /// A fixed length for every move; null (the default) = by distance.
+  final Duration? duration;
+
+  /// Called once as the water lands at a new choice (the bulge) — where a
+  /// row's tick belongs, so you feel it arrive rather than when you touch.
+  final VoidCallback? onLanded;
 
   @override
   State<LiquidMorph> createState() => _LiquidMorphState();
@@ -47,15 +57,38 @@ class LiquidMorph extends StatefulWidget {
 
 class _LiquidMorphState extends State<LiquidMorph>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: widget.duration, value: 1);
+  late final AnimationController _c = AnimationController(
+      vsync: this,
+      duration: widget.duration ?? const Duration(milliseconds: 640),
+      value: 1)
+    ..addListener(_watchLanding);
   Rect? _from;
   Rect? _to;
+  bool _landed = true;
 
   @override
   void initState() {
     super.initState();
     _to = widget.target;
+  }
+
+  void _watchLanding() {
+    if (!_landed && _c.value >= 0.6) {
+      _landed = true;
+      widget.onLanded?.call();
+    }
+  }
+
+  /// Short hops arrive sooner, long pours take a little longer.
+  Duration _durationFor(Rect from, Rect to) {
+    final fixed = widget.duration;
+    if (fixed != null) return fixed;
+    final rowW = (context.size?.width ?? 0) > 0
+        ? context.size!.width
+        : math.max(from.right, to.right);
+    final d = (to.center.dx - from.center.dx).abs();
+    final k = ((d - from.width * 0.5) / (rowW * 0.7)).clamp(0.0, 1.0);
+    return Duration(milliseconds: (500 + 250 * k).round());
   }
 
   @override
@@ -70,6 +103,8 @@ class _LiquidMorphState extends State<LiquidMorph>
       // Flow from wherever the drop is now (even mid-flight).
       _from = _LiquidPainter.headAt(_from, _to!, _c.value);
       _to = t;
+      _c.duration = _durationFor(_from!, t);
+      _landed = false;
       _c.forward(from: 0);
     } else if (t != _to) {
       // Same choice, new size (a resize / a label folding): just follow.
@@ -84,6 +119,7 @@ class _LiquidMorphState extends State<LiquidMorph>
 
   @override
   void dispose() {
+    _c.removeListener(_watchLanding);
     _c.dispose();
     super.dispose();
   }
@@ -183,52 +219,107 @@ class _LiquidPainter extends CustomPainter {
           height: head.height * (1 - w * 0.6));
     }
 
-    var drop = _capsule(head);
-    if (t < _drained) {
-      // 1–3. One body of water, never broken: the old place drains (it
-      // shrinks where it was and is drawn along the strand) while the front
-      // swells at the new one; the strand between thins in the middle as it
-      // stretches, and is swallowed whole — the old place left clean.
-      final p = t / _drained;
-      final left = 1 - Curves.easeIn.transform(p); // what's still behind
-      final tcx = _lerp(f.center.dx, head.center.dx,
-          Curves.easeIn.transform(p) * 0.9);
-      final th = f.height * left;
-      final tw = math.max(
-          th, _lerp(f.width, f.height, Curves.easeOut.transform(p)) * left);
-      if (th > 0.6) {
-        final tail = Rect.fromCenter(
-            center: Offset(tcx, cy), width: tw, height: th);
-        drop = Path.combine(PathOperation.union, drop, _capsule(tail));
-        // The strand: as thick as each end where it joins, thinnest in the
-        // middle — thinner the further it stretches.
-        final x1 = tcx, x2 = head.center.dx;
-        final dx = x2 - x1;
-        if (dx.abs() > 0.5) {
-          final a = th / 2 * 0.98, b = head.height / 2 * 0.98;
-          final stretch = _clamp(dx.abs() / (f.width * 2.2));
-          final neck = math.min(math.min(a, b),
-              head.height / 2 * (0.82 - 0.58 * stretch));
-          final mid = (x1 + x2) / 2;
-          final strand = Path()
-            ..moveTo(x1, cy - a)
-            ..cubicTo(x1 + dx * 0.3, cy - a, mid - dx * 0.2, cy - neck, mid,
-                cy - neck)
-            ..cubicTo(mid + dx * 0.2, cy - neck, x2 - dx * 0.3, cy - b, x2,
-                cy - b)
-            ..lineTo(x2, cy + b)
-            ..cubicTo(x2 - dx * 0.3, cy + b, mid + dx * 0.2, cy + neck, mid,
-                cy + neck)
-            ..cubicTo(mid - dx * 0.2, cy + neck, x1 + dx * 0.3, cy + a, x1,
-                cy + a)
-            ..close();
-          drop = Path.combine(PathOperation.union, drop, strand);
-        }
+    if (t >= _drained) return (_capsule(head), head);
+    return (_body(f, head, t / _drained, cy), head);
+  }
+
+  static double _ein(double x) => x * x;
+  static double _eo(double x) => 1 - (1 - x) * (1 - x);
+
+  /// A pill's half-thickness at u: flat [u0, u1], a front cap (length lf,
+  /// pull kf) and a back cap (lb, kb). A pulled end facing the strand eases
+  /// off in a smooth shoulder; the tail's free back end becomes a teardrop
+  /// whose tip stays round.
+  static double _pr(double u, double u0, double u1, double r, double lf,
+      double kf, double lb, double kb, bool backFree) {
+    if (u >= u0 && u <= u1) return r;
+    final front = u > u1;
+    final d = front ? (u - u1) / lf : (u0 - u) / lb;
+    if (d >= 1) return 0;
+    final k = front ? kf : kb;
+    final round = math.sqrt(1 - d * d);
+    final pulled = (!front && backFree)
+        ? round * (1 - 0.4 * math.pow(d, 1.6))
+        : (1 + math.cos(math.pi * d)) / 2;
+    return r * ((1 - k) * round + k * pulled);
+  }
+
+  /// A smooth max (rounds the seam where two thicknesses meet).
+  static double _smax(double a, double b, double k) {
+    if (k <= 0) return math.max(a, b);
+    final h = math.max(k - (a - b).abs(), 0.0) / k;
+    return math.max(a, b) + h * h * k / 4;
+  }
+
+  /// 1–3. One body of water, drawn as one outline: a thickness r(u) about
+  /// the row's centre line, u running the way the water flows. [p] is how
+  /// far the old place has drained (0 → 1).
+  static Path _body(Rect f, Rect head, double p, double cy) {
+    final fcx = f.center.dx, hcx = head.center.dx;
+    final dir = hcx >= fcx ? 1.0 : -1.0;
+    final rr = head.height / 2;
+    final left = 1 - _ein(p); // what's still behind
+    final tcx = _lerp(fcx, hcx, _ein(p) * 0.9);
+    final th = f.height * left;
+    final tw = math.max(th, _lerp(f.width, f.height, _eo(p)) * left);
+    final tr = th / 2;
+    // Local frame: u = dir·x, so "forward" is always +u.
+    final hu = dir * hcx, tu = dir * tcx;
+    final span = math.max(hu - tu, 0.0);
+    final st = _clamp(span / (f.width * 2.2));
+    // How hard the strand pulls the ends out of their pill shape.
+    final pull = (1 - _ein(p)) * math.min(1.0, st * 2.5);
+    final neck = math.max(
+        0.0, math.min(math.min(tr * 0.9, rr * 0.98), rr * (0.82 - 0.58 * st)));
+    final on = span > 0.5 && tr > 0.3;
+    final nk = on ? neck : 0.0;
+    // Head: round front; back drawn out into a shoulder easing into the strand.
+    final h0 = hu - head.width / 2 + rr, h1 = hu + head.width / 2 - rr;
+    final hlb = rr * (1 + 2.2 * pull), hkb = pull;
+    // Tail: front drawn out into the strand; back a teardrop as it drains.
+    final t0 = tu - tw / 2 + tr, t1 = tu + tw / 2 - tr;
+    final sharp = math.min(0.8, _ein(p) * 1.3);
+    final tlf = tr * (1 + 2.2 * pull), tkf = pull;
+    final tlb = tr * (1 + 0.9 * sharp), tkb = sharp;
+    final uMin = math.min(tr > 0.3 ? t0 - tlb : double.infinity, h0 - hlb);
+    final uMax = h1 + rr;
+
+    const n = 96;
+    final top = <Offset>[], bot = <Offset>[];
+    for (var i = 0; i <= n; i++) {
+      final u = uMin + (uMax - uMin) * (1 - math.cos(math.pi * i / n)) / 2;
+      var r = _pr(u, h0, h1, rr, rr, 0, hlb, hkb, false);
+      if (tr > 0.3) {
+        r = math.max(r, _pr(u, t0, t1, tr, tlf, tkf, tlb, tkb, true));
       }
+      // The strand runs centre to centre (fading just past each), so it
+      // always starts and ends inside water — no seam on short hops.
+      if (on) {
+        final o = u < tu
+            ? (tu - u) / math.max(tr, 1)
+            : (u > hu ? (u - hu) / rr : 0.0);
+        final fade = o >= 1 ? 0.0 : 1 - o * o * (3 - 2 * o);
+        final sv = nk * fade;
+        if (sv > 0) r = _smax(r, sv, sv * 0.7);
+      }
+      // Balanced: as much room above the water as below.
+      final x = dir * u;
+      top.add(Offset(x, cy - r));
+      bot.add(Offset(x, cy + r));
     }
-    return (drop, head);
+    final pts = [...top, ...bot.reversed];
+    // A smooth closed curve through the samples (midpoint quadratics).
+    Offset mid(Offset a, Offset b) => Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+    final s0 = mid(pts.last, pts.first);
+    final path = Path()..moveTo(s0.dx, s0.dy);
+    for (var i = 0; i < pts.length; i++) {
+      final a = pts[i], m = mid(a, pts[(i + 1) % pts.length]);
+      path.quadraticBezierTo(a.dx, a.dy, m.dx, m.dy);
+    }
+    return path..close();
   }
 }
+
 
 
 /// A row of separate pills (Harmony · Circle · Glow · Wallet Diary) whose lit

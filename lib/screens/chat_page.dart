@@ -8006,6 +8006,7 @@ class _ChatPageState extends State<ChatPage>
       child: SlideTrack(
         count: tabs.length,
         selected: _emojiTab,
+        landingTick: true,
         segment: (context, i, selected, labelled, onKey) => SlideTrackSegment(
           icon: tabs[i].$1,
           label: tabs[i].$2,
@@ -8014,7 +8015,6 @@ class _ChatPageState extends State<ChatPage>
           onKey: onKey,
           onTap: () {
             if (_emojiTab == i) return;
-            Haptics.tab();
             // Leaving the GIF tab → drop the search keyboard so it doesn't
             // hang over the emoji grid.
             if (i == 0 && _emojiCard == null) FocusScope.of(context).unfocus();

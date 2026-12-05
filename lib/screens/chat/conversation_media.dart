@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../services/haptics.dart';
 import '../../widgets/liquid_choice.dart';
 
 import '../../utils/net_image.dart' show authNetworkImageProvider;
@@ -210,10 +209,7 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
               LiquidChoiceItem('Docs (${_n(widget.docs.length, fit)})'),
             ],
             selected: _tabs.index,
-            onSelected: (i) {
-              Haptics.tab();
-              _tabs.animateTo(i);
-            },
+            onSelected: _tabs.animateTo,
             color: scheme.primary,
             look: LiquidChoiceLook.tint,
             expand: fit,

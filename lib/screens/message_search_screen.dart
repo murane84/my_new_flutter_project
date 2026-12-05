@@ -16,7 +16,6 @@ import '../utils/prefs_now.dart';
 import '../widgets/genie_menu.dart';
 import '../widgets/edge_scroll_row.dart';
 import '../widgets/slide_track.dart';
-import '../services/haptics.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../utils/motion.dart';
 import '../utils/radii.dart';
@@ -680,6 +679,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SlideTrack(
         count: _kinds.length + 1,
+        landingTick: true,
         selected: sel < 0 ? 0 : sel,
         fold: true,
         segment: (context, i, selected, labelled, onKey) {
@@ -695,7 +695,6 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
             onTap: () {
               final next = _kind == k ? null : k;
               if (next == _kind) return;
-              Haptics.tab();
               _setFilter(() => _kind = next);
             },
           );

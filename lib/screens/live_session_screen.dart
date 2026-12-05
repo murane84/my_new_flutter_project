@@ -1912,10 +1912,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
                     const LiquidChoiceItem('People'),
                   ],
                   selected: tabs.index,
-                  onSelected: (i) {
-                    Haptics.tab();
-                    tabs.animateTo(i);
-                  },
+                  onSelected: tabs.animateTo,
                   color: scheme.primary,
                   look: LiquidChoiceLook.tint,
                   expand: true,

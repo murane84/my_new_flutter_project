@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/depth.dart';
 import '../utils/radii.dart';
 import '../utils/readable.dart' show readableOn;
+import '../services/haptics.dart';
 import 'liquid_morph.dart';
 
 /// One option of a [LiquidChoice].
@@ -211,7 +212,8 @@ class _LiquidChoiceState extends State<LiquidChoice> {
           child: LiquidMorph(
             target: _target,
             selectedIndex: widget.selected,
-            duration: const Duration(milliseconds: 640),
+            // One light tick as the water lands, not on the touch.
+            onLanded: Haptics.tab,
             paintBehind: (canvas, drop, head) {
               if (solid) {
                 canvas.drawPath(

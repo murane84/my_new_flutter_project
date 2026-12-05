@@ -228,6 +228,7 @@ extension _HomeMenu on HomePageState {
         exitLabel: 'Chats',
         onExit: () => _setFriendLayer('circle'),
         walletNames: const AlutaWalletNames(),
+        ownThemeMode: false, // Aluta's global light / dark decides
       ),
     );
   }

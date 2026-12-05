@@ -45,8 +45,12 @@ class SwipeActionTile extends StatefulWidget {
 
 class _SwipeActionTileState extends State<SwipeActionTile>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ac = AnimationController.unbounded(vsync: this)
-    ..addListener(() => setState(() => _dx = _ac.value));
+  // Made on first swipe. dispose() must not be the first to touch it: a
+  // ticker can't be created while the tile is being removed.
+  AnimationController? _acOrNull;
+  AnimationController get _ac => _acOrNull ??=
+      AnimationController.unbounded(vsync: this)
+        ..addListener(() => setState(() => _dx = _acOrNull!.value));
   double _dx = 0;
   double _w = 1;
   bool _armed = false;
@@ -54,7 +58,7 @@ class _SwipeActionTileState extends State<SwipeActionTile>
 
   @override
   void dispose() {
-    _ac.dispose();
+    _acOrNull?.dispose();
     super.dispose();
   }
 

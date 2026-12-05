@@ -66,6 +66,22 @@ class _LiquidMorphState extends State<LiquidMorph>
   Rect? _to;
   bool _landed = true;
 
+  /// This row's width, remembered after each frame (a size can't be read
+  /// while the tree is building — e.g. in didUpdateWidget).
+  double _rowW = 0;
+  bool _sizeQueued = false;
+
+  void _rememberSize() {
+    if (_sizeQueued) return;
+    _sizeQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sizeQueued = false;
+      if (!mounted) return;
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize) _rowW = box.size.width;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,9 +99,7 @@ class _LiquidMorphState extends State<LiquidMorph>
   Duration _durationFor(Rect from, Rect to) {
     final fixed = widget.duration;
     if (fixed != null) return fixed;
-    final rowW = (context.size?.width ?? 0) > 0
-        ? context.size!.width
-        : math.max(from.right, to.right);
+    final rowW = _rowW > 0 ? _rowW : math.max(from.right, to.right);
     final d = (to.center.dx - from.center.dx).abs();
     final k = ((d - from.width * 0.5) / (rowW * 0.7)).clamp(0.0, 1.0);
     return Duration(milliseconds: (500 + 250 * k).round());
@@ -126,6 +140,7 @@ class _LiquidMorphState extends State<LiquidMorph>
 
   @override
   Widget build(BuildContext context) {
+    _rememberSize();
     // (Always the same tree, measured or not, so the child keeps its state.)
     return AnimatedBuilder(
       animation: _c,

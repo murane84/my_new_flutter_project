@@ -34,10 +34,12 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
     setState(() => _loading = true);
     try {
       final r = await _api.get('/admin/api/metrics/wallets');
-      if (mounted) setState(() {
-        _m = r;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _m = r;
+          _error = null;
+        });
+      }
     } on AdminApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

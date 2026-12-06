@@ -19,7 +19,7 @@ class TextDraft {
     }
   }
 
-  /// One place: 'diary_<space>', 'capsule_<space>', 'feedback'…
+  /// One place: `diary_<space>`, `capsule_<space>`, `feedback`…
   final String key;
 
   /// The fields kept together (a title and a body…), in order.

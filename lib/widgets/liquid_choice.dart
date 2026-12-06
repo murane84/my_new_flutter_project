@@ -183,12 +183,23 @@ class _LiquidChoiceState extends State<LiquidChoice> {
             selected: i == widget.selected,
             label: it.label,
             excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (i != widget.selected) widget.onSelected(i);
-              },
-              child: inner,
+            // InkWell (not a bare gesture) so the row works from the
+            // keyboard (Tab / Enter) and shows a hand cursor on the web, like
+            // the tab bars it replaced — but no ripple: the water is the
+            // feedback.
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () {
+                  if (i != widget.selected) widget.onSelected(i);
+                },
+                borderRadius: BorderRadius.circular(widget.height / 2),
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                hoverColor: c.withValues(alpha: 0.06),
+                focusColor: c.withValues(alpha: 0.16),
+                child: inner,
+              ),
             ),
           );
         return it.tooltip == null ? tap : Tooltip(message: it.tooltip!, child: tap);

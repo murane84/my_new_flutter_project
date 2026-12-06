@@ -111,7 +111,14 @@ class _LiquidMorphState extends State<LiquidMorph>
     final t = widget.target;
     if (t == null) return;
     final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (widget.selectedIndex != old.selectedIndex &&
+    if (widget.selectedIndex != old.selectedIndex && _to != null && reduce) {
+      // Reduce motion: no water — it's simply there, and the row still
+      // ticks (the tick belongs to the choice, not to the animation).
+      _from = null;
+      _to = t;
+      _c.value = 1;
+      widget.onLanded?.call();
+    } else if (widget.selectedIndex != old.selectedIndex &&
         _to != null &&
         !reduce) {
       // Flow from wherever the drop is now (even mid-flight).

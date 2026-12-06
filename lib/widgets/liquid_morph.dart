@@ -71,6 +71,10 @@ class _LiquidMorphState extends State<LiquidMorph>
   /// pills after layout get the new index one frame before its rect): the
   /// flow waits for the rect, so it knows how far it goes.
   Rect? _pendingFrom;
+
+  /// A new choice arrived while the water was still stretched between two
+  /// places: it gathers where it was going first (quickly), then pours on.
+  bool _gathering = false;
   Rect? _staleTarget;
 
   /// This row's width, remembered after each frame (a size can't be read
@@ -118,7 +122,10 @@ class _LiquidMorphState extends State<LiquidMorph>
     final t = widget.target;
     if (t == null) return;
     final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    // Gathering: the next pour reads the latest choice when it starts.
+    if (_gathering && !reduce) return;
     if (widget.selectedIndex != old.selectedIndex && _to != null && reduce) {
+      _gathering = false;
       // Reduce motion: no water — it's simply there, and the row still
       // ticks (the tick belongs to the choice, not to the animation).
       _pendingFrom = null;
@@ -129,7 +136,17 @@ class _LiquidMorphState extends State<LiquidMorph>
     } else if (widget.selectedIndex != old.selectedIndex &&
         _to != null &&
         !reduce) {
-      // Flow from wherever the drop is now (even mid-flight).
+      // Tapped again while the water is still stretched between two places:
+      // starting over from its front would make the rest of it vanish. It
+      // gathers where it was going first (~0.12 s), then pours on — and more
+      // taps meanwhile just change where it goes next.
+      if (_from != null &&
+          _c.isAnimating &&
+          _c.value < _LiquidPainter._drained) {
+        _gather();
+        return;
+      }
+      // Flow from wherever the drop is now.
       final here = _LiquidPainter.headAt(_from, _to!, _c.value);
       if (t == old.target) {
         // Not measured yet: hold still and flow once the new rect arrives.
@@ -154,8 +171,35 @@ class _LiquidMorphState extends State<LiquidMorph>
     }
   }
 
+  void _gather() {
+    _gathering = true;
+    _pendingFrom = null;
+    _landed = true; // no tick for a stop on the way
+    _c
+        .animateTo(_LiquidPainter._drained,
+            duration: const Duration(milliseconds: 120), curve: Curves.linear)
+        .then((_) {
+      if (!mounted || !_gathering) return;
+      _gathering = false;
+      final here = _LiquidPainter.headAt(_from, _to!, _c.value);
+      final next = widget.target;
+      if (next == null) return;
+      if (next == _to) {
+        // The new place isn't measured yet: hold here, pour when it is.
+        _pendingFrom = here;
+        _staleTarget = next;
+        _from = null;
+        _to = here;
+        _c.value = 1;
+        return;
+      }
+      _flow(here, next);
+    });
+  }
+
   void _flow(Rect from, Rect to) {
     _pendingFrom = null;
+    _gathering = false;
     _from = from;
     _to = to;
     _c.duration = _durationFor(from, to);

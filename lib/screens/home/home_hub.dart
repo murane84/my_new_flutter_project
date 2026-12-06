@@ -840,6 +840,9 @@ extension _HomeHub on HomePageState {
                 ? _scrollLayerToTop(key)
                 : _setFriendLayer(key, rippleFrom: _rippleXOf(pill)),
         borderRadius: BorderRadius.circular(Radii.xl),
+        // In the phone row the water is the feedback — no ripple on top.
+        splashFactory: drop ? NoSplash.splashFactory : null,
+        highlightColor: drop ? Colors.transparent : null,
         // The badge FLOATS on the corner (Stack, no clip) instead of sitting
         // inline — so it adds zero width to the pill. A growing count (even
         // "99+") can never nudge the neighbouring pill; the two stay put.

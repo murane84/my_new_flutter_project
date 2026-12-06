@@ -175,7 +175,8 @@ class SlideTrack extends StatelessWidget {
             },
             // The labels' "on the key" look, shown only where the water is:
             // text lights up as the water reaches it, dims as it drains.
-            wet: IgnorePointer(child: ExcludeSemantics(child: row(true))),
+            wet: IgnorePointer(
+                child: ExcludeFocus(child: ExcludeSemantics(child: row(true)))),
             // Dry: every label in its resting look (the lit one is drawn
             // by [wet] on the water).
             child: row(false),
@@ -245,9 +246,17 @@ class SlideTrackSegment extends StatelessWidget {
         selected: selected,
         label: label,
         excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        // InkWell (no ripple — the water is the feedback) so the track
+        // works from the keyboard and shows a hand cursor on the web.
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: scheme.primary.withValues(alpha: 0.06),
+          focusColor: scheme.primary.withValues(alpha: 0.16),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
@@ -277,6 +286,7 @@ class SlideTrackSegment extends StatelessWidget {
                 ],
               ],
             ),
+          ),
           ),
         ),
       ),

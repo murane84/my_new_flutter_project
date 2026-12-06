@@ -8,8 +8,10 @@ import 'admin_widgets.dart';
 /// Diary itself stays on each device — so this shows how much it's used,
 /// never what's in it.
 class AdminWalletsPage extends StatefulWidget {
-  const AdminWalletsPage({super.key, this.onOpenNames});
+  const AdminWalletsPage({super.key, this.onOpenNames, this.onOpenReports});
   final VoidCallback? onOpenNames;
+  /// Feedback, filtered to Wallet Diary's "Report a problem".
+  final VoidCallback? onOpenReports;
 
   @override
   State<AdminWalletsPage> createState() => _AdminWalletsPageState();
@@ -54,6 +56,7 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
     final ticks = (entries['ticks'] as Map?) ?? const {};
     final req = (m?['requests_30d'] as Map?) ?? const {};
     final names = (m?['names'] as Map?) ?? const {};
+    final reports = (m?['reports'] as Map?) ?? const {};
     final days = ((entries['days'] as List?) ?? const [])
         .whereType<Map>()
         .map((d) => d.cast<String, dynamic>())
@@ -80,6 +83,37 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
+          AdminSection(
+            title: 'Problems reported',
+            subtitle: 'From “Report a problem” inside the wallets — reply in '
+                'Feedback and they see it in the app',
+            icon: Icons.bug_report_rounded,
+            child: AdminStatGrid(children: [
+              AdminStat(
+                  label: 'New',
+                  value: _n(reports, 'new'),
+                  icon: Icons.fiber_new_rounded,
+                  accent: kAdminRed,
+                  hint: 'Tap to read and reply',
+                  onTap: widget.onOpenReports),
+              AdminStat(
+                  label: 'Still open',
+                  value: _n(reports, 'open'),
+                  icon: Icons.construction_rounded,
+                  accent: const Color(0xFF2979FF),
+                  hint: 'New, seen or planned',
+                  onTap: widget.onOpenReports),
+              AdminStat(
+                  label: 'Sorted',
+                  value: _n(reports, 'done'),
+                  icon: Icons.check_circle_rounded,
+                  accent: const Color(0xFF00C853),
+                  hint: '${_n(reports, 'd30')} reported in 30 d · '
+                      '${_n(reports, 'total')} in all',
+                  onTap: widget.onOpenReports),
+            ]),
+          ),
+          const SizedBox(height: 12),
           AdminSection(
             title: 'Our Wallet Diary',
             subtitle: 'Shared wallets in groups, Our Space and chats',

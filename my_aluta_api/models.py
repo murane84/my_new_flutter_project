@@ -1377,6 +1377,9 @@ class Feedback(Base):
     message = Column(Text, nullable=False)
     platform = Column(String, nullable=True)
     app_version = Column(String, nullable=True)
+    # Where in the app it was sent from, e.g. "group wallet #12 · entry #88"
+    # (Wallet Diary's "Report a problem") — never amounts or notes.
+    context = Column(String, nullable=True)
     # new | seen | planned | done | wontfix
     status = Column(String, nullable=False, default="new", index=True)
     admin_note = Column(Text, nullable=True)   # shown to the person as "Our reply"

@@ -45,6 +45,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     ('calls', 'Calls'),
     ('stories', 'Stories'),
     ('glow', 'Glow'),
+    ('wallet', 'Wallet Diary'),
     ('account', 'Account'),
     ('other', 'Something else'),
   ];

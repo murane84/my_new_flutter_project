@@ -10,8 +10,13 @@ import '../utils/radii.dart';
 /// Planned / Done / Not planned) and reply — the person sees the status and
 /// reply in the app, and gets a push.
 class AdminFeedbackPage extends StatefulWidget {
-  const AdminFeedbackPage({super.key, required this.onChanged});
+  const AdminFeedbackPage(
+      {super.key, required this.onChanged, this.area, this.onArea});
   final VoidCallback onChanged;
+  /// Only feedback from one part of the app ('wallet': Wallet Diary's
+  /// "Report a problem"). Null: everything.
+  final String? area;
+  final ValueChanged<String?>? onArea;
 
   @override
   State<AdminFeedbackPage> createState() => _AdminFeedbackPageState();
@@ -23,6 +28,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
   Map<String, dynamic> _counts = const {};
   num? _avg;
   String? _status; // null = all
+  late String? _area = widget.area;
   bool _loading = false;
   bool _more = true;
   String? _error;
@@ -68,6 +74,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
       final qs = <String>[
         'limit=40',
         if (_status != null) 'status=$_status',
+        if (_area != null) 'area=$_area',
         if (!reset && _rows.isNotEmpty) 'before_id=${_rows.last['id']}',
       ].join('&');
       final r = await _api.get('/admin/api/feedback?$qs');
@@ -210,6 +217,11 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                         padding: const EdgeInsets.only(right: 8, bottom: 8),
                         child: _filterPill(p, s),
                       ),
+                    // Wallet Diary's "Report a problem" only.
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8, bottom: 8),
+                      child: _walletPill(p),
+                    ),
                   ],
                 )),
               ),
@@ -330,6 +342,34 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     );
   }
 
+  Widget _walletPill(AdminPalette p) {
+    final on = _area == 'wallet';
+    const c = Color(0xFF7C4DFF);
+    return InkWell(
+      borderRadius: BorderRadius.circular(Radii.xl),
+      onTap: () {
+        setState(() => _area = on ? null : 'wallet');
+        widget.onArea?.call(_area);
+        _load(reset: true);
+      },
+      child: AnimatedContainer(
+        duration: Motion.quick,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: _raised(p, on: on, c: c, r: 20),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.account_balance_wallet_rounded,
+              size: 15, color: on ? Colors.white : c),
+          const SizedBox(width: 6),
+          Text('Wallet Diary only',
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: on ? Colors.white : p.text)),
+        ]),
+      ),
+    );
+  }
+
   Widget _filterPill(AdminPalette p, (String?, String, IconData) s) {
     final on = _status == s.$1;
     final c = s.$1 == null ? kAdminRed : _statusColor(s.$1!);
@@ -364,7 +404,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     final reply = (f['reply'] ?? '').toString().trim();
     final who = '${f['username'] ?? f['user_id']}';
     final meta = [
-      if (f['area'] != null) '${f['area']}',
+      if (f['area'] != null)
+        f['area'] == 'wallet' ? 'Wallet Diary' : '${f['area']}',
       if (f['platform'] != null) '${f['platform']}',
       if (f['app_version'] != null) 'v${f['app_version']}',
       fmtDateTime(f['created_at'] as String?),
@@ -463,6 +504,21 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                           style: TextStyle(
                               color: p.text, fontSize: 14, height: 1.45)),
                     ),
+                    if ((f['context'] ?? '').toString().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      // Where in the app it was sent from (wallet / entry ids).
+                      Row(children: [
+                        Icon(Icons.place_rounded, size: 14, color: p.muted),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: SelectableText('${f['context']}',
+                              style: TextStyle(
+                                  color: p.muted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ],
                     const SizedBox(height: 8),
                     Text(meta,
                         style: TextStyle(color: p.faint, fontSize: 11.5)),

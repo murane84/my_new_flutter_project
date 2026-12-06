@@ -248,6 +248,8 @@ def ensure_media_schema():
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS purged BOOLEAN DEFAULT FALSE",
         "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_cached_message_id INTEGER",
         "ALTER TABLE relationship_spaces ADD COLUMN IF NOT EXISTS background_url VARCHAR",
+        # Wallet Diary's "Report a problem": which wallet / entry it's about.
+        "ALTER TABLE feedback ADD COLUMN IF NOT EXISTS context VARCHAR",
         "ALTER TABLE relationship_spaces ADD COLUMN IF NOT EXISTS background_key TEXT",
         # Our Space without a photo: motif (NULL) or the Aluta watermark.
         "ALTER TABLE relationship_spaces ADD COLUMN IF NOT EXISTS background_style VARCHAR",

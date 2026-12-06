@@ -123,6 +123,9 @@ class _AdminShellState extends State<AdminShell> {
   int _pageOf(int g) =>
       (_pageIn[g] ?? 0).clamp(0, _groups[g].pages.length - 1);
 
+  /// Feedback's "Wallet Diary only" filter, kept while moving between pages.
+  String? _feedbackArea;
+
   /// Open a page by id (from banners, cards, the ⋮ menu).
   void _go(String id) {
     for (var g = 0; g < _groups.length; g++) {
@@ -153,9 +156,18 @@ class _AdminShellState extends State<AdminShell> {
             view: AdminMetricsView.cleanup,
             onOpenDevices: () => _go('devices')),
         'devices' => AdminDevicesPage(onChanged: _loadMe),
-        'feedback' => AdminFeedbackPage(onChanged: _loadMe),
+        'feedback' => AdminFeedbackPage(
+            key: ValueKey('feedback:$_feedbackArea'),
+            area: _feedbackArea,
+            onArea: (a) => _feedbackArea = a,
+            onChanged: _loadMe),
         'wallet_names' => const AdminWalletNamesPage(),
-        'wallets' => AdminWalletsPage(onOpenNames: () => _go('wallet_names')),
+        'wallets' => AdminWalletsPage(
+            onOpenNames: () => _go('wallet_names'),
+            onOpenReports: () {
+              setState(() => _feedbackArea = 'wallet');
+              _go('feedback');
+            }),
         'people' => const AdminUsersPage(),
         'money' => AdminBillingPage(onChanged: _loadMe),
         'payments' => AdminBillingPage(

@@ -8,6 +8,7 @@ GET  /feedback/mine  what I've sent, with its status and any reply — so people
 The owner works through them in the admin panel (/admin/api/feedback).
 """
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -24,7 +25,7 @@ router = APIRouter(tags=["Feedback"])
 
 KINDS = {"help", "idea", "problem", "praise", "other"}
 AREAS = {"chat", "music", "spaces", "calls", "stories", "glow", "account",
-         "other"}
+         "wallet", "other"}
 DAILY_LIMIT = 10
 STATUS_LABEL = {
     "new": "Received", "seen": "Read by the team", "planned": "Planned",
@@ -39,6 +40,20 @@ class FeedbackIn(BaseModel):
     rating: Optional[int] = None
     platform: Optional[str] = None
     app_version: Optional[str] = None
+    # Where it was sent from (Wallet Diary's "Report a problem"): a short
+    # line like "group wallet #12 · entry #88". Plain labels and numbers only.
+    context: Optional[str] = None
+
+
+_CONTEXT_OK = re.compile(r"[^A-Za-z0-9 #:·,./_\-]")
+
+
+def clean_context(raw: Optional[str]) -> Optional[str]:
+    """Keep the "where" line to labels and ids — nothing a person typed."""
+    if not raw:
+        return None
+    s = _CONTEXT_OK.sub("", raw).strip()[:200]
+    return s or None
 
 
 def out(f: Feedback) -> dict:
@@ -51,6 +66,7 @@ def out(f: Feedback) -> dict:
         "status": f.status,
         "status_label": STATUS_LABEL.get(f.status, f.status),
         "reply": f.admin_note,
+        "context": getattr(f, "context", None),
         "created_at": f.created_at.isoformat() if f.created_at else None,
         "updated_at": f.updated_at.isoformat() if f.updated_at else None,
     }
@@ -102,11 +118,14 @@ def send_feedback(payload: FeedbackIn, bg: BackgroundTasks,
     f = Feedback(
         user_id=current_user.id, kind=kind, area=area, rating=rating,
         message=msg, platform=(payload.platform or "")[:40] or None,
-        app_version=(payload.app_version or "")[:40] or None, status="new")
+        app_version=(payload.app_version or "")[:40] or None,
+        context=clean_context(payload.context), status="new")
     db.add(f)
     db.commit()
     db.refresh(f)
     icon = {"help": "🛟", "idea": "💡", "problem": "🐞", "praise": "💖"}.get(kind, "💬")
+    if area == "wallet":
+        icon += " 👛 Wallet Diary ·"
     stars = f" {'★' * rating}" if rating else ""
     bg.add_task(_notify_owner,
                 f"{icon}{stars} @{current_user.username}: {msg[:90]}")

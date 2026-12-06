@@ -1139,6 +1139,16 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
         R.state == k, R.created_at >= now - timedelta(days=30)).count()
         for k in ("open", "accepted", "declined", "expired", "withdrawn")}
 
+    from models import Feedback
+    W = db.query(Feedback).filter(Feedback.area == "wallet")
+    reports = {
+        "new": W.filter(Feedback.status == "new").count(),
+        "open": W.filter(Feedback.status.in_(("new", "seen", "planned"))).count(),
+        "done": W.filter(Feedback.status == "done").count(),
+        "d30": W.filter(Feedback.created_at >= now - timedelta(days=30)).count(),
+        "total": W.count(),
+    }
+
     names_total = db.query(PochiWalletName).count()
     names_hidden = db.query(PochiWalletName).filter(
         PochiWalletName.hidden.is_(True)).count()
@@ -1165,6 +1175,7 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
             "days": days,
         },
         "requests_30d": requests_30d,
+        "reports": reports,
         "names": {"total": names_total, "hidden": names_hidden,
                   "people_adding": name_adders},
         "generated_at": _iso(now),
@@ -1322,7 +1333,7 @@ _FB_STATUSES = {"new", "seen", "planned", "done", "wontfix"}
 
 @router.get("/feedback")
 def admin_feedback(status: Optional[str] = None, kind: Optional[str] = None,
-                   limit: int = 50, before_id: Optional[int] = None,
+                   area: Optional[str] = None, limit: int = 50, before_id: Optional[int] = None,
                    ctx: AdminCtx = Depends(admin_ctx),
                    db: Session = Depends(get_db)):
     from models import Feedback, UserDevice
@@ -1331,6 +1342,8 @@ def admin_feedback(status: Optional[str] = None, kind: Optional[str] = None,
         q = q.filter(Feedback.status == status)
     if kind:
         q = q.filter(Feedback.kind == kind)
+    if area:
+        q = q.filter(Feedback.area == area)
     if before_id:
         q = q.filter(Feedback.id < before_id)
     rows = q.order_by(Feedback.id.desc()).limit(max(1, min(limit, 100))).all()
@@ -1338,8 +1351,10 @@ def admin_feedback(status: Optional[str] = None, kind: Optional[str] = None,
     users = {u.id: u for u in db.query(User).filter(User.id.in_(uids)).all()} \
         if uids else {}
     counts = {s: 0 for s in _FB_STATUSES}
-    for st, n in db.query(Feedback.status, sa_func.count(Feedback.id)).group_by(
-            Feedback.status).all():
+    cq = db.query(Feedback.status, sa_func.count(Feedback.id))
+    if area:
+        cq = cq.filter(Feedback.area == area)
+    for st, n in cq.group_by(Feedback.status).all():
         counts[st] = int(n)
     avg = db.query(sa_func.avg(Feedback.rating)).filter(
         Feedback.rating.isnot(None)).scalar()

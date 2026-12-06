@@ -11,6 +11,7 @@ import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
 import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
+import 'wallet_report_sheet.dart';
 
 /// The wallet I share with a friend, from our chat's menu: for a bonded
 /// partner it is our Our Space wallet; otherwise it starts when we both agree.
@@ -273,7 +274,55 @@ class _OurWalletViewState extends State<OurWalletView> {
     );
   }
 
-  List<Widget> _content(ColorScheme scheme) {
+  /// Where a "Report a problem" comes from — labels and ids only, never
+  /// amounts or notes.
+  String _where({WalletEntry? e}) {
+    final place = switch (widget.kind) {
+      'group' => 'group wallet · group #${widget.ref}',
+      'space' => 'Our Space wallet',
+      _ => _bonded ? 'chat wallet (Our Space)' : 'chat wallet',
+    };
+    final wid = (_state?['wallet_id'] as num?)?.toInt();
+    final stage = _state == null
+        ? (_error != null ? "didn't load" : 'loading')
+        : !_enabled
+            ? 'off'
+            : !_amIn
+                ? 'not in'
+                : 'in';
+    return [
+      place,
+      if (wid != null) 'wallet #$wid',
+      stage,
+      if (e != null) 'entry #${e.id}${e.opened ? '' : ' (locked)'}',
+    ].join(' · ');
+  }
+
+  void _report({WalletEntry? e}) => showWalletReport(context, where: _where(e: e));
+
+  Widget _reportFooter(ColorScheme scheme) => Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: () => _report(),
+            icon: Icon(Icons.bug_report_outlined,
+                size: 18, color: scheme.onSurfaceVariant),
+            label: Text(
+                _entries.isEmpty
+                    ? 'Something not right? Report a problem'
+                    : 'Something not right? Report a problem '
+                        '(or hold an entry)',
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+        ),
+      );
+
+  List<Widget> _content(ColorScheme scheme) =>
+      _loading && _state == null
+          ? _contentOf(scheme)
+          : [..._contentOf(scheme), _reportFooter(scheme)];
+
+  List<Widget> _contentOf(ColorScheme scheme) {
     if (_loading && _state == null) {
       return [
         const SizedBox(height: 80),
@@ -718,6 +767,7 @@ class _OurWalletViewState extends State<OurWalletView> {
           icon: const Icon(Icons.more_vert_rounded),
           onSelected: (v) {
             if (v == 'stop') _confirmPairStop();
+            if (v == 'report') _report();
           },
           itemBuilder: (_) => const [
             PopupMenuItem(
@@ -726,6 +776,12 @@ class _OurWalletViewState extends State<OurWalletView> {
                     dense: true,
                     leading: Icon(Icons.power_settings_new_rounded),
                     title: Text('Turn off for both of us'))),
+            PopupMenuItem(
+                value: 'report',
+                child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.bug_report_outlined),
+                    title: Text('Report a problem'))),
           ],
         ),
       ],
@@ -737,6 +793,7 @@ class _OurWalletViewState extends State<OurWalletView> {
           onSelected: (v) {
             if (v == 'leave') _confirmLeave();
             if (v == 'off') _confirmOff();
+            if (v == 'report') _report();
           },
           itemBuilder: (_) => [
             const PopupMenuItem(
@@ -752,6 +809,12 @@ class _OurWalletViewState extends State<OurWalletView> {
                       dense: true,
                       leading: Icon(Icons.power_settings_new_rounded),
                       title: Text('Turn off for the group'))),
+            const PopupMenuItem(
+                value: 'report',
+                child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.bug_report_outlined),
+                    title: Text('Report a problem'))),
           ],
         ),
       ],
@@ -914,6 +977,8 @@ class _OurWalletViewState extends State<OurWalletView> {
         borderRadius: BorderRadius.circular(Radii.md),
         // Only who wrote it can correct or cancel it (the server agrees).
         onTap: e.opened && e.authorId == _me ? () => _entryActions(e) : null,
+        // Anyone can flag an entry that looks wrong to the team.
+        onLongPress: () => _report(e: e),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1039,6 +1104,15 @@ class _OurWalletViewState extends State<OurWalletView> {
                     spaceMembers: widget.spaceMembers);
                 return const <String, dynamic>{};
               }, done: 'Entry cancelled');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Report a problem with this entry'),
+            subtitle: const Text('Something looks wrong? The team will sort it out'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _report(e: e);
             },
           ),
         ]),

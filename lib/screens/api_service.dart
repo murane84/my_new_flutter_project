@@ -1078,6 +1078,7 @@ class ApiService {
     int? rating,
     String? platform,
     String? appVersion,
+    String? context, // where it was sent from (Wallet Diary reports)
   }) async {
     try {
       final token = await _getToken();
@@ -1092,6 +1093,7 @@ class ApiService {
           'rating': ?rating,
           'platform': ?platform,
           'app_version': ?appVersion,
+          'context': ?context,
         }),
       );
       if (resp.statusCode >= 200 && resp.statusCode < 300) return null;

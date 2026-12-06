@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pochi/pochi.dart' as pochi;
 
+import '../screens/wallet_report_sheet.dart';
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
 
@@ -23,6 +24,8 @@ pochi.PochiHost myWalletHost(int uid,
       walletNames: const AlutaWalletNames(),
       ownThemeMode: false, // Aluta's global light / dark decides
       tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
+      // "Report a problem" → the admin panel's Feedback, tagged Wallet Diary.
+      reportProblem: (context, where) => showWalletReport(context, where: where),
     );
 
 /// Make sure this account's My Wallet Diary is loaded (for its 👁 switch and

@@ -208,7 +208,7 @@ import admin_billing
 app.include_router(admin_billing.router)
 # "Send feedback" from the app (worked through in the admin panel).
 app.include_router(feedback_router.router)
-# My Pochi: wallet names users add, shared so others can pick them
+# My Wallet Diary: wallet names users add, shared so others can pick them
 # (name, type and colour only — no money data).
 app.include_router(pochi_names_router.router)
 # Our Wallet Diary: a group's or Our Space's shared money record, kept apart

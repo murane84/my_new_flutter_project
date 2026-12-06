@@ -1,9 +1,9 @@
-"""Wallet names shared between My Pochi users.
+"""Wallet names shared between My Wallet Diary users.
 
 When someone adds a wallet that isn't in the built-in list (a SACCOS, a
 VICOBA group, PayPal…), the app offers just its name, type and colour here
 so other users can pick it too. Nothing else about anyone's money ever
-reaches the server — My Pochi's records stay on the device and in the
+reaches the server — My Wallet Diary's records stay on the device and in the
 encrypted backup.
 
 GET  /pochi/wallet-names   names others added (most-used first)
@@ -28,7 +28,7 @@ from config import SECRET_KEY
 from database import get_db
 from models import PochiWalletName, PochiWalletNameUse, User
 
-router = APIRouter(prefix="/pochi", tags=["My Pochi"])
+router = APIRouter(prefix="/pochi", tags=["My Wallet Diary"])
 
 KINDS = {"bank", "mobile", "other"}
 MAX_LEN = 40

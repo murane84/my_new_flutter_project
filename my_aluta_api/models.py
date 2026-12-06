@@ -1748,7 +1748,7 @@ def _stamp_read(target, value, oldvalue, initiator):
 
 
 class PochiWalletName(Base):
-    """A wallet name a My Pochi user added (a SACCOS, VICOBA, PayPal…) that
+    """A wallet name a My Wallet Diary user added (a SACCOS, VICOBA, PayPal…) that
     other users can pick too. Public by design: only the name, its type and
     colour — never balances, numbers or who added it. `hidden` lets the
     owner take a bad name down from the admin side. Auto-created by

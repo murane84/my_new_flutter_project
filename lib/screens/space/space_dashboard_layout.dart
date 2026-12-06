@@ -226,6 +226,12 @@ extension _SpaceDashboardLayout on _RelationshipSpacePageState {
                           icon: Icons.playlist_add_rounded,
                           label: 'Add a song',
                           onTap: _addToPlaylist),
+                      // Our Wallet Diary, like the other functions here.
+                      if (_partnerId != null)
+                        GenieMenuEntry(
+                            icon: Icons.account_balance_wallet_rounded,
+                            label: 'Our Wallet Diary',
+                            onTap: () => _goSection('wallet')),
                     ],
                   );
                 },

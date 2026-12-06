@@ -35,7 +35,7 @@ class LocalBackupService {
       k == 'cached_friends_v1' ||
       k == 'cached_groups_v1' ||
       k == 'cached_spaces_v1' ||
-      // 💰 My Pochi's money, one key per account ('aluta_pochi_<id>.v1').
+      // 💰 My Wallet Diary's money, one key per account ('aluta_pochi_<id>.v1').
       // Its drafts and screen positions are left out on purpose.
       (k.startsWith('aluta_pochi_') && k.endsWith('.v1'));
 

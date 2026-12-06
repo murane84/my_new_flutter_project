@@ -117,8 +117,8 @@ POLICY_SUMMARY = {
     11: (
         "We've updated Aluta's Privacy Policy for Wallet Diary. My Wallet "
         "Diary keeps your money records only on your device and in your own "
-        "backups. Our Wallet Diary is a shared money record for a group or "
-        "for the two of you: amounts and notes are locked so only its members "
+        "backups. Our Wallet Diary is a shared money record for a group, for "
+        "the two of you in Our Space, or for you and a friend who both agree: amounts and notes are locked so only its members "
         "can read them — our server sees who is in it and who added what, "
         "never the amounts. Aluta only keeps records; it never moves money. "
         "Please review and accept to continue."

@@ -689,8 +689,9 @@ information. It is a good-faith draft by the developer, not legal advice.
   only that name, its type and its colour, so others who use it can pick it too;
   who uses which name is kept only as a scrambled code that can't be turned back
   into you.
-- Our Wallet Diary: a shared money record for a group (turned on by its admins)
-  or for the two of you in Our Space. Amounts, notes and what each entry was for
+- Our Wallet Diary: a shared money record for a group (turned on by its admins),
+  for the two of you in Our Space, or for you and a friend from your chat (only
+  once you both agree). Amounts, notes and what each entry was for
   are locked on your phone before they leave it — our server keeps only locked
   copies it cannot read. To run it, the server sees who is in each wallet, who
   added an entry and when, which member an entry names and whether they

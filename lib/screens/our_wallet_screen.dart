@@ -750,8 +750,9 @@ class _OurWalletViewState extends State<OurWalletView> {
       Expanded(
         child: FilledButton.icon(
           onPressed: _busy ? null : _addEntry,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Add entry'),
+          icon: Icon(_hasDraft ? Icons.edit_note_rounded : Icons.add_rounded),
+          // A half-typed entry is waiting: pick up where you left off.
+          label: Text(_hasDraft ? 'Continue entry' : 'Add entry'),
         ),
       ),
       const SizedBox(width: 10),
@@ -1043,7 +1044,27 @@ class _OurWalletViewState extends State<OurWalletView> {
 
   // ── add / correct ──────────────────────────────────────────────────────
 
+  /// Unsaved typing in the entry sheet, per wallet (and per entry being
+  /// corrected): kept 14 days in this account's Wallet Diary drafts.
+  String _draftKey(WalletEntry? correcting) =>
+      'ow:${widget.kind}:${widget.ref}:${correcting?.id ?? 'new'}';
+
+  bool get _hasDraft {
+    final k = _draftKey(null);
+    return pochi.drafts.get('$k:amount') != null ||
+        pochi.drafts.get('$k:note') != null;
+  }
+
   Future<void> _addEntry({WalletEntry? correcting}) async {
+    // Drafts live with this account's Wallet Diary: make sure it's loaded.
+    final me = _me;
+    if (me != null) {
+      try {
+        await ensureMyWalletLoaded(
+            me, Theme.of(context).colorScheme.primary.toARGB32());
+      } catch (_) {}
+    }
+    if (!mounted) return;
     final done = await showAdaptiveSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -1057,8 +1078,10 @@ class _OurWalletViewState extends State<OurWalletView> {
         spaceMembers: widget.spaceMembers,
         correcting: correcting,
         accent: _accent(Theme.of(context).colorScheme),
+        draftKey: _draftKey(correcting),
       ),
     );
+    if (mounted) setState(() {}); // "Continue entry" shows a draft is kept
     if (done == true) {
       if (mounted) {
         showToast(context, correcting == null ? 'Added — the members see it' : 'Corrected',
@@ -1384,8 +1407,10 @@ class _EntrySheet extends StatefulWidget {
   final List<int>? spaceMembers;
   final WalletEntry? correcting;
   final Color accent;
+  final String draftKey;
 
   const _EntrySheet({
+    required this.draftKey,
     required this.kind,
     required this.ref,
     required this.me,
@@ -1401,14 +1426,65 @@ class _EntrySheet extends StatefulWidget {
 }
 
 class _EntrySheetState extends State<_EntrySheet> {
-  late WalletPurpose _purpose = widget.correcting?.purpose ?? WalletPurpose.contribution;
-  late final _amount = TextEditingController(
-      text: widget.correcting == null ? '' : _group((widget.correcting!.amountCents / 100).round().toString()));
-  late final _note = TextEditingController(text: widget.correcting?.note ?? '');
-  late int? _member = widget.correcting?.member ?? widget.me;
-  late DateTime _at = widget.correcting?.occurredAt ?? DateTime.now();
+  // Everything typed or picked is a draft until saved (this account's
+  // Wallet Diary drafts: 14 days, locked away with it at sign-out), so
+  // closing the sheet or the app never loses the work.
+  String get _k => widget.draftKey;
+  late final WalletPurpose _purpose0 =
+      widget.correcting?.purpose ?? WalletPurpose.contribution;
+  late final int? _member0 = widget.correcting?.member ?? widget.me;
+  late final DateTime _at0 = widget.correcting?.occurredAt ?? DateTime.now();
+
+  late WalletPurpose _purpose =
+      pochi.drafts.chosenEnum('$_k:purpose', WalletPurpose.values, _purpose0);
+  late final _amount = pochi.DraftController('$_k:amount',
+      text: widget.correcting == null
+          ? ''
+          : _group((widget.correcting!.amountCents / 100).round().toString()));
+  late final _note =
+      pochi.DraftController('$_k:note', text: widget.correcting?.note ?? '');
+  late int? _member = _restoredMember();
+  late DateTime _at = pochi.drafts.chosenDate('$_k:at', _at0) ?? _at0;
   bool _saving = false;
   String? _error;
+
+  int? _restoredMember() {
+    final v = pochi.drafts.chosen('$_k:member', _member0?.toString());
+    return v == null ? null : int.tryParse(v) ?? _member0;
+  }
+
+  bool get _restored =>
+      _amount.restored ||
+      _note.restored ||
+      _purpose != _purpose0 ||
+      _member != _member0 ||
+      _at != _at0;
+
+  void _pickPurpose(WalletPurpose p) {
+    pochi.drafts.choose('$_k:purpose', p.name, _purpose0.name);
+    setState(() => _purpose = p);
+  }
+
+  void _pickMember(int? v) {
+    pochi.drafts.choose('$_k:member', v?.toString(), _member0?.toString());
+    setState(() => _member = v);
+  }
+
+  void _pickDate(DateTime d) {
+    pochi.drafts.choose('$_k:at', d.toIso8601String(), _at0.toIso8601String());
+    setState(() => _at = d);
+  }
+
+  void _startOver() {
+    pochi.drafts.clear(_k);
+    setState(() {
+      _purpose = _purpose0;
+      _member = _member0;
+      _at = _at0;
+      _amount.text = _amount.original;
+      _note.text = _note.original;
+    });
+  }
 
   @override
   void dispose() {
@@ -1455,6 +1531,7 @@ class _EntrySheetState extends State<_EntrySheet> {
           at: _at,
           corrects: widget.correcting?.id,
           spaceMembers: widget.spaceMembers);
+      pochi.drafts.clear(_k); // saved: nothing left to keep
       if (mounted) Navigator.pop(context, true);
     } on WalletApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -1487,6 +1564,16 @@ class _EntrySheetState extends State<_EntrySheet> {
           children: [
             Text(widget.correcting == null ? 'Add to Our Wallet Diary' : 'Correct entry',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            if (_restored)
+              Row(children: [
+                Icon(Icons.history_rounded, size: 16, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('Your unsaved entry is back, as you left it',
+                      style: TextStyle(color: scheme.primary, fontSize: 13)),
+                ),
+                TextButton(onPressed: _startOver, child: const Text('Start over')),
+              ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final p in WalletPurpose.values)
@@ -1494,7 +1581,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                   label: Text(p.label),
                   selected: _purpose == p,
                   selectedColor: widget.accent.withValues(alpha: 0.2),
-                  onSelected: (_) => setState(() => _purpose = p),
+                  onSelected: (_) => _pickPurpose(p),
                 ),
             ]),
             const SizedBox(height: 14),
@@ -1524,7 +1611,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                   for (final m in widget.members)
                     DropdownMenuItem(value: m, child: Text(widget.nameOf(m))),
                 ],
-                onChanged: (v) => setState(() => _member = v),
+                onChanged: _pickMember,
               ),
             ],
             const SizedBox(height: 12),
@@ -1542,7 +1629,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                   firstDate: DateTime(2020),
                   lastDate: DateTime.now().add(const Duration(days: 1)),
                 );
-                if (d != null) setState(() => _at = DateTime(d.year, d.month, d.day, 12));
+                if (d != null) _pickDate(DateTime(d.year, d.month, d.day, 12));
               },
               icon: const Icon(Icons.event_rounded),
               label: Text('${_at.day}/${_at.month}/${_at.year}'),

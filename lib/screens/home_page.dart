@@ -139,6 +139,7 @@ import '../services/live_rooms_registry.dart';
 import '../services/group_meta.dart';
 import '../services/our_wallet_service.dart';
 import '../services/my_wallet_host.dart';
+import '../services/wallet_vault.dart';
 import 'our_wallet_screen.dart';
 import '../services/telecom_service.dart';
 import '../utils/file_bytes.dart';
@@ -3369,6 +3370,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
         });
         final me = _myUserId;
         if (me != null) BlockList.instance.load(me);
+        // 👛 The key that locks My Wallet Diary at sign-out, fetched now so
+        // signing out works even without a connection.
+        if (me != null) WalletVault.prime(me);
       }
       _myAvatar = data['avatar_url'] as String?;
       if (data.isNotEmpty && data['username'] != null) {
@@ -4103,6 +4107,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Sign out directly from the consent gate when the user declines to accept.
   /// No confirm dialog — declining consent is itself the deliberate choice.
   Future<void> _signOutFromGate() async {
+    // 👛 Lock this account's Wallet Diary away first (while still signed in,
+    // for its key); it's put back below, after everything else is cleared.
+    final keptWallets = await WalletVault.beforeClear();
     try {
       await FcmService.instance.unregisterToken();
     } catch (_) {}
@@ -4118,6 +4125,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
     } catch (_) {}
+    await WalletVault.putBack(keptWallets);
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const AuthPage()),
@@ -4908,18 +4916,24 @@ class HomePageState extends rp.ConsumerState<HomePage>
       },
     );
     if (confirmed != true) return;
+    // 👛 Lock this account's Wallet Diary away first (while still signed in,
+    // for its key); it's put back below, after everything else is cleared.
+    final keptWallets = await WalletVault.beforeClear();
     // Stop pushes reaching this device for the account we're leaving (done while
     // the token is still valid, before logoutUser clears it). Best-effort.
     await FcmService.instance.unregisterToken();
     await SealIngress.signOut();
     NowPlayingPresence.instance.stop();
     LiveInbox.instance.clearAll(); // no messages carried into another account
+    pochi.Pochi.close(); // …nor this account's money in My Wallet Diary
+    OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
     BlockList.instance.clear(); // …nor whom this account blocked
     // Remove Aluta's "Connected apps" contact rows for the account we're leaving.
     await ConnectedContactsService.instance.clear();
     await ApiService().logoutUser();
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    await WalletVault.putBack(keptWallets);
     if (!mounted) return;
     Navigator.pushReplacement(
       context,

@@ -338,6 +338,17 @@ def hard_delete_user(db: Session, user: User) -> None:
         if uid in ids:
             row.members = ",".join(x for x in ids if x != uid)
 
+    # 👛 Their place in shared wallets (the groups keep their records), the
+    # key that locked their Wallet Diary on phones, and what they sent as
+    # feedback.
+    import our_wallet
+    from models import Feedback, WalletVaultKey
+    our_wallet.forget_user(db, user.id)
+    db.query(WalletVaultKey).filter(WalletVaultKey.user_id == user.id).delete(
+        synchronize_session=False)
+    db.query(Feedback).filter(Feedback.user_id == user.id).delete(
+        synchronize_session=False)
+
     # Their invitations go too; who they brought keeps their account, just
     # not the "brought you here" line.
     from models import Invite

@@ -1781,6 +1781,19 @@ class PochiWalletNameUse(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class WalletVaultKey(Base):
+    """The key that locks an account's My Wallet Diary on a phone while
+    that account is signed out (GET /pochi/vault-key). The locked money
+    stays on the phone and never comes here; this key alone opens nothing.
+    Deleted with the account. Auto-created by create_all; no ALTER."""
+    __tablename__ = "wallet_vault_keys"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     primary_key=True)
+    key = Column(String, nullable=False)        # base64, 32 random bytes
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 # ── Our Wallet Diary (shared money record of a group or an Our Space bond) ──
 # Kept apart from chat: entries never become messages. Amounts and notes
 # travel sealed (the app seals the entry; the server stores the text it gets

@@ -281,3 +281,39 @@ def test_bonding_later_keeps_the_chat_wallet(db):
     b = ow.open_bond(db, "1:2", ALICE, BOB)  # they bond: always on, both in
     assert b.id == w.id and b.enabled and ow.members_in(db, b) == {ALICE, BOB}
     assert [x.id for x in ow.entries(db, b)] == [e.id]
+
+
+# ── an account is deleted ────────────────────────────────────────────────────
+
+def test_deleted_account_leaves_and_its_waiting_debts_stop_waiting(db):
+    w = group_on(db)
+    loan = ow.add_entry(db, w, ALICE, "🔒s1.loan", tagged_user_id=BOB, needs_ok=True)
+    assert loan.confirm == "waiting"
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.forget_user(db, BOB)
+    assert ow.members_in(db, w) == {ALICE}
+    assert loan.confirm == "no"           # can't be confirmed any more
+    # Caro's request is re-counted without Bob: Alice alone decides now.
+    assert req.state == "open"
+    ow.vote(db, req, ALICE, True)
+    assert req.state == "accepted"
+
+
+def test_deleted_account_turns_off_its_two_person_wallets(db):
+    w = ow.open_bond(db, "1:2", ALICE, BOB)
+    assert w.enabled
+    ow.add_entry(db, w, ALICE, "🔒s1.x")
+    ow.forget_user(db, BOB)
+    assert not w.enabled
+    # The record stays for the other person's history.
+    assert len(ow.entries(db, w)) == 1
+
+
+def test_deleted_accounts_own_request_is_withdrawn(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.forget_user(db, CARO)
+    assert req.state == "withdrawn"
+

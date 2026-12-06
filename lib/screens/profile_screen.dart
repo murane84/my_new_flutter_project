@@ -12,6 +12,7 @@ import 'auth_page.dart';
 import 'two_factor_setup_screen.dart';
 import 'link_ozilane_screen.dart';
 import '../services/biometric_service.dart';
+import '../services/wallet_vault.dart';
 import '../utils/toast_helper.dart';
 import '../utils/popup_shell.dart';
 import '../utils/app_config.dart';
@@ -535,6 +536,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // 🔒 The account is gone: its end-to-end keys, sessions, Our Space
       // keys and unlocked texts go from this device too (they live in
       // secure storage, which clearing the settings doesn't touch).
+      // Another account's locked Wallet Diary on this phone stays; this
+      // account's money goes with it.
+      final others = await WalletVault.beforeClear(lockMine: false);
       try {
         await SealIngress.signOut();
       } catch (_) {}
@@ -542,6 +546,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.clear();
       } catch (_) {}
+      await WalletVault.putBack(others);
       await BiometricService.instance.disable();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(

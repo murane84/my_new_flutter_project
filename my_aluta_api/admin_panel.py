@@ -1098,14 +1098,13 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
     behind = sum(1 for u in people_in
                  if not compat.build_supports(builds.get(u), "our_wallet"))
     # Chat proposals waiting for the other person (one has agreed, still off).
-    waiting_pairs = 0
-    for w in db.query(OurWallet).filter(OurWallet.kind == "space",
-                                        OurWallet.enabled.is_(False)).all():
-        agreed = db.query(OurWalletMember).filter(
-            OurWalletMember.wallet_id == w.id,
-            OurWalletMember.status == "in").count()
-        if agreed == 1:
-            waiting_pairs += 1
+    from sqlalchemy import func as _f
+    waiting_pairs = db.query(OurWalletMember.wallet_id).join(
+        OurWallet, OurWallet.id == OurWalletMember.wallet_id).filter(
+        OurWallet.kind == "space", OurWallet.enabled.is_(False),
+        OurWalletMember.status == "in").group_by(
+        OurWalletMember.wallet_id).having(
+        _f.count(OurWalletMember.id) == 1).count()
 
     E = OurWalletEntry
     def entries_since(delta):

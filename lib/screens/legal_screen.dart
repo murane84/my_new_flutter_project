@@ -685,7 +685,10 @@ information. It is a good-faith draft by the developer, not legal advice.
   regular payments, debts, notes, and what it reads from SMS, receipts and
   statements you give it) is kept only on your device and in your own backups,
   locked like your chats. Receipt pictures and statements are read on your phone
-  and not saved or uploaded. A wallet name you add that isn't in the list shares
+  and not saved or uploaded. When you sign out, it stays on that device locked
+  with a key our server keeps for your account, and opens again only when you
+  sign back in there; the server never receives the money itself. Deleting your
+  account erases it, and its key, so no locked copy can be opened again. A wallet name you add that isn't in the list shares
   only that name, its type and its colour, so others who use it can pick it too;
   who uses which name is kept only as a scrambled code that can't be turned back
   into you.
@@ -758,7 +761,11 @@ until you or the other participant delete them, or you delete your account.
 Stories expire after about 24 hours. Our Wallet Diary entries are never
 deleted (a mistake is fixed with a correcting entry) and stay with the wallet's
 members, also after you leave it or delete your account (no longer under your
-name then); My Wallet Diary lives on your device. Space and diary content (moments, playlist,
+name then); My Wallet Diary lives on your device (locked there while you're
+signed out; erased from it when you delete your account). Feedback — including a
+problem reported from inside a Wallet Diary, which also tells us which wallet
+screen or entry number it came from, never its amounts or notes — is deleted
+with your account. Space and diary content (moments, playlist,
 memories and plans, reactions and comments) is kept for both members until it is
 deleted or the bond is unpinned. Some shared-media bytes are short-lived and
 purged from the server after delivery. You can delete your account at any time

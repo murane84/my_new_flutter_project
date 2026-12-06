@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from auth import get_current_user
 from config import SECRET_KEY
 from database import get_db
-from models import PochiWalletName, PochiWalletNameUse, User
+from models import PochiWalletName, PochiWalletNameUse, User, WalletVaultKey
 
 router = APIRouter(prefix="/pochi", tags=["My Wallet Diary"])
 
@@ -104,3 +104,26 @@ def add_name(body: NameIn, db: Session = Depends(get_db),
         row.users = (row.users or 0) + 1
     db.commit()
     return _out(row)
+
+
+@router.get("/vault-key")
+def vault_key(db: Session = Depends(get_db),
+              current_user: User = Depends(get_current_user)):
+    """The key that locks this account's My Wallet Diary on a phone while
+    signed out, and opens it again at sign-in. Only the signed-in account
+    gets its own key; the locked money itself never leaves the phone."""
+    import base64
+    import secrets
+    row = db.query(WalletVaultKey).filter(
+        WalletVaultKey.user_id == current_user.id).first()
+    if row is None:
+        row = WalletVaultKey(user_id=current_user.id,
+                             key=base64.b64encode(secrets.token_bytes(32)).decode())
+        db.add(row)
+        try:
+            db.commit()
+        except IntegrityError:  # two devices asked at once
+            db.rollback()
+            row = db.query(WalletVaultKey).filter(
+                WalletVaultKey.user_id == current_user.id).first()
+    return {"key": row.key}

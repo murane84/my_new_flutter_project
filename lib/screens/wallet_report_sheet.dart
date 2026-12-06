@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:pochi/pochi.dart' as pochi;
 
+import '../e2ee/seal_ingress.dart';
 import '../services/device_report.dart';
+import '../services/my_wallet_host.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/toast_helper.dart';
 import 'api_service.dart';
@@ -13,14 +16,25 @@ import 'api_service.dart';
 /// [where] is a short label of the screen it came from ("group wallet #12 ·
 /// entry #88"). Only that label and what the person types are sent — the
 /// wallet's amounts and notes stay locked on their phone.
-Future<void> showWalletReport(BuildContext context, {required String where}) =>
-    showAdaptiveSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _WalletReportSheet(where: where),
-    );
+Future<void> showWalletReport(BuildContext context, {required String where}) async {
+  // What's typed is a draft in this account's Wallet Diary drafts: make
+  // sure they're the ones loaded.
+  final accent = Theme.of(context).colorScheme.primary.toARGB32();
+  final uid = await SealIngress.myUid();
+  if (uid != null) {
+    try {
+      await ensureMyWalletLoaded(uid, accent);
+    } catch (_) {}
+  }
+  if (!context.mounted) return;
+  await showAdaptiveSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _WalletReportSheet(where: where),
+  );
+}
 
 class _WalletReportSheet extends StatefulWidget {
   const _WalletReportSheet({required this.where});
@@ -31,8 +45,10 @@ class _WalletReportSheet extends StatefulWidget {
 }
 
 class _WalletReportSheetState extends State<_WalletReportSheet> {
-  final _msg = TextEditingController();
-  String? _what;
+  // Kept as a draft per screen until sent (closing never loses it).
+  late final String _k = 'report:${widget.where}';
+  late final _msg = pochi.DraftController('$_k:msg');
+  late String? _what = pochi.drafts.chosen('$_k:what', null);
   bool _sending = false;
 
   static const _whats = [
@@ -72,8 +88,9 @@ class _WalletReportSheetState extends State<_WalletReportSheet> {
     setState(() => _sending = false);
     if (err != null) {
       showToast(context, err, type: ToastType.error);
-      return;
+      return; // the draft stays for another try
     }
+    pochi.drafts.clear(_k);
     Navigator.of(context).pop();
     showToast(context,
         'Thanks — the team has it. Their reply shows in Help & feedback',
@@ -110,7 +127,10 @@ class _WalletReportSheetState extends State<_WalletReportSheet> {
                 ChoiceChip(
                   label: Text(w.$2),
                   selected: _what == w.$1,
-                  onSelected: (on) => setState(() => _what = on ? w.$1 : null),
+                  onSelected: (on) {
+                    pochi.drafts.choose('$_k:what', on ? w.$1 : null, null);
+                    setState(() => _what = on ? w.$1 : null);
+                  },
                 ),
             ]),
             const SizedBox(height: 14),

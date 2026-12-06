@@ -475,3 +475,38 @@ def request_dict(db, r: OurWalletJoinRequest) -> dict:
         "voters": t["voters"],
         "expires_at": _aware(r.expires_at).isoformat() if r.expires_at else None,
     }
+
+
+# ── an account is deleted ────────────────────────────────────────────────────
+
+def forget_user(db, uid: int) -> None:
+    """Before an account is deleted: it leaves every wallet (open join
+    requests are re-counted without it), two-person wallets it was in turn
+    off, debts still waiting for its ✓ become "not agreed" (they can't be
+    confirmed any more), and its own requests go. The group's entries stay —
+    they're the group's record — with no author."""
+    rows = db.query(OurWalletMember).filter(OurWalletMember.user_id == uid).all()
+    wallets = {r.wallet_id for r in rows}
+    for r in rows:
+        r.status = "out"
+        r.changed_at = _now()
+    for w in db.query(OurWallet).filter(OurWallet.id.in_(wallets)).all() \
+            if wallets else []:
+        if w.kind == "space" and w.enabled:
+            w.enabled = False
+            w.updated_at = _now()
+    for e in db.query(OurWalletEntry).filter(
+            OurWalletEntry.tagged_user_id == uid,
+            OurWalletEntry.confirm == "waiting").all():
+        e.confirm = "no"
+        e.confirm_at = _now()
+    for r in db.query(OurWalletJoinRequest).filter(
+            OurWalletJoinRequest.user_id == uid,
+            OurWalletJoinRequest.state == "open").all():
+        r.state = "withdrawn"
+        r.decided_at = _now()
+    db.flush()
+    for w in db.query(OurWallet).filter(OurWallet.id.in_(wallets)).all() \
+            if wallets else []:
+        _recheck_open_requests(db, w)
+    db.flush()

@@ -1071,6 +1071,108 @@ def metrics_overview(ctx: AdminCtx = Depends(admin_ctx),
     }
 
 
+@router.get("/metrics/wallets")
+def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
+                    db: Session = Depends(get_db)):
+    """Wallet Diary in numbers. Counts only: amounts and notes are locked on
+    people's phones (the server can't read them), and My Wallet Diary lives
+    on each device — so this is how much it's used, never what's in it."""
+    import compat
+    from models import (AppInstall, OurWallet, OurWalletEntry,
+                        OurWalletJoinRequest, OurWalletMember, PochiWalletName,
+                        PochiWalletNameUse)
+    now = _now()
+    on = db.query(OurWallet).filter(OurWallet.enabled.is_(True))
+    groups_on = on.filter(OurWallet.kind == "group").count()
+    pairs_on = on.filter(OurWallet.kind == "space").count()
+    groups_off = db.query(OurWallet).filter(
+        OurWallet.kind == "group", OurWallet.enabled.is_(False)).join(
+        OurWalletMember, OurWalletMember.wallet_id == OurWallet.id).distinct().count()
+    on_ids = [w.id for w in on.all()]
+    people_in = {r.user_id for r in db.query(OurWalletMember.user_id).filter(
+        OurWalletMember.wallet_id.in_(on_ids),
+        OurWalletMember.status == "in").all()} if on_ids else set()
+    # Of those, whose Aluta can't show it yet (invited or not).
+    builds = {r.user_id: r.build for r in db.query(AppInstall).filter(
+        AppInstall.user_id.in_(people_in)).all()} if people_in else {}
+    behind = sum(1 for u in people_in
+                 if not compat.build_supports(builds.get(u), "our_wallet"))
+    # Chat proposals waiting for the other person (one has agreed, still off).
+    waiting_pairs = 0
+    for w in db.query(OurWallet).filter(OurWallet.kind == "space",
+                                        OurWallet.enabled.is_(False)).all():
+        agreed = db.query(OurWalletMember).filter(
+            OurWalletMember.wallet_id == w.id,
+            OurWalletMember.status == "in").count()
+        if agreed == 1:
+            waiting_pairs += 1
+
+    E = OurWalletEntry
+    def entries_since(delta):
+        return db.query(E).filter(E.created_at >= now - delta).count()
+    active_7d = db.query(E.wallet_id).filter(
+        E.created_at >= now - timedelta(days=7)).distinct().count()
+    posters_30d = db.query(E.author_id).filter(
+        E.created_at >= now - timedelta(days=30),
+        E.author_id.isnot(None)).distinct().count()
+    ticks = {k: db.query(E).filter(E.confirm == k).count()
+             for k in ("waiting", "ok", "no")}
+    corrections = db.query(E).filter(E.corrects.isnot(None)).count()
+
+    # Entries per day, last 30 days (East Africa time).
+    days = []
+    local_today = (now + timedelta(hours=_TZ_OFFSET_H)).date()
+    start_local = datetime.combine(local_today - timedelta(days=29),
+                                   datetime.min.time())
+    start_utc = (start_local - timedelta(hours=_TZ_OFFSET_H)).replace(
+        tzinfo=timezone.utc)
+    per_day = {}
+    for (ts,) in db.query(E.created_at).filter(E.created_at >= start_utc).all():
+        d = (_aware(ts) + timedelta(hours=_TZ_OFFSET_H)).date()
+        per_day[d] = per_day.get(d, 0) + 1
+    for i in range(30):
+        d = local_today - timedelta(days=29 - i)
+        days.append({"date": d.isoformat(), "count": per_day.get(d, 0)})
+
+    R = OurWalletJoinRequest
+    requests_30d = {k: db.query(R).filter(
+        R.state == k, R.created_at >= now - timedelta(days=30)).count()
+        for k in ("open", "accepted", "declined", "expired", "withdrawn")}
+
+    names_total = db.query(PochiWalletName).count()
+    names_hidden = db.query(PochiWalletName).filter(
+        PochiWalletName.hidden.is_(True)).count()
+    name_adders = db.query(PochiWalletNameUse.user_hash).distinct().count()
+
+    return {
+        "shared": {
+            "groups_on": groups_on,
+            "groups_off": groups_off,          # turned on once, now off
+            "pairs_on": pairs_on,              # couples + two friends' chat wallets
+            "pairs_waiting": waiting_pairs,    # proposed, not yet agreed
+            "people_in": len(people_in),
+            "people_on_old_app": behind,
+        },
+        "entries": {
+            "total": db.query(E).count(),
+            "d1": entries_since(timedelta(days=1)),
+            "d7": entries_since(timedelta(days=7)),
+            "d30": entries_since(timedelta(days=30)),
+            "active_wallets_7d": active_7d,
+            "posters_30d": posters_30d,
+            "corrections": corrections,
+            "ticks": ticks,
+            "days": days,
+        },
+        "requests_30d": requests_30d,
+        "names": {"total": names_total, "hidden": names_hidden,
+                  "people_adding": name_adders},
+        "generated_at": _iso(now),
+        "note": ("Counts only — amounts and notes are locked on people's "
+                 "phones, and My Wallet Diary itself stays on each device."),
+    }
+
+
 @router.get("/metrics/online")
 def metrics_online(ctx: AdminCtx = Depends(admin_ctx),
                    db: Session = Depends(get_db)):

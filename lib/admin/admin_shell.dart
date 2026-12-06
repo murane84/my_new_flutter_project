@@ -9,6 +9,7 @@ import 'admin_billing.dart';
 import 'admin_devices.dart';
 import 'admin_feedback.dart';
 import 'admin_wallet_names.dart';
+import 'admin_wallets.dart';
 import 'admin_install.dart';
 import 'admin_overview.dart';
 import 'admin_users.dart';
@@ -54,6 +55,9 @@ const _groups = <_AdminGroup>[
         Icons.space_dashboard_rounded),
     _AdminPage('usage', 'Usage', Icons.show_chart_rounded,
         Icons.show_chart_rounded),
+    // Wallet Diary in numbers (counts only — never amounts).
+    _AdminPage('wallets', 'Wallet Diary', Icons.account_balance_wallet_outlined,
+        Icons.account_balance_wallet_rounded),
   ]),
   _AdminGroup('People', Icons.people_alt_outlined, Icons.people_alt_rounded, [
     _AdminPage('people', 'People', Icons.people_alt_outlined,
@@ -151,6 +155,7 @@ class _AdminShellState extends State<AdminShell> {
         'devices' => AdminDevicesPage(onChanged: _loadMe),
         'feedback' => AdminFeedbackPage(onChanged: _loadMe),
         'wallet_names' => const AdminWalletNamesPage(),
+        'wallets' => AdminWalletsPage(onOpenNames: () => _go('wallet_names')),
         'people' => const AdminUsersPage(),
         'money' => AdminBillingPage(onChanged: _loadMe),
         'payments' => AdminBillingPage(

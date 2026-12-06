@@ -49,6 +49,10 @@ class WalletVault {
     }
   }
 
+  /// The account's key (also locks the rest of the account's local data —
+  /// see AccountVault, which derives its own key from it).
+  static Future<List<int>?> keyFor(int uid) => _key(uid);
+
   /// Fetch the key ahead of time (app start, Wallet Diary opening).
   static Future<void> prime(int uid) async => _key(uid);
 

@@ -13,6 +13,7 @@ import 'two_factor_setup_screen.dart';
 import 'link_ozilane_screen.dart';
 import '../services/biometric_service.dart';
 import '../services/wallet_vault.dart';
+import '../services/account_vault.dart';
 import '../utils/toast_helper.dart';
 import '../utils/popup_shell.dart';
 import '../utils/app_config.dart';
@@ -539,6 +540,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // Another account's locked Wallet Diary on this phone stays; this
       // account's money goes with it.
       final others = await WalletVault.beforeClear(lockMine: false);
+      // This account's kept chats go too; another account's stay.
+      final otherChats = await AccountVault.beforeClear(lockMine: false);
       try {
         await SealIngress.signOut();
       } catch (_) {}
@@ -547,6 +550,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         await prefs.clear();
       } catch (_) {}
       await WalletVault.putBack(others);
+      await AccountVault.putBack(otherChats);
       await BiometricService.instance.disable();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(

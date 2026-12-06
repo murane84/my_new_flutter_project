@@ -46,17 +46,36 @@ class LocalBackupService {
   /// your encrypted chats, so it must hold up to guessing.
   static const int minPassphrase = 8;
 
+  /// What signing out keeps (locked, see AccountVault): the backup's
+  /// contents without My Wallet Diary (WalletVault keeps that), plus the
+  /// words not sent yet and the music you were in the middle of.
+  bool _isVaultKey(String k) =>
+      (_isBackupKey(k) && !k.startsWith('aluta_pochi_')) ||
+      k.startsWith('draft_') ||
+      k.startsWith('compose_draft_') ||
+      k.startsWith('music_') ||
+      k == 'track_resume_pos_v1' ||
+      k == 'web_music_last_v1';
+
+  /// For AccountVault: the same contents as a backup (see [_payload]).
+  Future<List<int>> vaultPayload() => _payload(pick: _isVaultKey);
+
+  /// For AccountVault: put a kept copy back after signing in again. What's
+  /// already on this device wins (chats are joined, nothing overwritten).
+  Future<int> applyVault(List<int> clear) => _apply(clear, keepHere: true);
+
   /// The backup's contents (before locking): the cached chats / Our Space
   /// and, 🔒, the encrypted chats' own memory and keys.
-  Future<List<int>> _payload() async {
+  Future<List<int>> _payload({bool Function(String)? pick}) async {
     final prefs = await SharedPreferences.getInstance();
     final data = <String, Object>{};
     for (final k in prefs.getKeys()) {
-      if (_isBackupKey(k)) {
-        final v = prefs.get(k); // text, or a flag (sealed groups)
-        if (v is String) {
-          data[k] = v;
-        } else if (v is bool) {
+      if ((pick ?? _isBackupKey)(k)) {
+        final v = prefs.get(k); // text, or a flag (sealed groups), or a
+        // setting (music: shuffle, repeat…)
+        if (v is String || v is bool || v is int || v is double) {
+          data[k] = v!;
+        } else if (v is List<String>) {
           data[k] = v;
         }
       }
@@ -132,7 +151,7 @@ class LocalBackupService {
   }
 
   /// Put a backup's contents back on this device. Returns how many items.
-  Future<int> _apply(List<int> clear) async {
+  Future<int> _apply(List<int> clear, {bool keepHere = false}) async {
     final obj = jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
     if (obj['magic'] != _magic) {
       throw Exception('Not an Aluta backup');
@@ -141,8 +160,22 @@ class LocalBackupService {
     final prefs = await SharedPreferences.getInstance();
     var n = 0;
     for (final e in data.entries) {
+      if (keepHere &&
+          !e.key.startsWith('chat_cache_') &&
+          prefs.containsKey(e.key)) {
+        continue; // newer here
+      }
+      final v = e.value;
       if (e.key.startsWith('aluta_group_sealed_')) {
-        await prefs.setBool(e.key, e.value == true || e.value == 'true');
+        await prefs.setBool(e.key, v == true || v == 'true');
+      } else if (v is bool) {
+        await prefs.setBool(e.key, v);
+      } else if (v is int) {
+        await prefs.setInt(e.key, v);
+      } else if (v is double) {
+        await prefs.setDouble(e.key, v);
+      } else if (v is List) {
+        await prefs.setStringList(e.key, [for (final x in v) '$x']);
       } else if (e.key.startsWith('chat_cache_')) {
         // A chat already on this phone keeps what's newer here: the backup
         // only adds what's missing (restoring never loses messages).

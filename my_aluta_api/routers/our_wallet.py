@@ -316,12 +316,16 @@ def request_join(cid: int, db: Session = Depends(get_db),
     except ow.WalletError as e:
         _fail(e)
     db.commit()
-    admins = {u for u in place.group_members if cc.is_admin(db, cid, u)}
     if req.state == "open":
+        who = me.username or "A member"
+        voters = set(ow.tally(db, req)["voters"])
         _tell(db, place, me, "request",
-              f"{me.username or 'A member'} asks to join {TITLE} — your yes is needed",
-              to=ow.members_in(db, place.wallet) | admins,
-              extra={"request_id": req.id})
+              f"{who} asks to join {TITLE} — your yes is needed",
+              to=voters, extra={"request_id": req.id})
+        # Admins who aren't in see it too, but have no vote.
+        admins = {u for u in place.group_members if cc.is_admin(db, cid, u)}
+        _tell(db, place, me, "request", f"{who} asks to join {TITLE}",
+              to=admins - voters, extra={"request_id": req.id})
     return _state(db, place, me.id)
 
 
@@ -390,9 +394,12 @@ def add_entry(kind: str, ref: int, body: EntryIn, db: Session = Depends(get_db),
         _fail(err)
     db.commit()
     who = me.username or "Someone"
+    everyone = ow.members_in(db, place.wallet)
+    if e.confirm == "waiting":
+        everyone.discard(e.tagged_user_id)  # they get the ✓ one below instead
     _tell(db, place, me, "entry",
           f"{who} corrected an entry" if e.corrects else f"{who} added an entry",
-          extra={"entry_id": e.id})
+          to=everyone, extra={"entry_id": e.id})
     if e.confirm == "waiting":
         _tell(db, place, me, "confirm", f"{who} added an entry that needs your ✓",
               to={e.tagged_user_id}, extra={"entry_id": e.id})

@@ -13,8 +13,8 @@ The rules (Design spec rev. 3, 4 Dec 2026):
 * Every member who is in posts, counted at once. An entry that puts a debt on
   another member names them and waits for their ✓.
 * Our Space (a 1:1 bond): always on, both partners in, nothing to request.
-* The server stores each entry as the app sent it — sealed in a sealed group
-  or bond — and never needs to read it. Nothing is deleted; a mistake is
+* Entries are always sealed by the app ("🔒s1.…"); the server refuses a
+  readable one, so it never holds an amount or a note. Nothing is deleted; a mistake is
   fixed with a correcting entry.
 
 Everything here takes a SQLAlchemy session and plain values, so the router
@@ -30,6 +30,9 @@ from models import (OurWallet, OurWalletEntry, OurWalletJoinRequest,
 SEALED_PREFIX = "🔒s1."
 MAX_PAYLOAD = 16000
 REQUEST_DAYS = 14
+# One new join request a day per person and wallet, so asking again right
+# after a no (or withdrawing and asking again) can't keep pinging everyone.
+REQUEST_GAP = timedelta(hours=24)
 KINDS = ("group", "space")
 
 
@@ -203,6 +206,12 @@ def request_join(db, w: OurWallet, uid: int) -> OurWalletJoinRequest:
         raise WalletError("You are already in")
     if open_request(db, w, uid) is not None:
         raise WalletError("Your request is already waiting")
+    last = (db.query(OurWalletJoinRequest)
+            .filter(OurWalletJoinRequest.wallet_id == w.id,
+                    OurWalletJoinRequest.user_id == uid)
+            .order_by(OurWalletJoinRequest.id.desc()).first())
+    if last is not None and _now() - _aware(last.created_at) < REQUEST_GAP:
+        raise WalletError("You can ask again tomorrow", 429)
     voters = sorted(members_in(db, w))
     req = OurWalletJoinRequest(
         wallet_id=w.id, user_id=uid, state="open",
@@ -296,8 +305,10 @@ def add_entry(db, w: OurWallet, author: int, payload: str,
         raise WalletError("Empty entry")
     if len(text) > MAX_PAYLOAD:
         raise WalletError("Entry is too large")
-    if text.startswith("🔒") and not text.startswith(SEALED_PREFIX):
-        raise WalletError("Entry is not valid")
+    # Always sealed: every Aluta with Our Wallet Diary seals (build 29+), so
+    # the server never holds a readable amount or note.
+    if not text.startswith(SEALED_PREFIX):
+        raise WalletError("Entry must be sealed")
     if corrects is not None:
         old = db.get(OurWalletEntry, int(corrects))
         if old is None or old.wallet_id != w.id:

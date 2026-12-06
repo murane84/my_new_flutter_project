@@ -160,6 +160,9 @@ def test_one_open_request_at_a_time_and_withdraw(db):
     with pytest.raises(ow.WalletError):
         ow.request_join(db, w, CARO)
     ow.withdraw(db, req, CARO)
+    with pytest.raises(ow.WalletError):
+        ow.request_join(db, w, CARO)  # not again the same day
+    req.created_at = ow._now() - timedelta(hours=25)
     assert ow.request_join(db, w, CARO).state == "open"
 
 
@@ -173,7 +176,9 @@ def test_entries_sealed_kept_and_corrected(db):
     with pytest.raises(ow.WalletError):
         ow.add_entry(db, w, ALICE, "🔒bad")
     with pytest.raises(ow.WalletError):
-        ow.add_entry(db, w, ALICE, "x" * (ow.MAX_PAYLOAD + 1))
+        ow.add_entry(db, w, ALICE, '{"amount": 5000}')  # never readable
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, ow.SEALED_PREFIX + "x" * ow.MAX_PAYLOAD)
 
 
 def test_debt_on_someone_waits_for_their_ok(db):

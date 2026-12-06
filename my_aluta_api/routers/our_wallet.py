@@ -135,6 +135,11 @@ def _space(db: Session, sid: int, me: int) -> _Place:
     if pk is None:
         raise HTTPException(status_code=400,
                             detail="This space has no partner to share a wallet with")
+    # Only an accepted bond (and nobody blocked) turns it on for both — the
+    # same wallet two friends would otherwise have to agree to in their chat.
+    if sp._active_partner(db, space, me) is None:
+        raise HTTPException(status_code=409,
+                            detail="Our Wallet Diary starts once your bond is accepted")
     w = ow.open_bond(db, pk, me, partner)
     sib = sp._sibling_space(db, space, me)
     refs = {me: str(sid)}
@@ -587,6 +592,12 @@ def _pair_unbonded(db: Session, fid: int, me: int) -> _Place:
 def pair_propose(fid: int, db: Session = Depends(get_db),
                  me: User = Depends(get_current_user)):
     place = _pair_unbonded(db, fid, me.id)
+    # Their Aluta must be able to show it, or they could never agree.
+    if not _has_wallet(db, fid):
+        raise HTTPException(
+            status_code=409,
+            detail=f"{_name(db, fid)}'s Aluta needs updating first — ask them to "
+                   "update, then try again")
     try:
         on = ow.pair_propose(db, place.wallet, me.id, fid)
     except ow.WalletError as e:

@@ -2890,6 +2890,35 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // system one: their name, the version, its headline change.
     if (type == 'update_nudge') {
       final data = (event['data'] as Map?)?.cast<String, dynamic>() ?? const {};
+      // An invitation to update for Our Wallet Diary, but this Aluta already
+      // has it (I opened an older device last): it's wallet news — open it.
+      if (data['reason'] == 'our_wallet') {
+        final kind = (data['wallet_kind'] ?? 'pair').toString();
+        final ref = int.tryParse('${data['wallet_ref'] ?? data['from_id']}');
+        final who = (data['from_username'] ?? 'Your friend').toString();
+        if (!mounted || ref == null) return;
+        void open() {
+          if (!mounted) return;
+          if (kind == 'group') {
+            openGroupWallet(context, ref);
+          } else {
+            openPairWallet(context, ref, name: _nameForUser(ref));
+          }
+        }
+        showToast(
+          context,
+          _inMyNames(
+              data,
+              kind == 'group'
+                  ? '$who turned on Our Wallet Diary in your group'
+                  : '$who wants to start Our Wallet Diary with you'),
+          type: ToastType.info,
+          duration: const Duration(seconds: 10),
+          onTap: open,
+          actions: [ToastAction('Open', open)],
+        );
+        return;
+      }
       final ver = (data['version'] ?? '').toString();
       final note = (data['note'] ?? '').toString().trim();
       final line = (data['line'] ??

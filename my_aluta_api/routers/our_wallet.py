@@ -627,7 +627,8 @@ def _invited(db: Session, me: int, other: int) -> bool:
         UpdateNudge.version == ver).first() is not None
 
 
-def _send_update_invite(db: Session, me: User, to: int, line: str, note: str) -> bool:
+def _send_update_invite(db: Session, me: User, to: int, line: str, note: str,
+                        kind: str = "pair", ref: str = "") -> bool:
     """Invite [to] (whose Aluta can't show Our Wallet Diary) to update, with
     [line] (why) and [note] (what it is) — shown by their Aluta, however old,
     as its update card. One per version per pair: False if already sent.
@@ -638,8 +639,12 @@ def _send_update_invite(db: Session, me: User, to: int, line: str, note: str) ->
         return False
     db.add(UpdateNudge(from_user_id=me.id, to_user_id=to, version=ver))
     who = me.username or "Your friend"
+    # [kind]/[ref]: which wallet, as the recipient's app opens it. An older
+    # Aluta ignores them (it shows the update card); one that already has
+    # Our Wallet Diary — a second, newer device — opens the wallet instead.
     data = {"from_id": me.id, "from_username": who, "version": ver,
-            "note": note, "line": line, "reason": "our_wallet"}
+            "note": note, "line": line, "reason": "our_wallet",
+            "wallet_kind": kind, "wallet_ref": ref or str(me.id)}
     try:
         safe_notify_user(to, {"type": "update_nudge", "data": data})
     except Exception:
@@ -649,7 +654,9 @@ def _send_update_invite(db: Session, me: User, to: int, line: str, note: str) ->
             send_push_to_user(to, {
                 "type": "update_nudge", "title": f"{TITLE} 💰",
                 "body": line, "note": note, "version": ver,
-                "reason": "our_wallet", "from_id": str(me.id), "from_name": who,
+                "reason": "our_wallet", "wallet_kind": kind,
+                "wallet_ref": ref or str(me.id),
+                "from_id": str(me.id), "from_name": who,
             })
         except Exception:
             pass
@@ -716,7 +723,9 @@ def _invite_group(db: Session, place: _Place, me: User) -> int:
             "expenses, who paid, loans — locked so only its members can read it")
     n = 0
     for b in _behind(db, place, me.id):
-        if not b["invited"] and _send_update_invite(db, me, b["user_id"], line, note):
+        if not b["invited"] and _send_update_invite(
+                db, me, b["user_id"], line, note,
+                kind="group", ref=str(place.wallet.ref)):
             n += 1
     db.commit()
     return n

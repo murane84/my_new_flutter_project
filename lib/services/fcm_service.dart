@@ -388,6 +388,30 @@ Future<void> handleFcmData(Map<String, dynamic> data,
         payload: {'kind': 'app_update'},
         actions: const [(kOpen, 'Update')],
       );
+    } else if (type == 'update_nudge' && data['reason'] == 'our_wallet') {
+      // An invitation to update for Our Wallet Diary that reached a device
+      // which already has it (another, newer device of mine): no update to
+      // ask for — it's simply wallet news. Tap → that wallet.
+      if (foreground) return;
+      final kind = (data['wallet_kind'] ?? 'pair').toString();
+      final who = mine((data['from_name'] ?? 'Your friend').toString());
+      final from = (data['from_id'] ?? '').toString();
+      await showAlutaNotification(
+        channel: alutaWalletChannel,
+        title: '💰 Our Wallet Diary',
+        body: kind == 'group'
+            ? '$who turned on Our Wallet Diary in your group'
+            : '$who wants to start Our Wallet Diary with you',
+        id: alutaNotifId('wallet', 'invite:$kind:${data['wallet_ref'] ?? ''}'),
+        payload: {
+          'kind': 'wallet',
+          'wallet_kind': kind,
+          'wallet_ref': (data['wallet_ref'] ?? from).toString(),
+        },
+        actions: const [(kOpen, 'Open')],
+        personKey: from.isEmpty ? null : 's$from',
+        personName: who,
+      );
     } else if (type == 'update_nudge') {
       // My partner invites me to the newest Aluta (server spaces.py). Open
       // app: the socket shows the personal card. Tap → the update card.

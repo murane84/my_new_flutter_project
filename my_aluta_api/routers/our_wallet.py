@@ -19,6 +19,8 @@ POST /our-wallet/pair/{fid}/propose           propose (or agree to theirs)
 POST /our-wallet/pair/{fid}/answer            {yes}        their proposal
 POST /our-wallet/pair/{fid}/withdraw          my proposal
 POST /our-wallet/pair/{fid}/stop              either turns it off (not bonded)
+POST /our-wallet/group/{cid}/invite-updates   invite the group's members on an
+                                              older Aluta (also done on turning on)
 POST /our-wallet/pair/{fid}/invite-update     their Aluta is too old: invite
                                               them to update, for this reason
 
@@ -364,6 +366,8 @@ def _state(db: Session, place: _Place, me: int) -> dict:
             {**ow.request_dict(db, r), "username": _name(db, r.user_id)}
             for r in ow.open_requests(db, w)
         ]
+    if place.kind == "group" and (ow.is_in(db, w, me) or place.is_admin):
+        out["behind"] = _behind(db, place, me)
     if place.other is not None:
         # Their Aluta too old to show it → the screen offers "Invite to update".
         out["other"] = place.other
@@ -413,7 +417,10 @@ def enable(cid: int, body: EnableIn, db: Session = Depends(get_db),
             else f"{me.username or 'An admin'} turned off {TITLE}")
     _tell(db, place, me, "enabled" if body.on else "disabled", line,
           to=set(place.group_members))
-    return _state(db, place, me.id)
+    # Members on an older Aluta would never know it exists: invite them all
+    # to update, automatically (the screen then shows who and that it's done).
+    invited = _invite_group(db, place, me) if body.on else 0
+    return {**_state(db, place, me.id), "invited_now": invited}
 
 
 @router.post("/group/{cid}/leave")
@@ -620,6 +627,91 @@ def _invited(db: Session, me: int, other: int) -> bool:
         UpdateNudge.version == ver).first() is not None
 
 
+def _send_update_invite(db: Session, me: User, to: int, line: str, note: str) -> bool:
+    """Invite [to] (whose Aluta can't show Our Wallet Diary) to update, with
+    [line] (why) and [note] (what it is) — shown by their Aluta, however old,
+    as its update card. One per version per pair: False if already sent.
+    The caller commits."""
+    from models import UpdateNudge
+    ver, _ = _update_target(db, to)
+    if _invited(db, me.id, to):
+        return False
+    db.add(UpdateNudge(from_user_id=me.id, to_user_id=to, version=ver))
+    who = me.username or "Your friend"
+    data = {"from_id": me.id, "from_username": who, "version": ver,
+            "note": note, "line": line, "reason": "our_wallet"}
+    try:
+        safe_notify_user(to, {"type": "update_nudge", "data": data})
+    except Exception:
+        pass
+    if send_push_to_user is not None:
+        try:
+            send_push_to_user(to, {
+                "type": "update_nudge", "title": f"{TITLE} 💰",
+                "body": line, "note": note, "version": ver,
+                "reason": "our_wallet", "from_id": str(me.id), "from_name": who,
+            })
+        except Exception:
+            pass
+    return True
+
+
+def _invited_by_group(db: Session, place: _Place, to: int) -> bool:
+    """Has anyone in this group invited [to] to update (this version)?
+    One invitation per person is enough — not one from every member."""
+    from models import UpdateNudge
+    ver, _ = _update_target(db, to)
+    return db.query(UpdateNudge).filter(
+        UpdateNudge.to_user_id == to,
+        UpdateNudge.from_user_id.in_(place.group_members),
+        UpdateNudge.version == ver).first() is not None
+
+
+def _behind(db: Session, place: _Place, me: int) -> list:
+    """Group members whose Aluta can't show Our Wallet Diary yet (they'd
+    never know it exists), and whether they've been invited to update."""
+    return [
+        {"user_id": u, "username": _name(db, u),
+         "invited": _invited_by_group(db, place, u)}
+        for u in place.group_members
+        if u != me and not _has_wallet(db, u)
+    ]
+
+
+def _group_name_for_old_apps(place: _Place) -> str:
+    # An older Aluta shows the line as it is: never a sealed name in it.
+    t = place.title or ""
+    return "your group" if not t or t.startswith("🔒") else t
+
+
+def _invite_group(db: Session, place: _Place, me: User) -> int:
+    """Invite every group member on an older Aluta (not yet invited by me
+    to this version). Returns how many were invited now."""
+    who = me.username or "A member"
+    g = _group_name_for_old_apps(place)
+    line = f"{who} turned on {TITLE} in {g} — update Aluta to see it"
+    note = (f"{TITLE}: the group's shared money in one place — contributions, "
+            "expenses, who paid, loans — locked so only its members can read it")
+    n = 0
+    for b in _behind(db, place, me.id):
+        if not b["invited"] and _send_update_invite(db, me, b["user_id"], line, note):
+            n += 1
+    db.commit()
+    return n
+
+
+@router.post("/group/{cid}/invite-updates")
+def group_invite_updates(cid: int, db: Session = Depends(get_db),
+                         me: User = Depends(get_current_user)):
+    """Invite the group's members on an older Aluta to update (any member
+    who is in, or an admin). One per version per pair."""
+    place = _group(db, cid, me.id)
+    if not (ow.is_in(db, place.wallet, me.id) or place.is_admin):
+        raise HTTPException(status_code=403, detail="Only members who are in can invite")
+    n = _invite_group(db, place, me)
+    return {**_state(db, place, me.id), "invited_now": n}
+
+
 @router.post("/pair/{fid}/invite-update")
 def pair_invite_update(fid: int, db: Session = Depends(get_db),
                        me: User = Depends(get_current_user)):
@@ -629,48 +721,26 @@ def pair_invite_update(fid: int, db: Session = Depends(get_db),
     why, the note says what Our Wallet Diary is. One per version per pair
     (the same record as Our Space's "bring them along"), and it counts as my
     proposal, so once they update it's waiting for their answer."""
-    from models import UpdateNudge
     place = _pair(db, fid, me.id)
     if _has_wallet(db, fid):
         raise HTTPException(status_code=409,
                             detail="Their Aluta already has Our Wallet Diary")
-    ver, _note = _update_target(db, fid)
     if _invited(db, me.id, fid):
         raise HTTPException(status_code=409,
                             detail="You've already invited them — it's waiting for them")
-    db.add(UpdateNudge(from_user_id=me.id, to_user_id=fid, version=ver))
-    if not place.bonded and not place.wallet.enabled:
-        try:
-            ow.pair_propose(db, place.wallet, me.id, fid)
-        except ow.WalletError:
-            pass  # (a recent "not now" still stands; the invite goes anyway)
-    db.commit()
     who = me.username or "Your friend"
     line = (f"{who} invited you to {TITLE} — update Aluta to start it together"
             if not place.bonded else
             f"{who} wants to share {TITLE} with you — update Aluta to see it")
     note = (f"{TITLE}: keep shared money straight with {who} — contributions, "
             "expenses, who paid, loans — locked so only you two can read it")
-    data = {"from_id": me.id, "from_username": who, "version": ver,
-            "note": note, "line": line, "reason": "our_wallet"}
-    try:
-        safe_notify_user(fid, {"type": "update_nudge", "data": data})
-    except Exception:
-        pass
-    if send_push_to_user is not None:
+    _send_update_invite(db, me, fid, line, note)
+    if not place.bonded and not place.wallet.enabled:
         try:
-            send_push_to_user(fid, {
-                "type": "update_nudge",
-                "title": f"{TITLE} 💰",
-                "body": line,
-                "note": note,
-                "version": ver,
-                "reason": "our_wallet",
-                "from_id": str(me.id),
-                "from_name": who,
-            })
-        except Exception:
-            pass
+            ow.pair_propose(db, place.wallet, me.id, fid)
+        except ow.WalletError:
+            pass  # (a recent "not now" still stands; the invite goes anyway)
+    db.commit()
     return _state(db, place, me.id)
 
 

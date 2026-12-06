@@ -312,6 +312,10 @@ class _OurWalletViewState extends State<OurWalletView> {
         _updateInviteCard(scheme, big: false),
         const SizedBox(height: 12),
       ],
+      if (_group && _behind.isNotEmpty) ...[
+        _behindCard(scheme),
+        const SizedBox(height: 12),
+      ],
       _summary(scheme),
       const SizedBox(height: 12),
       _actionsRow(scheme),
@@ -365,12 +369,18 @@ class _OurWalletViewState extends State<OurWalletView> {
           style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
         ),
         if (_isAdmin) ...[
+          if (_behind.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${_behind.length} ${_behind.length == 1 ? 'member is' : 'members are'} on '
+              'an older Aluta that can\'t show it — turning it on invites '
+              '${_behind.length == 1 ? 'them' : 'them all'} to update, saying why.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+            ),
+          ],
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _busy
-                ? null
-                : () => _act(() => OurWalletService.setEnabled(widget.ref, true),
-                    done: 'Our Wallet Diary is on'),
+            onPressed: _busy ? null : _turnOn,
             icon: const Icon(Icons.power_settings_new_rounded),
             label: const Text('Turn on'),
           ),
@@ -1133,6 +1143,90 @@ class _OurWalletViewState extends State<OurWalletView> {
     }
     await _act(() => OurWalletService.pairStop(widget.ref),
         done: 'Turned off — everything is kept');
+  }
+
+  /// Members of this group whose Aluta can't show the wallet yet.
+  List<Map<String, dynamic>> get _behind => [
+        for (final b in (_state?['behind'] as List? ?? const []))
+          if (b is Map) b.cast<String, dynamic>(),
+      ];
+
+  Future<void> _turnOn() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final s = await OurWalletService.setEnabled(widget.ref, true);
+      final n = (s['invited_now'] as num?)?.toInt() ?? 0;
+      if (mounted) {
+        showToast(
+            context,
+            n == 0
+                ? 'Our Wallet Diary is on'
+                : 'Our Wallet Diary is on — invited $n '
+                    '${n == 1 ? 'member' : 'members'} on an older Aluta to update',
+            type: ToastType.success);
+      }
+      await _load(quiet: true);
+    } on WalletApiError catch (e) {
+      if (mounted) showToast(context, e.message, type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Who in the group can't see it yet (older Aluta), and an invitation to
+  /// update for those not invited — so nobody is left not knowing it exists.
+  Widget _behindCard(ColorScheme scheme) {
+    final accent = _accent(scheme);
+    final behind = _behind;
+    final waiting = behind.where((b) => b['invited'] != true).length;
+    return _card(
+      scheme,
+      tint: accent,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.system_update_rounded, color: accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+                "${behind.length} ${behind.length == 1 ? "member's" : "members'"} Aluta "
+                "can't show Our Wallet Diary yet",
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        for (final b in behind)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(children: [
+              Icon(
+                  b['invited'] == true
+                      ? Icons.mark_email_read_rounded
+                      : Icons.mail_outline_rounded,
+                  size: 16,
+                  color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(child: Text(_name((b['user_id'] as num).toInt()))),
+              Text(b['invited'] == true ? 'Invited to update' : 'Not invited yet',
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+            ]),
+          ),
+        const SizedBox(height: 6),
+        Text('What the group adds waits for them — they see it all once they update.',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+        if (waiting > 0) ...[
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(() => OurWalletService.groupInviteUpdates(widget.ref),
+                    done: 'Invited — they\'ll see why'),
+            icon: const Icon(Icons.system_update_rounded),
+            label: Text(waiting == 1 ? 'Invite them to update' : 'Invite all $waiting to update'),
+          ),
+        ],
+      ]),
+    );
   }
 
   Future<void> _confirmOff() async {

@@ -304,6 +304,11 @@ class OurWalletService {
   static Future<Map<String, dynamic>> setEnabled(int cid, bool on) async =>
       Map<String, dynamic>.from(await _post('/group/$cid/enable', {'on': on}) as Map);
 
+  /// Invite the group's members on an older Aluta to update (`invited_now`
+  /// in the answer says how many were invited just now).
+  static Future<Map<String, dynamic>> groupInviteUpdates(int cid) async =>
+      Map<String, dynamic>.from(await _post('/group/$cid/invite-updates') as Map);
+
   static Future<Map<String, dynamic>> leave(int cid) async =>
       Map<String, dynamic>.from(await _post('/group/$cid/leave') as Map);
 

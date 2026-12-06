@@ -81,6 +81,9 @@ class _OurWalletViewState extends State<OurWalletView> {
 
   bool _started = false;
   bool _hidden = false;
+  // Until this account's 👁 is known, amounts stay hidden (never a flash of
+  // real figures for someone who hides them).
+  bool _hideKnown = false;
 
   @override
   void didChangeDependencies() {
@@ -89,7 +92,10 @@ class _OurWalletViewState extends State<OurWalletView> {
     _started = true;
     final accent = Theme.of(context).colorScheme.primary.toARGB32();
     SealIngress.myUid().then((u) async {
-      if (u == null) return;
+      if (u == null) {
+        if (mounted) setState(() => _hideKnown = true);
+        return;
+      }
       // The same money format and 👁 switch as My Wallet Diary: load this
       // account's (without disturbing an open Wallet Diary layer).
       try {
@@ -99,6 +105,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         setState(() {
           _me = u;
           _hidden = pochi.store.hideAmounts;
+          _hideKnown = true;
         });
       }
     });
@@ -113,7 +120,7 @@ class _OurWalletViewState extends State<OurWalletView> {
   }
 
   void _onMyWallet() {
-    if (mounted && pochi.store.hideAmounts != _hidden) {
+    if (mounted && _hideKnown && pochi.store.hideAmounts != _hidden) {
       setState(() => _hidden = pochi.store.hideAmounts);
     }
   }
@@ -121,7 +128,7 @@ class _OurWalletViewState extends State<OurWalletView> {
   /// An amount as My Wallet Diary writes it ("585,000", "+5,000"), hidden
   /// with its 👁.
   String _money(int cents, {bool sign = false}) =>
-      _hidden ? pochi.hiddenAmount : pochi.money(cents, sign: sign);
+      _hidden || !_hideKnown ? pochi.hiddenAmount : pochi.money(cents, sign: sign);
 
   void _onEvent() {
     final e = ourWalletEvents.value;
@@ -458,7 +465,7 @@ class _OurWalletViewState extends State<OurWalletView> {
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: _hidden ? 'Show amounts' : 'Hide amounts',
-            onPressed: () => pochi.store.toggleHideAmounts(),
+            onPressed: _hideKnown ? () => pochi.store.toggleHideAmounts() : null,
             icon: Icon(
                 _hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded,
                 color: fg.withValues(alpha: 0.85),

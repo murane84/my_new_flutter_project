@@ -66,6 +66,11 @@ class _LiquidMorphState extends State<LiquidMorph>
   Rect? _to;
   bool _landed = true;
 
+  /// A new choice whose place isn't measured yet (rows that measure their
+  /// pills after layout get the new index one frame before its rect): the
+  /// flow waits for the rect, so it knows how far it goes.
+  Rect? _pendingFrom;
+
   /// This row's width, remembered after each frame (a size can't be read
   /// while the tree is building — e.g. in didUpdateWidget).
   double _rowW = 0;
@@ -122,11 +127,18 @@ class _LiquidMorphState extends State<LiquidMorph>
         _to != null &&
         !reduce) {
       // Flow from wherever the drop is now (even mid-flight).
-      _from = _LiquidPainter.headAt(_from, _to!, _c.value);
-      _to = t;
-      _c.duration = _durationFor(_from!, t);
-      _landed = false;
-      _c.forward(from: 0);
+      final here = _LiquidPainter.headAt(_from, _to!, _c.value);
+      if (t == old.target) {
+        // Not measured yet: hold still and flow once the new rect arrives.
+        _pendingFrom = here;
+        _c.stop();
+        _from = null;
+        _to = here;
+        return;
+      }
+      _flow(here, t);
+    } else if (_pendingFrom != null && t != _to) {
+      _flow(_pendingFrom!, t);
     } else if (t != _to) {
       // Same choice, new size (a resize / a label folding): just follow.
       if (_c.isAnimating) {
@@ -136,6 +148,15 @@ class _LiquidMorphState extends State<LiquidMorph>
         _to = t;
       }
     }
+  }
+
+  void _flow(Rect from, Rect to) {
+    _pendingFrom = null;
+    _from = from;
+    _to = to;
+    _c.duration = _durationFor(from, to);
+    _landed = false;
+    _c.forward(from: 0);
   }
 
   @override

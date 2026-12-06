@@ -284,7 +284,8 @@ class _CapsuleComposeSheetState extends State<_CapsuleComposeSheet> {
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(Radii.lg),
+                // A capsule, like every track a drop runs in.
+                borderRadius: BorderRadius.circular(999),
               ),
               child: LiquidChoice(
                 items: const [

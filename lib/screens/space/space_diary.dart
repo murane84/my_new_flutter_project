@@ -564,7 +564,8 @@ class _DiaryComposerState extends State<_DiaryComposer> {
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(Radii.lg),
+                // A capsule, like every track a drop runs in.
+                borderRadius: BorderRadius.circular(999),
               ),
               child: LiquidChoice(
                 items: const [

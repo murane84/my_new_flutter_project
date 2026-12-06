@@ -70,6 +70,7 @@ class _LiquidMorphState extends State<LiquidMorph>
   /// pills after layout get the new index one frame before its rect): the
   /// flow waits for the rect, so it knows how far it goes.
   Rect? _pendingFrom;
+  Rect? _staleTarget;
 
   /// This row's width, remembered after each frame (a size can't be read
   /// while the tree is building — e.g. in didUpdateWidget).
@@ -119,6 +120,7 @@ class _LiquidMorphState extends State<LiquidMorph>
     if (widget.selectedIndex != old.selectedIndex && _to != null && reduce) {
       // Reduce motion: no water — it's simply there, and the row still
       // ticks (the tick belongs to the choice, not to the animation).
+      _pendingFrom = null;
       _from = null;
       _to = t;
       _c.value = 1;
@@ -131,13 +133,14 @@ class _LiquidMorphState extends State<LiquidMorph>
       if (t == old.target) {
         // Not measured yet: hold still and flow once the new rect arrives.
         _pendingFrom = here;
+        _staleTarget = t;
         _c.stop();
         _from = null;
         _to = here;
         return;
       }
       _flow(here, t);
-    } else if (_pendingFrom != null && t != _to) {
+    } else if (_pendingFrom != null && t != _staleTarget) {
       _flow(_pendingFrom!, t);
     } else if (t != _to) {
       // Same choice, new size (a resize / a label folding): just follow.

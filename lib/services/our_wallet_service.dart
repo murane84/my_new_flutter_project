@@ -13,7 +13,10 @@ import '../utils/net.dart' as http;
 /// Our Wallet Diary — the shared money record of a group or an Our Space
 /// bond (server: my_aluta_api/our_wallet.py and routers/our_wallet.py).
 ///
-/// * A wallet is `('group', conversation id)` or `('space', my Space id)`.
+/// * A wallet is `('group', conversation id)`, `('space', my Space id)` or
+///   `('pair', friend id)` — two people's wallet from their chat: for a
+///   bonded pair it IS their Our Space wallet; for two friends it starts
+///   only when both agree.
 /// * Entries travel SEALED: a group's with the group's key (like its polls),
 ///   an Our Space one with the bond's key. The server refuses a readable
 ///   entry, so it never holds an amount or a note.
@@ -216,9 +219,49 @@ class OurWalletService {
     if (kind == 'group') {
       groupStates.value = {...groupStates.value, ref: s};
       _checkedAt[ref] = DateTime.now();
+    } else if (kind == 'pair') {
+      pairStates.value = {...pairStates.value, ref: s};
+      _pairCheckedAt[ref] = DateTime.now();
     }
     return s;
   }
+
+  /// The last known state of the wallet I share with each friend (for the
+  /// chat's ⋯ menu).
+  static final ValueNotifier<Map<int, Map<String, dynamic>>> pairStates =
+      ValueNotifier(const {});
+  static final Map<int, DateTime> _pairCheckedAt = {};
+
+  /// Look it up quietly while that chat is open — at most once a minute.
+  static void prefetchPair(int friendId, {bool now = false}) {
+    final at = _pairCheckedAt[friendId];
+    if (!now && at != null && DateTime.now().difference(at).inSeconds < 60) return;
+    _pairCheckedAt[friendId] = DateTime.now();
+    state('pair', friendId).catchError((_) => const <String, dynamic>{});
+  }
+
+  /// How the chat menu shows it: null = on (normal), else a short note.
+  static String? pairMenuNote(int friendId) {
+    final s = pairStates.value[friendId];
+    if (s == null) return null;
+    if (s['enabled'] == true) return null;
+    final by = s['proposal_by'];
+    if (by == null) return 'start one';
+    return by == s['other'] ? 'they asked' : 'waiting';
+  }
+
+  static Future<Map<String, dynamic>> pairPropose(int friendId) async =>
+      Map<String, dynamic>.from(await _post('/pair/$friendId/propose') as Map);
+
+  static Future<Map<String, dynamic>> pairAnswer(int friendId, bool yes) async =>
+      Map<String, dynamic>.from(
+          await _post('/pair/$friendId/answer', {'yes': yes}) as Map);
+
+  static Future<Map<String, dynamic>> pairWithdraw(int friendId) async =>
+      Map<String, dynamic>.from(await _post('/pair/$friendId/withdraw') as Map);
+
+  static Future<Map<String, dynamic>> pairStop(int friendId) async =>
+      Map<String, dynamic>.from(await _post('/pair/$friendId/stop') as Map);
 
   /// The last known state of each group's wallet (for the group menu: an
   /// item greyed out for someone who isn't in, or while it's off).
@@ -318,7 +361,9 @@ class OurWalletService {
   static void forget() {
     _opened.clear();
     _checkedAt.clear();
+    _pairCheckedAt.clear();
     groupStates.value = const {};
+    pairStates.value = const {};
   }
 
   /// [data] sealed for this wallet: a group's key for a group, the bond's
@@ -334,6 +379,11 @@ class OurWalletService {
         throw WalletApiError("Couldn't check the group's members — try again", 0);
       }
       sealed = await SealSpace.instance.sealGroup(ref, members, text, stay: true);
+    } else if (kind == 'pair') {
+      // The two of us — the same key as our Our Space when we're bonded.
+      final me = await SealIngress.myUid();
+      if (me == null) throw WalletApiError('Signed out', 401);
+      sealed = await SealSpace.instance.seal(<int>[me, ref], text, stay: true);
     } else {
       try {
         sealed = await SealSpace.instance.sealForSpace(ref, text);

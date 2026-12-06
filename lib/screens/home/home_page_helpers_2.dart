@@ -250,6 +250,9 @@ extension _HomePageHelpers2 on HomePageState {
     final compact = MediaQuery.sizeOf(context).width < 600;
     final fid = int.tryParse(_activeFriendId ?? '') ?? -1;
     final blocked = BlockList.instance.isBlocked(fid);
+    // Our Wallet Diary with this friend: its state for the ⋯ menu (a bonded
+    // partner's is our Our Space wallet; anyone else's starts when both agree).
+    if (fid > 0 && !blocked) OurWalletService.prefetchPair(fid);
     void toggleBlock() => BlockList.instance.toggle(
         context,
         fid,
@@ -286,6 +289,26 @@ extension _HomePageHelpers2 on HomePageState {
                       label: 'Wallpaper',
                       onTap: openWallpaper),
                 ],
+                if (fid > 0 && !blocked)
+                  () {
+                    final note = OurWalletService.pairMenuNote(fid);
+                    return GenieMenuEntry(
+                      icon: Icons.account_balance_wallet_rounded,
+                      label: note == null
+                          ? 'Our Wallet Diary'
+                          : 'Our Wallet Diary · $note',
+                      // Not on yet: marked, still tappable (to start / agree).
+                      trailing: note == null
+                          ? null
+                          : Icon(
+                              note == 'they asked'
+                                  ? Icons.mark_email_unread_rounded
+                                  : Icons.lock_outline_rounded,
+                              size: 16,
+                              color: scheme.onSurfaceVariant),
+                      onTap: () => openPairWallet(context, fid, name: name),
+                    );
+                  }(),
                 if (fid > 0)
                   GenieMenuEntry(
                       icon: blocked

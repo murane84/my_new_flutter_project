@@ -138,16 +138,86 @@ def set_enabled(db, w: OurWallet, on: bool, admin_id: int,
 
 
 def open_bond(db, pair_key: str, a: int, b: int) -> OurWallet:
-    """An Our Space bond's wallet: always on, both partners in."""
+    """An Our Space bond's wallet: always on, both partners in. The same
+    wallet two friends may have started in their chat (one per pair of
+    people), so bonding later keeps everything they recorded."""
     w = ensure(db, "space", pair_key)
     if not w.enabled:
         w.enabled = True
         w.updated_at = _now()
     for uid in (a, b):
-        if _row(db, w, uid) is None:
-            _set(db, w, uid, "in", None)
+        _set(db, w, uid, "in", None)
     db.flush()
     return w
+
+
+# ── two friends in their chat (not bonded): on only when both agree ─────────
+#
+# The pair's wallet is the same row an Our Space bond uses (kind 'space',
+# ref 'lo:hi'). Not bonded, it is off until one proposes and the other
+# agrees; a member row 'in' = "I agreed". Either can turn it off (both must
+# agree again to turn it on); nothing recorded is lost.
+
+PROPOSE_GAP = timedelta(hours=24)
+
+
+def pair_proposal_by(db, w: OurWallet, a: int, b: int) -> Optional[int]:
+    """Who proposed and waits for the other (off, exactly one agreed)."""
+    if w.enabled:
+        return None
+    agreed = [u for u in (a, b) if (_row(db, w, u) or OurWalletMember(status="out")).status == "in"]
+    return agreed[0] if len(agreed) == 1 else None
+
+
+def pair_propose(db, w: OurWallet, me: int, other: int) -> bool:
+    """Propose (or agree to their proposal). True when it is now on."""
+    if w.enabled:
+        raise WalletError("It's already on")
+    # After a "not now" (their answer to my proposal), wait a day before
+    # asking again — agreeing to THEIR proposal is always fine.
+    mine = _row(db, w, me)
+    theirs_waiting = pair_proposal_by(db, w, me, other) == other
+    if (not theirs_waiting and mine is not None and mine.status == "out"
+            and mine.changed_by == other
+            and _now() - _aware(mine.changed_at) < PROPOSE_GAP):
+        raise WalletError("They said not now — you can ask again tomorrow", 429)
+    _set(db, w, me, "in", me)
+    if pair_proposal_by(db, w, me, other) is None and is_in_row(db, w, other):
+        w.enabled = True  # they had proposed: both agree now
+        w.updated_at = _now()
+    db.flush()
+    return w.enabled
+
+
+def is_in_row(db, w: OurWallet, uid: int) -> bool:
+    r = _row(db, w, uid)
+    return r is not None and r.status == "in"
+
+
+def pair_answer(db, w: OurWallet, me: int, other: int, yes: bool) -> bool:
+    if pair_proposal_by(db, w, me, other) != other:
+        raise WalletError("Nothing to answer")
+    if yes:
+        return pair_propose(db, w, me, other)
+    _set(db, w, other, "out", me)  # "not now": their proposal ends
+    return False
+
+
+def pair_withdraw(db, w: OurWallet, me: int, other: int) -> None:
+    if pair_proposal_by(db, w, me, other) != me:
+        raise WalletError("Nothing to withdraw")
+    _set(db, w, me, "out", me)
+
+
+def pair_stop(db, w: OurWallet, me: int, other: int) -> None:
+    """Either of two (unbonded) friends turns it off for both."""
+    if not w.enabled:
+        raise WalletError("It's already off")
+    w.enabled = False
+    w.updated_at = _now()
+    for uid in (me, other):
+        _set(db, w, uid, "out", None)  # (not a "not now": no wait after it)
+    db.flush()
 
 
 def leave(db, w: OurWallet, uid: int) -> None:

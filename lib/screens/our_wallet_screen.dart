@@ -12,6 +12,24 @@ import '../utils/radii.dart';
 import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
 
+/// The wallet I share with a friend, from our chat's menu: for a bonded
+/// partner it is our Our Space wallet; otherwise it starts when we both agree.
+Future<void> openPairWallet(BuildContext context, int friendId, {String? name}) =>
+    showAppPopup(
+      context,
+      AppPopupShell(
+        title: 'Our Wallet Diary',
+        icon: Icons.account_balance_wallet_rounded,
+        edgeToEdge: true,
+        desktopMaxWidth: 720,
+        builder: (context, isWide) => OurWalletView(
+          kind: 'pair',
+          ref: friendId,
+          placeTitle: name,
+        ),
+      ),
+    );
+
 /// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
 /// notification). Our Space shows [OurWalletView] inside its section panel.
 Future<void> openGroupWallet(BuildContext context, int cid, {String? groupTitle}) =>
@@ -34,8 +52,8 @@ Future<void> openGroupWallet(BuildContext context, int cid, {String? groupTitle}
 /// asking, in), the totals, what waits for me, and the entries. Kept apart
 /// from chat; opening it here opens it for nobody else.
 class OurWalletView extends StatefulWidget {
-  final String kind; // group | space
-  final int ref; // conversation id | my Space id
+  final String kind; // group | space | pair
+  final int ref; // conversation id | my Space id | friend id
   final String? placeTitle; // the group's name (already opened), for the header
   /// Our Space: me + partner, so an entry can be sealed before the Space's
   /// key is loaded here.
@@ -68,6 +86,9 @@ class _OurWalletViewState extends State<OurWalletView> {
   String? _error;
 
   bool get _group => widget.kind == 'group';
+  bool get _pair => widget.kind == 'pair';
+  bool get _bonded => _state?['bonded'] == true;
+  int? get _other => (_state?['other'] as num?)?.toInt();
   bool get _enabled => _state?['enabled'] == true;
   bool get _amIn => _state?['am_in'] == true;
   bool get _isAdmin => _state?['is_admin'] == true;
@@ -133,7 +154,14 @@ class _OurWalletViewState extends State<OurWalletView> {
   void _onEvent() {
     final e = ourWalletEvents.value;
     if (e == null || !mounted) return;
-    if (e['kind'] == widget.kind && '${e['ref']}' == '${widget.ref}') _load(quiet: true);
+    // The same wallet can be open from Our Space and from the chat: match it
+    // by its id too.
+    final sameWallet = _state?['wallet_id'] != null &&
+        '${e['wallet_id']}' == '${_state?['wallet_id']}';
+    if (sameWallet ||
+        (e['kind'] == widget.kind && '${e['ref']}' == '${widget.ref}')) {
+      _load(quiet: true);
+    }
   }
 
   // Several updates close together each reload; only the newest answer is
@@ -253,6 +281,7 @@ class _OurWalletViewState extends State<OurWalletView> {
             action: ('Try again', () => _load())),
       ];
     }
+    if (_pair && !_enabled) return [_pairOffCard(scheme)];
     if (!_enabled) return [_offCard(scheme)];
     if (!_amIn) return [_outCard(scheme)];
     // Only entries still in force (not corrected or cancelled since).
@@ -332,6 +361,81 @@ class _OurWalletViewState extends State<OurWalletView> {
             label: const Text('Turn on'),
           ),
         ],
+      ]),
+    );
+  }
+
+  /// Two friends (not bonded): nothing yet, my proposal waiting, or theirs
+  /// waiting for my answer. It starts only when both agree.
+  Widget _pairOffCard(ColorScheme scheme) {
+    final accent = _accent(scheme);
+    final who = _name(_other);
+    final by = (_state?['proposal_by'] as num?)?.toInt();
+    final mine = by != null && by == _me;
+    final theirs = by != null && by == _other;
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _heroIcon(theirs ? accent : scheme.onSurface.withValues(alpha: 0.38),
+            theirs ? Icons.mark_email_unread_rounded : Icons.handshake_outlined),
+        const SizedBox(height: 12),
+        Text(
+          theirs
+              ? '$who wants to start Our Wallet Diary with you'
+              : mine
+                  ? 'Waiting for $who to agree'
+                  : 'A shared wallet with $who',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'A shared money record for the two of you, kept apart from your chat: '
+          'contributions, expenses, who paid, loans and repayments. It starts only '
+          'when you both agree, and either of you can turn it off. Amounts and '
+          'notes are locked so only the two of you can read them.',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        ),
+        const SizedBox(height: 16),
+        if (theirs)
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () => _act(() => OurWalletService.pairAnswer(widget.ref, false),
+                        done: 'You said not now'),
+                child: const Text('Not now'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () => _act(() => OurWalletService.pairAnswer(widget.ref, true),
+                        done: 'Our Wallet Diary is on for the two of you'),
+                child: const Text('Agree'),
+              ),
+            ),
+          ])
+        else if (mine)
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(() => OurWalletService.pairWithdraw(widget.ref),
+                    done: 'Proposal withdrawn'),
+            icon: const Icon(Icons.undo_rounded),
+            label: const Text('Withdraw'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(() => OurWalletService.pairPropose(widget.ref),
+                    done: 'Asked — it starts when $who agrees'),
+            icon: const Icon(Icons.handshake_rounded),
+            label: Text('Ask $who to start it'),
+          ),
       ]),
     );
   }
@@ -519,6 +623,24 @@ class _OurWalletViewState extends State<OurWalletView> {
         icon: const Icon(Icons.group_rounded, size: 18),
         label: Text('$inCount'),
       ),
+      if (_pair && !_bonded) ...[
+        const SizedBox(width: 4),
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          icon: const Icon(Icons.more_vert_rounded),
+          onSelected: (v) {
+            if (v == 'stop') _confirmPairStop();
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+                value: 'stop',
+                child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.power_settings_new_rounded),
+                    title: Text('Turn off for both of us'))),
+          ],
+        ),
+      ],
       if (_group) ...[
         const SizedBox(width: 4),
         PopupMenuButton<String>(
@@ -920,6 +1042,19 @@ class _OurWalletViewState extends State<OurWalletView> {
       return;
     }
     await _act(() => OurWalletService.remove(widget.ref, uid), done: '$who was taken out');
+  }
+
+  Future<void> _confirmPairStop() async {
+    final who = _name(_other);
+    if (!await _ask(
+        'Turn off Our Wallet Diary?',
+        'It turns off for you and $who. Nothing recorded is lost — it comes back '
+            'when you both agree again.',
+        'Turn off')) {
+      return;
+    }
+    await _act(() => OurWalletService.pairStop(widget.ref),
+        done: 'Turned off — everything is kept');
   }
 
   Future<void> _confirmOff() async {

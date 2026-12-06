@@ -550,6 +550,9 @@ extension _HomePageHelpers1 on HomePageState {
               groupTitle: (p['group_title'] ?? '').toString().isEmpty
                   ? null
                   : p['group_title'].toString());
+        } else if (p['wallet_kind'] == 'pair') {
+          // The wallet shared with a friend (from our chat).
+          openPairWallet(context, ref, name: _nameForUser(ref));
         } else {
           final space = _spaces.firstWhere(
               (s) => (s['id'] as num?)?.toInt() == ref,

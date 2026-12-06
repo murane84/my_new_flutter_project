@@ -17,6 +17,9 @@ Status: agreed design, reviewed for consistency (rev. 2), ready to build. Date: 
 - **Always sealed:** the server refuses a wallet entry that isn't sealed ("🔒s1.…"), so it never holds an amount or a note.
 - **Asking again:** one new join request a day per person, so a declined or withdrawn request can't keep pinging everyone.
 - **Posting (v1):** every member posts, counted at once (family style). An entry that puts a debt on another member still needs that member's ✓.
+- **In a 1:1 chat (added 6 Dec 2026):** the chat's ⋯ menu has Our Wallet Diary too. One wallet per pair of people:
+  - bonded partners: it IS their Our Space wallet (same entries, always on);
+  - two friends who aren't bonded: shown but not active until **both agree** (one proposes, the other agrees or says "not now" — then a day before asking again). Either can turn it off for both; turning it on again needs both again; nothing recorded is lost. If they later bond, that same wallet becomes their Our Space wallet.
 - **Kept apart from chat:** wallet entries never appear as chat bubbles or digest cards; the group chat stays chat only. Tapping Our Wallet Diary opens its **own screen inside that group**.
 - **Nobody is pulled in:** one member opening the screen does not open it for anyone else.
 - **Notifications:** every entry a member posts notifies the other members; tapping it opens that group's Our Wallet Diary directly. (Aura rule still applies: what someone did, never streaks or guilt.)

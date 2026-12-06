@@ -2865,6 +2865,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final cid = data['kind'] == 'group' ? int.tryParse('${data['ref']}') : null;
       ourWalletEvents.value = Map<String, dynamic>.from(data);
       if (cid != null) OurWalletService.refreshGroup(cid); // the ☰ menu's state
+      final fid = data['kind'] == 'pair' ? int.tryParse('${data['ref']}') : null;
+      if (fid != null) OurWalletService.prefetchPair(fid, now: true); // the ⋯ menu
       if (line.isEmpty) return;
       // A muted group stays quiet (the screen still updates).
       (cid == null ? Future.value(false) : GroupMeta.isMutedStored(cid))

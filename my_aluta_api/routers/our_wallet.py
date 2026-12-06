@@ -1,7 +1,9 @@
 """Our Wallet Diary endpoints. The rules live in our_wallet.py.
 
-{kind}/{ref}: `group/<conversation id>` or `space/<my Space id>` (an Our
-Space bond; both partners' Spaces share one wallet).
+{kind}/{ref}: `group/<conversation id>`, `space/<my Space id>` (an Our
+Space bond; both partners' Spaces share one wallet) or `pair/<friend id>`
+(the wallet of two people from their chat: for a bonded pair it IS their
+Our Space wallet; for two friends it is on only when both agree).
 
 GET  /our-wallet/{kind}/{ref}                 state: on?, am I in, members, requests
 POST /our-wallet/group/{cid}/enable           {on}         admins only
@@ -13,6 +15,10 @@ POST /our-wallet/requests/{rid}/vote          {yes}        members who are in
 GET  /our-wallet/{kind}/{ref}/entries?after=  entries (always sealed)
 POST /our-wallet/{kind}/{ref}/entries         {payload, tagged_user_id?, needs_ok?, corrects?}
 POST /our-wallet/entries/{eid}/confirm        {ok}         the tagged member
+POST /our-wallet/pair/{fid}/propose           propose (or agree to theirs)
+POST /our-wallet/pair/{fid}/answer            {yes}        their proposal
+POST /our-wallet/pair/{fid}/withdraw          my proposal
+POST /our-wallet/pair/{fid}/stop              either turns it off (not bonded)
 
 Every change tells the members who are in, by socket (`our_wallet` event)
 and push. How a join request ended (accepted, declined, or ran out of time
@@ -75,6 +81,10 @@ class ConfirmIn(BaseModel):
     ok: bool = True
 
 
+class AnswerIn(BaseModel):
+    yes: bool
+
+
 def _fail(e: ow.WalletError):
     raise HTTPException(status_code=e.status, detail=str(e))
 
@@ -88,8 +98,11 @@ class _Place:
     def __init__(self, wallet: OurWallet, kind: str, open_ref: dict,
                  title: str = "", is_admin: bool = False,
                  group_members: Optional[list] = None,
-                 space: Optional[RelationshipSpace] = None):
+                 space: Optional[RelationshipSpace] = None,
+                 other: Optional[int] = None, bonded: bool = False):
         self.space = space
+        self.other = other        # a pair: the friend
+        self.bonded = bonded      # a pair: their Our Space bond is active
         self.wallet = wallet
         self.kind = kind
         self.open_ref = open_ref       # uid -> ref string for that user's app
@@ -157,11 +170,45 @@ def _writable(db: Session, place: _Place, me: User) -> None:
                    "— everything in it is safe.")
 
 
+def _bond_space(db: Session, me: int, fid: int) -> Optional[RelationshipSpace]:
+    """My Space of an ACTIVE bond with [fid], if we have one."""
+    from models import SpaceMember
+    from routers import spaces as sp
+    mine = (db.query(RelationshipSpace)
+            .join(SpaceMember, SpaceMember.space_id == RelationshipSpace.id)
+            .filter(RelationshipSpace.owner_id == me).all())
+    for s in mine:
+        _pk, partner = sp._bond_pair_key(s, me)
+        if partner == fid and sp._space_status(db, s, me) == "active":
+            return s
+    return None
+
+
+def _pair(db: Session, fid: int, me: int) -> _Place:
+    """The wallet I share with [fid] from our chat. Bonded: our Our Space
+    wallet (always on). Otherwise on only when we both agree."""
+    import bonding
+    import crud
+    if fid == me or db.get(User, fid) is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    if cc.find_dm_conversation(db, me, fid) is None:
+        raise HTTPException(status_code=404, detail="Start a chat first")
+    if crud.blocked_either(db, me, fid):
+        raise HTTPException(status_code=403, detail="Not available")
+    pk = bonding.pair_key(me, fid)
+    space = _bond_space(db, me, fid)
+    w = ow.open_bond(db, pk, me, fid) if space is not None else ow.ensure(db, "space", pk)
+    return _Place(w, "pair", {me: str(fid), fid: str(me)},
+                  space=space, other=fid, bonded=space is not None)
+
+
 def _place(db: Session, kind: str, ref: int, me: int) -> _Place:
     if kind == "group":
         return _group(db, ref, me)
     if kind == "space":
         return _space(db, ref, me)
+    if kind == "pair":
+        return _pair(db, ref, me)
     raise HTTPException(status_code=404, detail="Unknown wallet")
 
 
@@ -213,6 +260,8 @@ def _tell(db: Session, place: _Place, who: Optional[User], event: str, line: str
             if place.kind == "group":
                 push["conversation_id"] = ref
                 push["group_title"] = place.title or "Your group"
+            elif place.kind == "pair":
+                push["friend_id"] = ref  # the chat it belongs to
             else:
                 push["space_id"] = ref
             for k in ("entry_id", "request_id"):
@@ -282,6 +331,7 @@ def _state(db: Session, place: _Place, me: int) -> dict:
     in_ids = {r.user_id for r in rows if r.status == "in"}
     out = {
         "kind": place.kind,
+        "wallet_id": w.id,
         "enabled": bool(w.enabled),
         "am_in": ow.is_in(db, w, me),
         "is_admin": place.is_admin,
@@ -302,7 +352,18 @@ def _state(db: Session, place: _Place, me: int) -> dict:
             {**ow.request_dict(db, r), "username": _name(db, r.user_id)}
             for r in ow.open_requests(db, w)
         ]
-    if me in in_ids:
+    if place.kind == "pair":
+        out["bonded"] = place.bonded
+        out["other"] = place.other
+        out["other_username"] = _name(db, place.other)
+        out["proposal_by"] = ow.pair_proposal_by(db, w, me, place.other)
+        # Before it's on, nobody is "in" — but the screen still says who.
+        out["members"] = [
+            {"user_id": u, "username": _name(db, u),
+             "status": "in" if w.enabled and ow.is_in_row(db, w, u) else "out"}
+            for u in (me, place.other)
+        ]
+    if me in in_ids and w.enabled:
         last = (db.query(OurWalletEntry.id)
                 .filter(OurWalletEntry.wallet_id == w.id)
                 .order_by(OurWalletEntry.id.desc()).first())
@@ -476,7 +537,18 @@ def _place_of_wallet(db: Session, w: OurWallet, me: int) -> Optional[_Place]:
         pk, _ = sp._bond_pair_key(s, me)
         if pk == w.ref:
             return _space(db, s.id, me)
-    return None
+    # Two friends' chat wallet: the other one is in the pair key.
+    try:
+        lo, hi = (int(x) for x in w.ref.split(":"))
+    except ValueError:
+        return None
+    other = hi if lo == me else lo if hi == me else None
+    if other is None:
+        return None
+    try:
+        return _pair(db, other, me)
+    except HTTPException:
+        return None
 
 
 @router.post("/entries/{eid}/confirm")
@@ -499,3 +571,85 @@ def confirm(eid: int, body: ConfirmIn, db: Session = Depends(get_db),
               f"{me.username or 'A member'} {'confirmed' if body.ok else 'did not agree with'} an entry",
               to={e.author_id} if e.author_id else set(), extra={"entry_id": e.id})
     return ow.entry_dict(e)
+
+
+# ── two friends in their chat ────────────────────────────────────────────
+
+def _pair_unbonded(db: Session, fid: int, me: int) -> _Place:
+    place = _pair(db, fid, me)
+    if place.bonded:
+        raise HTTPException(status_code=400,
+                            detail="You share your Our Space wallet — it's always on")
+    return place
+
+
+@router.post("/pair/{fid}/propose")
+def pair_propose(fid: int, db: Session = Depends(get_db),
+                 me: User = Depends(get_current_user)):
+    place = _pair_unbonded(db, fid, me.id)
+    try:
+        on = ow.pair_propose(db, place.wallet, me.id, fid)
+    except ow.WalletError as e:
+        _fail(e)
+    db.commit()
+    who = me.username or "Your friend"
+    if on:
+        _tell(db, place, me, "enabled",
+              f"{who} agreed — your {TITLE} together is on", to={fid})
+    else:
+        _tell(db, place, me, "proposal",
+              f"{who} wants to start {TITLE} with you — it starts when you agree",
+              to={fid})
+    return _state(db, place, me.id)
+
+
+@router.post("/pair/{fid}/answer")
+def pair_answer(fid: int, body: AnswerIn, db: Session = Depends(get_db),
+                me: User = Depends(get_current_user)):
+    place = _pair_unbonded(db, fid, me.id)
+    try:
+        on = ow.pair_answer(db, place.wallet, me.id, fid, body.yes)
+    except ow.WalletError as e:
+        _fail(e)
+    db.commit()
+    who = me.username or "Your friend"
+    _tell(db, place, me, "enabled" if on else "declined",
+          f"{who} agreed — your {TITLE} together is on" if on
+          else f"{who} said not now to {TITLE}", to={fid})
+    return _state(db, place, me.id)
+
+
+@router.post("/pair/{fid}/withdraw")
+def pair_withdraw(fid: int, db: Session = Depends(get_db),
+                  me: User = Depends(get_current_user)):
+    place = _pair_unbonded(db, fid, me.id)
+    try:
+        ow.pair_withdraw(db, place.wallet, me.id, fid)
+    except ow.WalletError as e:
+        _fail(e)
+    db.commit()
+    # Quietly: their screen just stops showing the proposal.
+    try:
+        safe_notify_user(fid, {"type": "our_wallet", "data": {
+            "event": "withdrawn", "kind": "pair", "ref": str(me.id),
+            "wallet_id": place.wallet.id, "from_id": me.id,
+            "from_username": me.username or "", "line": ""}})
+    except Exception:
+        pass
+    return _state(db, place, me.id)
+
+
+@router.post("/pair/{fid}/stop")
+def pair_stop(fid: int, db: Session = Depends(get_db),
+              me: User = Depends(get_current_user)):
+    place = _pair_unbonded(db, fid, me.id)
+    try:
+        ow.pair_stop(db, place.wallet, me.id, fid)
+    except ow.WalletError as e:
+        _fail(e)
+    db.commit()
+    _tell(db, place, me, "disabled",
+          f"{me.username or 'Your friend'} turned off your {TITLE} together "
+          "— everything recorded is kept", to={fid})
+    return _state(db, place, me.id)
+

@@ -234,3 +234,50 @@ def test_our_space_bond_is_always_on_for_both(db):
     with pytest.raises(ow.WalletError):
         ow.request_join(db, w, CARO)
     assert ow.open_bond(db, "1:2", BOB, ALICE).id == w.id
+
+
+# ── two friends in their chat ────────────────────────────────────────────
+
+def test_chat_wallet_starts_only_when_both_agree(db):
+    w = ow.ensure(db, "space", "1:3")
+    assert not ow.pair_propose(db, w, ALICE, CARO)
+    assert not w.enabled and ow.pair_proposal_by(db, w, ALICE, CARO) == ALICE
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "🔒s1.x")  # not on yet
+    assert ow.pair_answer(db, w, CARO, ALICE, True)
+    assert w.enabled and ow.members_in(db, w) == {ALICE, CARO}
+
+
+def test_chat_wallet_not_now_then_wait_a_day(db):
+    w = ow.ensure(db, "space", "1:3")
+    ow.pair_propose(db, w, ALICE, CARO)
+    ow.pair_answer(db, w, CARO, ALICE, False)
+    assert not w.enabled and ow.pair_proposal_by(db, w, ALICE, CARO) is None
+    with pytest.raises(ow.WalletError):
+        ow.pair_propose(db, w, ALICE, CARO)
+    # Caro may still propose herself; Alice agreeing turns it on.
+    ow.pair_propose(db, w, CARO, ALICE)
+    assert ow.pair_propose(db, w, ALICE, CARO) and w.enabled
+
+
+def test_chat_wallet_either_turns_off_and_both_agree_again(db):
+    w = ow.ensure(db, "space", "1:3")
+    ow.pair_propose(db, w, ALICE, CARO)
+    ow.pair_answer(db, w, CARO, ALICE, True)
+    e = ow.add_entry(db, w, ALICE, "🔒s1.kept")
+    ow.pair_stop(db, w, CARO, ALICE)
+    assert not w.enabled and not ow.is_in(db, w, ALICE)
+    ow.pair_propose(db, w, ALICE, CARO)
+    ow.pair_answer(db, w, CARO, ALICE, True)
+    assert [x.id for x in ow.entries(db, w)] == [e.id]  # nothing lost
+
+
+def test_bonding_later_keeps_the_chat_wallet(db):
+    w = ow.ensure(db, "space", "1:2")
+    ow.pair_propose(db, w, ALICE, BOB)
+    ow.pair_answer(db, w, BOB, ALICE, True)
+    e = ow.add_entry(db, w, BOB, "🔒s1.before")
+    ow.pair_stop(db, w, ALICE, BOB)
+    b = ow.open_bond(db, "1:2", ALICE, BOB)  # they bond: always on, both in
+    assert b.id == w.id and b.enabled and ow.members_in(db, b) == {ALICE, BOB}
+    assert [x.id for x in ow.entries(db, b)] == [e.id]

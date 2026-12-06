@@ -92,7 +92,12 @@ class _OurWalletViewState extends State<OurWalletView> {
     if (e['kind'] == widget.kind && '${e['ref']}' == '${widget.ref}') _load(quiet: true);
   }
 
+  // Several updates close together each reload; only the newest answer is
+  // shown (an older, slower one never paints over it).
+  int _loadSeq = 0;
+
   Future<void> _load({bool quiet = false}) async {
+    final seq = ++_loadSeq;
     if (!quiet && !_loading) setState(() => _loading = true);
     try {
       final s = await OurWalletService.state(widget.kind, widget.ref);
@@ -100,7 +105,7 @@ class _OurWalletViewState extends State<OurWalletView> {
       if (s['am_in'] == true) {
         entries = await OurWalletService.entries(widget.kind, widget.ref);
       }
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _state = s;
         _entries = entries;
@@ -109,13 +114,13 @@ class _OurWalletViewState extends State<OurWalletView> {
         _loading = false;
       });
     } on WalletApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _error = "Couldn't load Our Wallet Diary — check your connection";
         _loading = false;

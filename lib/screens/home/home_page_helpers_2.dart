@@ -911,6 +911,19 @@ extension _HomePageHelpers2 on HomePageState {
             payload: {'kind': 'space', 'from': fromId},
             person: fromId.isEmpty ? null : 's$fromId',
             personName: name);
+      case 'our_wallet':
+        // Our Wallet Diary news, as a phone's push would show it (no amounts);
+        // a muted group stays quiet. Tap → that wallet.
+        final line = (d['line'] ?? '').toString();
+        if (line.isEmpty) return;
+        final kind = (d['kind'] ?? '').toString();
+        final ref = (d['ref'] ?? '').toString();
+        final gid = kind == 'group' ? int.tryParse(ref) : null;
+        if (gid != null && GroupMeta.instance.isMuted(gid)) return;
+        show('💰 Our Wallet Diary', _inMyNames(d, line),
+            slot: 'wallet$kind$ref${d['event'] ?? ''}${d['entry_id'] ?? d['request_id'] ?? ''}',
+            channel: alutaWalletChannel,
+            payload: {'kind': 'wallet', 'wallet_kind': kind, 'wallet_ref': ref});
       case 'bond_request' || 'bond_request_accepted':
         final line = (d['line'] ?? '').toString();
         if (line.isEmpty) return;

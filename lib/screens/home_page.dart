@@ -2929,6 +2929,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
         showToast(context, _inMyNames(data, line), type: ToastType.success);
       }
       spaceEventBus.value++; // the "bring them along" chip goes away
+      // Invited to update for Our Wallet Diary: its "Invite to update" goes
+      // too — in an open wallet and in our chat's ⋯ menu.
+      final fid = int.tryParse('${data['from_id'] ?? ''}');
+      if (fid != null) OurWalletService.prefetchPair(fid, now: true);
+      ourWalletEvents.value = {'refresh_all': true};
       return;
     }
     // Someone wants to pin a bond with you → show the approval banner + toast.

@@ -154,6 +154,11 @@ class _OurWalletViewState extends State<OurWalletView> {
   void _onEvent() {
     final e = ourWalletEvents.value;
     if (e == null || !mounted) return;
+    // Someone I invited just updated (or any change worth a fresh look).
+    if (e['refresh_all'] == true) {
+      _load(quiet: true);
+      return;
+    }
     // The same wallet can be open from Our Space and from the chat: match it
     // by its id too.
     final sameWallet = _state?['wallet_id'] != null &&

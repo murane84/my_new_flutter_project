@@ -202,12 +202,13 @@ def _pair(db: Session, fid: int, me: int) -> _Place:
     import crud
     if fid == me or db.get(User, fid) is None:
         raise HTTPException(status_code=404, detail="Not found")
-    if cc.find_dm_conversation(db, me, fid) is None:
-        raise HTTPException(status_code=404, detail="Start a chat first")
     if crud.blocked_either(db, me, fid):
         raise HTTPException(status_code=403, detail="Not available")
     pk = bonding.pair_key(me, fid)
     space = _bond_space(db, me, fid)
+    # Two friends need a chat; bonded partners share Our Space already.
+    if space is None and cc.find_dm_conversation(db, me, fid) is None:
+        raise HTTPException(status_code=404, detail="Start a chat first")
     w = ow.open_bond(db, pk, me, fid) if space is not None else ow.ensure(db, "space", pk)
     return _Place(w, "pair", {me: str(fid), fid: str(me)},
                   space=space, other=fid, bonded=space is not None)

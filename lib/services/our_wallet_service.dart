@@ -244,6 +244,9 @@ class OurWalletService {
   static String? pairMenuNote(int friendId) {
     final s = pairStates.value[friendId];
     if (s == null) return null;
+    if (s['other_can_use'] == false) {
+      return s['invited'] == true ? 'invited to update' : 'invite to update';
+    }
     if (s['enabled'] == true) return null;
     final by = s['proposal_by'];
     if (by == null) return 'start one';
@@ -259,6 +262,12 @@ class OurWalletService {
 
   static Future<Map<String, dynamic>> pairWithdraw(int friendId) async =>
       Map<String, dynamic>.from(await _post('/pair/$friendId/withdraw') as Map);
+
+  /// Their Aluta can't show it yet: invite them to update, for this reason
+  /// (it also counts as proposing).
+  static Future<Map<String, dynamic>> pairInviteUpdate(int friendId) async =>
+      Map<String, dynamic>.from(
+          await _post('/pair/$friendId/invite-update') as Map);
 
   static Future<Map<String, dynamic>> pairStop(int friendId) async =>
       Map<String, dynamic>.from(await _post('/pair/$friendId/stop') as Map);

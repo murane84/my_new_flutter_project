@@ -19,6 +19,8 @@ POST /our-wallet/pair/{fid}/propose           propose (or agree to theirs)
 POST /our-wallet/pair/{fid}/answer            {yes}        their proposal
 POST /our-wallet/pair/{fid}/withdraw          my proposal
 POST /our-wallet/pair/{fid}/stop              either turns it off (not bonded)
+POST /our-wallet/pair/{fid}/invite-update     their Aluta is too old: invite
+                                              them to update, for this reason
 
 Every change tells the members who are in, by socket (`our_wallet` event)
 and push. How a join request ended (accepted, declined, or ran out of time
@@ -49,6 +51,10 @@ except Exception:  # pragma: no cover - push is optional
 router = APIRouter(prefix="/our-wallet", tags=["Our Wallet Diary"])
 
 TITLE = "Our Wallet Diary"
+# The first Aluta with it (compat.py 'our_wallet', build 29) — what an
+# invitation to update asks for when no newer published build is known
+# (a web Aluta, which updates itself on reload).
+WALLET_VERSION = "1.0.28"
 
 
 def _has_wallet(db: Session, uid: int) -> bool:
@@ -145,7 +151,7 @@ def _space(db: Session, sid: int, me: int) -> _Place:
     refs = {me: str(sid)}
     if sib is not None:
         refs[partner] = str(sib.id)
-    return _Place(w, "space", refs, space=space)
+    return _Place(w, "space", refs, space=space, other=partner, bonded=True)
 
 
 def _space_read_only(db: Session, me: User, space: RelationshipSpace) -> bool:
@@ -357,10 +363,15 @@ def _state(db: Session, place: _Place, me: int) -> dict:
             {**ow.request_dict(db, r), "username": _name(db, r.user_id)}
             for r in ow.open_requests(db, w)
         ]
-    if place.kind == "pair":
-        out["bonded"] = place.bonded
+    if place.other is not None:
+        # Their Aluta too old to show it → the screen offers "Invite to update".
         out["other"] = place.other
         out["other_username"] = _name(db, place.other)
+        out["other_can_use"] = _has_wallet(db, place.other)
+        if not out["other_can_use"]:
+            out["invited"] = _invited(db, me, place.other)
+    if place.kind == "pair":
+        out["bonded"] = place.bonded
         out["proposal_by"] = ow.pair_proposal_by(db, w, me, place.other)
         # Before it's on, nobody is "in" — but the screen still says who.
         out["members"] = [
@@ -588,6 +599,80 @@ def _pair_unbonded(db: Session, fid: int, me: int) -> _Place:
     return place
 
 
+def _update_target(db: Session, uid: int):
+    """(version to invite them to, its what's-new line) for [uid]'s device;
+    a web Aluta updates itself on reload, so it gets the invitation as is."""
+    from routers.releases import newer_than
+    inst = db.get(AppInstall, uid)
+    if inst is not None and inst.version:
+        rel = newer_than(inst.slot or "", inst.version)
+        if rel:
+            return str(rel["version"]), rel.get("note") or ""
+    return WALLET_VERSION, ""
+
+
+def _invited(db: Session, me: int, other: int) -> bool:
+    from models import UpdateNudge
+    ver, _ = _update_target(db, other)
+    return db.query(UpdateNudge).filter(
+        UpdateNudge.from_user_id == me, UpdateNudge.to_user_id == other,
+        UpdateNudge.version == ver).first() is not None
+
+
+@router.post("/pair/{fid}/invite-update")
+def pair_invite_update(fid: int, db: Session = Depends(get_db),
+                       me: User = Depends(get_current_user)):
+    """My friend's (or partner's) Aluta can't show Our Wallet Diary yet:
+    invite them to update — for exactly this reason. Their Aluta, however
+    old, shows it as its "come join me on the new Aluta" card: the line says
+    why, the note says what Our Wallet Diary is. One per version per pair
+    (the same record as Our Space's "bring them along"), and it counts as my
+    proposal, so once they update it's waiting for their answer."""
+    from models import UpdateNudge
+    place = _pair(db, fid, me.id)
+    if _has_wallet(db, fid):
+        raise HTTPException(status_code=409,
+                            detail="Their Aluta already has Our Wallet Diary")
+    ver, _note = _update_target(db, fid)
+    if _invited(db, me.id, fid):
+        raise HTTPException(status_code=409,
+                            detail="You've already invited them — it's waiting for them")
+    db.add(UpdateNudge(from_user_id=me.id, to_user_id=fid, version=ver))
+    if not place.bonded and not place.wallet.enabled:
+        try:
+            ow.pair_propose(db, place.wallet, me.id, fid)
+        except ow.WalletError:
+            pass  # (a recent "not now" still stands; the invite goes anyway)
+    db.commit()
+    who = me.username or "Your friend"
+    line = (f"{who} invited you to {TITLE} — update Aluta to start it together"
+            if not place.bonded else
+            f"{who} wants to share {TITLE} with you — update Aluta to see it")
+    note = (f"{TITLE}: keep shared money straight with {who} — contributions, "
+            "expenses, who paid, loans — locked so only you two can read it")
+    data = {"from_id": me.id, "from_username": who, "version": ver,
+            "note": note, "line": line, "reason": "our_wallet"}
+    try:
+        safe_notify_user(fid, {"type": "update_nudge", "data": data})
+    except Exception:
+        pass
+    if send_push_to_user is not None:
+        try:
+            send_push_to_user(fid, {
+                "type": "update_nudge",
+                "title": f"{TITLE} 💰",
+                "body": line,
+                "note": note,
+                "version": ver,
+                "reason": "our_wallet",
+                "from_id": str(me.id),
+                "from_name": who,
+            })
+        except Exception:
+            pass
+    return _state(db, place, me.id)
+
+
 @router.post("/pair/{fid}/propose")
 def pair_propose(fid: int, db: Session = Depends(get_db),
                  me: User = Depends(get_current_user)):
@@ -596,8 +681,8 @@ def pair_propose(fid: int, db: Session = Depends(get_db),
     if not _has_wallet(db, fid):
         raise HTTPException(
             status_code=409,
-            detail=f"{_name(db, fid)}'s Aluta needs updating first — ask them to "
-                   "update, then try again")
+            detail=f"{_name(db, fid)}'s Aluta needs updating first — use "
+                   "\"Invite to update\"")
     try:
         on = ow.pair_propose(db, place.wallet, me.id, fid)
     except ow.WalletError as e:

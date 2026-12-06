@@ -20,6 +20,7 @@ Status: agreed design, reviewed for consistency (rev. 2), ready to build. Date: 
 - **In a 1:1 chat (added 6 Dec 2026):** the chat's ⋯ menu has Our Wallet Diary too. One wallet per pair of people:
   - bonded partners: it IS their Our Space wallet (same entries, always on);
   - two friends who aren't bonded: shown but not active until **both agree** (one proposes, the other agrees or says "not now" — then a day before asking again). Either can turn it off for both; turning it on again needs both again; nothing recorded is lost. If they later bond, that same wallet becomes their Our Space wallet.
+- **A friend or partner on an older Aluta:** the wallet offers "Invite them to update". Their app, however old, shows Aluta's update card with the reason ("alice invited you to Our Wallet Diary — update Aluta to start it together") and what the feature is — a small promotion of it. One per version per pair; it counts as the proposal, and the inviter hears when they've updated.
 - **Kept apart from chat:** wallet entries never appear as chat bubbles or digest cards; the group chat stays chat only. Tapping Our Wallet Diary opens its **own screen inside that group**.
 - **Nobody is pulled in:** one member opening the screen does not open it for anyone else.
 - **Notifications:** every entry a member posts notifies the other members; tapping it opens that group's Our Wallet Diary directly. (Aura rule still applies: what someone did, never streaks or guilt.)

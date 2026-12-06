@@ -281,7 +281,12 @@ class _OurWalletViewState extends State<OurWalletView> {
             action: ('Try again', () => _load())),
       ];
     }
-    if (_pair && !_enabled) return [_pairOffCard(scheme)];
+    if (_pair && !_enabled) {
+      return [
+        if (_state?['other_can_use'] == false) _updateInviteCard(scheme, big: true)
+        else _pairOffCard(scheme),
+      ];
+    }
     if (!_enabled) return [_offCard(scheme)];
     if (!_amIn) return [_outCard(scheme)];
     // Only entries still in force (not corrected or cancelled since).
@@ -298,6 +303,10 @@ class _OurWalletViewState extends State<OurWalletView> {
           Map<String, dynamic>.from(r),
     ];
     return [
+      if (_state?['other_can_use'] == false) ...[
+        _updateInviteCard(scheme, big: false),
+        const SizedBox(height: 12),
+      ],
       _summary(scheme),
       const SizedBox(height: 12),
       _actionsRow(scheme),
@@ -361,6 +370,70 @@ class _OurWalletViewState extends State<OurWalletView> {
             label: const Text('Turn on'),
           ),
         ],
+      ]),
+    );
+  }
+
+  /// Their Aluta is too old to show Our Wallet Diary: invite them to update —
+  /// their app (however old) shows it as an update card saying exactly why.
+  /// [big]: the whole page (a friend's chat wallet); else a banner above an
+  /// Our Space wallet they can't see yet.
+  Widget _updateInviteCard(ColorScheme scheme, {required bool big}) {
+    final accent = _accent(scheme);
+    final who = _name(_other);
+    final invited = _state?['invited'] == true;
+    final button = invited
+        ? OutlinedButton.icon(
+            onPressed: null,
+            icon: const Icon(Icons.check_rounded),
+            label: Text('Invited — waiting for $who to update'),
+          )
+        : FilledButton.icon(
+            onPressed: _busy || _other == null
+                ? null
+                : () => _act(() => OurWalletService.pairInviteUpdate(_other!),
+                    done: '$who will see why — Our Wallet Diary is waiting'),
+            icon: const Icon(Icons.system_update_rounded),
+            label: Text('Invite $who to update'),
+          );
+    if (!big) {
+      return _card(
+        scheme,
+        tint: accent,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.system_update_rounded, color: accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text("$who's Aluta can't show Our Wallet Diary yet",
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text('What you add here waits for them — they see it all once they update.',
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 10),
+          button,
+        ]),
+      );
+    }
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _heroIcon(accent, Icons.system_update_rounded),
+        const SizedBox(height: 12),
+        Text("$who's Aluta needs an update for this",
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 6),
+        Text(
+          'Our Wallet Diary — a shared money record for the two of you, locked so '
+          'only you two can read it — came in a newer Aluta. Invite $who: they '
+          'get an update card saying you want to start it together, and once they '
+          'update, your request is already waiting for them.',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        ),
+        const SizedBox(height: 16),
+        button,
       ]),
     );
   }

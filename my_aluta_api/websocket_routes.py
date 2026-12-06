@@ -570,7 +570,9 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                             await loop.run_in_executor(
                                 None, send_push_to_user, f, {
                                 "type": "partner_updated",
-                                "title": "Our Space 💞",
+                                # (an Our Space partner, or a friend invited
+                                # to update for Our Wallet Diary)
+                                "title": "Aluta ✨",
                                 "body": line,
                                 "from_id": str(uid),
                                 "from_name": caller_name,

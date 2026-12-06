@@ -853,7 +853,8 @@ extension _HomeHub on HomePageState {
               key: pillKey,
               // In step with the label unfolding (below) on tight phones.
               duration: compact ? _FoldLabel.duration : Motion.quick,
-              curve: Curves.easeInOutCubic,
+              // With the name: the pill changes as the water gets there.
+              curve: compact ? _FoldLabel.curve : Curves.easeInOutCubic,
               padding: EdgeInsets.symmetric(
                   horizontal: showLabel ? 12 : 9, vertical: 7),
               decoration: BoxDecoration(
@@ -898,7 +899,7 @@ extension _HomeHub on HomePageState {
                   TweenAnimationBuilder<double>(
                     tween: Tween(end: showLabel ? 15 : 17),
                     duration: _FoldLabel.duration,
-                    curve: Curves.easeInOutCubic,
+                    curve: _FoldLabel.curve,
                     builder: (_, size, _) => Icon(icon,
                         size: size, color: active ? scheme.primary : idleFg),
                   ),
@@ -1159,7 +1160,12 @@ class _FoldLabel extends StatefulWidget {
   final bool shown;
   final Widget child;
 
-  static const duration = Duration(milliseconds: 560);
+  // Long enough to wait for the water: the new name opens only as the
+  // water arrives (not the instant you tap), the old one folds as it drains.
+  static const duration = Duration(milliseconds: 780);
+
+  /// The pill's own size and look follow the same timing as the space.
+  static const curve = Interval(0.28, 0.78, curve: Curves.easeInOutCubic);
 
   @override
   State<_FoldLabel> createState() => _FoldLabelState();
@@ -1169,12 +1175,15 @@ class _FoldLabelState extends State<_FoldLabel>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: _FoldLabel.duration, value: widget.shown ? 1 : 0);
-  // Width over the first 70 %, the words over the last 55 % — so going away
-  // (played backwards) the words fade first and the space folds after.
+  // Coming: nothing for the first 28 % (the water is on its way), then the
+  // space opens (28–78 %) and the words fade in (55–100 %). Going (played
+  // backwards): the words fade first, then the space folds while the
+  // water drains — never ahead of the water.
   late final Animation<double> _width = CurvedAnimation(
-      parent: _c, curve: const Interval(0, 0.7, curve: Curves.easeInOutCubic));
+      parent: _c,
+      curve: const Interval(0.28, 0.78, curve: Curves.easeInOutCubic));
   late final Animation<double> _fade = CurvedAnimation(
-      parent: _c, curve: const Interval(0.45, 1, curve: Curves.easeOut));
+      parent: _c, curve: const Interval(0.55, 1, curve: Curves.easeOut));
 
   @override
   void didUpdateWidget(covariant _FoldLabel old) {
@@ -1199,7 +1208,7 @@ class _FoldLabelState extends State<_FoldLabel>
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _c,
-        builder: (_, child) => _c.value == 0
+        builder: (_, child) => _width.value == 0
             ? const SizedBox.shrink()
             : ClipRect(
                 child: Align(

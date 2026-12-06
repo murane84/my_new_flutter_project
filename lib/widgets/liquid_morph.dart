@@ -409,7 +409,7 @@ class _LiquidPillRowState extends State<LiquidPillRow>
     if (old.selected != widget.selected) {
       final t = _follow ??= createTicker((elapsed) {
         _measure();
-        if (elapsed > const Duration(milliseconds: 900)) _follow?.stop();
+        if (elapsed > const Duration(milliseconds: 1000)) _follow?.stop();
       });
       t
         ..stop()

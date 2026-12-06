@@ -331,6 +331,38 @@ Future<void> handleFcmData(Map<String, dynamic> data,
             : data['message_id'].toString(),
         hushable: true,
       );
+    } else if (type == 'our_wallet') {
+      // Our Wallet Diary news (server routers/our_wallet.py): who did what —
+      // never amounts. App in front: the socket's toast says it. A muted
+      // group stays quiet. Tap → that wallet's screen.
+      if (foreground) return;
+      final kind = (data['wallet_kind'] ?? '').toString();
+      final ref = (data['wallet_ref'] ?? '').toString();
+      final gid = kind == 'group' ? int.tryParse(ref) : null;
+      if (gid != null && await GroupMeta.isMutedStored(gid)) return;
+      var gTitle = (data['group_title'] ?? '').toString();
+      if (gTitle.startsWith('🔒')) gTitle = 'Your group'; // a sealed name
+      final event = (data['wallet_event'] ?? '').toString();
+      final from = (data['from_id'] ?? '').toString();
+      final who = from.isEmpty ? '' : mine((data['from_name'] ?? '').toString());
+      final body = mine((data['body'] ?? '').toString());
+      await showAlutaNotification(
+        channel: alutaWalletChannel,
+        title: kind == 'group'
+            ? '💰 Our Wallet Diary · $gTitle'
+            : '💰 Our Wallet Diary',
+        body: body,
+        id: alutaNotifId('wallet', '$kind:$ref:$event:${data['entry_id'] ?? data['request_id'] ?? ''}'),
+        payload: {
+          'kind': 'wallet',
+          'wallet_kind': kind,
+          'wallet_ref': ref,
+          if (kind == 'group') 'group_title': gTitle,
+        },
+        actions: const [(kOpen, 'Open')],
+        personKey: from.isEmpty ? null : 's$from',
+        personName: who.isEmpty ? null : who,
+      );
     } else if (type == 'app_update') {
       // A new build was published. Open app: the socket already toasted it.
       // Closed: one notification per build, only if it's newer than mine.

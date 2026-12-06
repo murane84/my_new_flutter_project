@@ -79,6 +79,7 @@ import '../utils/emoji_field.dart'
     show emojiFloats, showFloatingCard, emojiSuffixButton;
 import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
+import 'our_wallet_screen.dart';
 
 part 'space/space_moment_composer.dart'; // moment composer + add-to-playlist sheet
 part 'space/space_edit_sheet.dart'; // edit-space sheet + wallpaper picker
@@ -538,6 +539,8 @@ class RelationshipSpacePage extends StatefulWidget {
   // Opened from "our day" → Choose our song: the add-a-song sheet opens as
   // soon as the Space has loaded.
   final bool startWithSong;
+  /// Open straight on this section (e.g. 'wallet' from a notification).
+  final String? startSection;
 
   const RelationshipSpacePage({
     super.key,
@@ -549,6 +552,7 @@ class RelationshipSpacePage extends StatefulWidget {
     this.onChanged,
     this.mainMenuBuilder,
     this.startWithSong = false,
+    this.startSection,
   });
 
   @override
@@ -791,6 +795,12 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     _paintCachedSync();
     _load().then((_) {
       if (widget.startWithSong && mounted) _addToPlaylist();
+      final start = widget.startSection;
+      if (start != null &&
+          mounted &&
+          _visibleSections().any((s) => s.$1 == start)) {
+        _goSection(start);
+      }
     });
     if (!_localPainted) _loadLocalPrefs();
     // Repaint when the partner starts/stops/changes what they're playing, so the
@@ -1817,6 +1827,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
       if (pair) ('diary', Icons.menu_book_rounded, 'Our Diary'),
       if (pair) ('capsule', Icons.card_giftcard_rounded, 'Love capsule'),
       if (pair) ('letters', Icons.mark_email_unread_rounded, 'Love letters'),
+      // The two of you's shared money record (always on for a bond).
+      if (pair)
+        ('wallet', Icons.account_balance_wallet_rounded, 'Our Wallet Diary'),
     ];
   }
 
@@ -1970,6 +1983,23 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
                 'With “Lock secret hearts” on, opening asks for your fingerprint, face or PIN, and open letters reseal on their own.'),
             (Icons.mark_email_read_rounded, 'Know it landed',
                 'Under a heart you sent you\'ll see “Opened 💗” the moment they open it.'),
+          ],
+        );
+      case 'wallet':
+        return (
+          'Our Wallet Diary',
+          'Shared money, kept straight — between the two of you.',
+          [
+            (Icons.add_rounded, 'Record it together',
+                'Tap “Add entry”: a contribution, an expense, something one of you paid from your own pocket, a refund, a loan or a repayment.'),
+            (Icons.account_balance_wallet_rounded, 'Always in balance',
+                'The card at the top shows what the pot holds, what came in and what was spent — and who owes what.'),
+            (Icons.verified_outlined, 'Nothing put on you without a ✓',
+                'An entry that says one of you owes the pot waits for that person to confirm it.'),
+            (Icons.edit_rounded, 'Fix, never erase',
+                'Tap an entry to correct or cancel it. The old one stays in the history, crossed out.'),
+            (Icons.lock_rounded, 'Locked to the two of you',
+                'Amounts and notes are locked on your phone before they leave it — not even Aluta can read them.'),
           ],
         );
       default:

@@ -1095,6 +1095,23 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
       case 'diary':
         return _solidPanel(
             scheme, _diaryBookView(scheme, isWide, onMenu: onMenu));
+      case 'wallet':
+        final me = widget.myUserId;
+        final partner = _partnerId;
+        return _sectionPanel(
+          scheme,
+          Icons.account_balance_wallet_rounded,
+          'Our Wallet Diary',
+          onMenu: onMenu,
+          body: OurWalletView(
+            kind: 'space',
+            ref: _id,
+            scrollable: false,
+            accent: _accent,
+            spaceMembers:
+                me == null || partner == null ? null : <int>[me, partner],
+          ),
+        );
       case 'playlist':
         final tracks = ((_space['playlist'] as List?) ?? const [])
             .whereType<Map>()

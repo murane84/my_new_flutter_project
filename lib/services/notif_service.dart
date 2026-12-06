@@ -143,6 +143,7 @@ const String alutaListenChannel = 'aluta_listen';
 const String alutaSpaceChannel = 'aluta_space';
 const String alutaReactionChannel = 'aluta_reactions';
 const String alutaTeamChannel = 'aluta_team';
+const String alutaWalletChannel = 'aluta_wallet';
 
 void Function(String? actionId, Map<String, dynamic> payload)? _onAlutaTap;
 ({String? a, Map<String, dynamic> p})? _pendingAlutaTap;
@@ -194,6 +195,7 @@ const Map<String, String> _channelNames = {
   alutaSpaceChannel: 'Our Space',
   alutaReactionChannel: 'Reactions',
   alutaTeamChannel: 'Aluta team',
+  alutaWalletChannel: 'Our Wallet Diary',
 };
 
 /// Show an Aluta notification (see the block comment above).
@@ -681,6 +683,9 @@ Future<void> initNotifications() async {
           'Emoji reactions to your messages', Importance.defaultImportance),
       (alutaTeamChannel, 'Aluta team',
           'Replies to your feedback and help requests',
+          Importance.defaultImportance),
+      (alutaWalletChannel, 'Our Wallet Diary',
+          'Entries, confirmations and join requests in your shared wallets',
           Importance.defaultImportance),
     ]) {
       await android_?.createNotificationChannel(AndroidNotificationChannel(

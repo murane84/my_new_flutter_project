@@ -137,6 +137,8 @@ import '../services/quick_status.dart';
 import '../services/live_inbox.dart';
 import '../services/live_rooms_registry.dart';
 import '../services/group_meta.dart';
+import '../services/our_wallet_service.dart';
+import 'our_wallet_screen.dart';
 import '../services/telecom_service.dart';
 import '../utils/file_bytes.dart';
 import '../main.dart' show navigatorKey;
@@ -2855,6 +2857,24 @@ class HomePageState extends rp.ConsumerState<HomePage>
       spaceEventBus.value++; // live-reload an open Our Space page + memory
       return;
     }
+    // Our Wallet Diary news (an entry, a ✓ asked or given, a join request or
+    // how it ended): a toast, and an open wallet screen reloads.
+    if (type == 'our_wallet') {
+      final data = (event['data'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final line = (data['line'] ?? '').toString();
+      final cid = data['kind'] == 'group' ? int.tryParse('${data['ref']}') : null;
+      ourWalletEvents.value = Map<String, dynamic>.from(data);
+      if (cid != null) OurWalletService.refreshGroup(cid); // the ☰ menu's state
+      if (line.isEmpty) return;
+      // A muted group stays quiet (the screen still updates).
+      (cid == null ? Future.value(false) : GroupMeta.isMutedStored(cid))
+          .then((muted) {
+        if (!muted && mounted) {
+          showToast(context, _inMyNames(data, line), type: ToastType.info);
+        }
+      });
+      return;
+    }
     // Your partner tapped "Thinking of you" in Our Space — a warm live ping.
     if (type == 'space_nudge') {
       final data = (event['data'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -4054,6 +4074,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     NowPlayingPresence.instance.stop();
     LiveInbox.instance.clearAll(); // no messages carried into another account
     pochi.Pochi.close(); // …nor this account's money in My Pochi
+    OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
     BlockList.instance.clear(); // …nor whom this account blocked
     await ConnectedContactsService.instance.clear();
     await ApiService().logoutUser();
@@ -5088,6 +5109,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Group header (back · icon · title · member count).
     if (_activeGroup != null) {
       final g = _activeGroup!;
+      // Our Wallet Diary's state for the ☰ menu (greyed when I'm not in).
+      final walletGid = (g['id'] as num?)?.toInt();
+      if (walletGid != null) OurWalletService.prefetchGroup(walletGid);
       final members = (g['members'] as List?) ?? const [];
       final groupAvatar = _avatarFull(g['avatar_url']);
       return Row(
@@ -5329,6 +5353,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 case 'playlist':
                   _openChatPlaylist();
                   break;
+                case 'wallet':
+                  openGroupWallet(context, (g['id'] as num).toInt(),
+                      groupTitle: (g['title'] ?? 'Group').toString());
+                  break;
                 case 'wallpaper':
                   showChatWallpaperSheet(
                     context,
@@ -5368,6 +5396,25 @@ class HomePageState extends rp.ConsumerState<HomePage>
                         ? 'Hide playlist'
                         : 'Playlist',
                     scheme),
+              ),
+              // The group's shared money record — its own screen, apart from
+              // the chat (off until an admin turns it on; greyed there for
+              // someone who isn't in).
+              PopupMenuItem(
+                value: 'wallet',
+                child: Builder(builder: (_) {
+                  final note = walletGid == null
+                      ? null
+                      : OurWalletService.groupMenuNote(walletGid);
+                  final row = _groupMenuRow(Icons.account_balance_wallet_rounded,
+                      note == null ? 'Our Wallet Diary' : 'Our Wallet Diary · $note',
+                      scheme);
+                  // Greyed for someone who isn't in (or while it's off) —
+                  // still tappable: it opens the screen to ask to join.
+                  return note == null || note == 'turn on'
+                      ? row
+                      : Opacity(opacity: 0.45, child: row);
+                }),
               ),
               PopupMenuItem(
                 value: 'wallpaper',

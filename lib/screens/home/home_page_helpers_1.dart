@@ -541,6 +541,21 @@ extension _HomePageHelpers1 on HomePageState {
         final from = int.tryParse('${p['from']}');
         final space = from == null ? null : _spaceWithFriend(from);
         if (space != null) _openSpace(space);
+      case 'wallet':
+        // Our Wallet Diary news → straight to that wallet's screen.
+        final ref = int.tryParse('${p['wallet_ref']}');
+        if (ref == null) return;
+        if (p['wallet_kind'] == 'group') {
+          openGroupWallet(context, ref,
+              groupTitle: (p['group_title'] ?? '').toString().isEmpty
+                  ? null
+                  : p['group_title'].toString());
+        } else {
+          final space = _spaces.firstWhere(
+              (s) => (s['id'] as num?)?.toInt() == ref,
+              orElse: () => const <String, dynamic>{});
+          if (space.isNotEmpty) _openSpace(space, startSection: 'wallet');
+        }
       case 'listen_back':
         // "They wanted to listen along" → their chat, Listen Together starting.
         final from = int.tryParse('${p['from']}');

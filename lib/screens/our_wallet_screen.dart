@@ -1,0 +1,1116 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../e2ee/seal_ingress.dart';
+import '../services/contact_names.dart';
+import '../services/our_wallet_service.dart';
+import '../utils/adaptive_sheet.dart';
+import '../utils/popup_shell.dart';
+import '../utils/radii.dart';
+import '../utils/readable.dart';
+import '../utils/toast_helper.dart';
+
+/// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
+/// notification). Our Space shows [OurWalletView] inside its section panel.
+Future<void> openGroupWallet(BuildContext context, int cid, {String? groupTitle}) =>
+    showAppPopup(
+      context,
+      AppPopupShell(
+        title: 'Our Wallet Diary',
+        icon: Icons.account_balance_wallet_rounded,
+        edgeToEdge: true,
+        desktopMaxWidth: 720,
+        builder: (context, isWide) => OurWalletView(
+          kind: 'group',
+          ref: cid,
+          placeTitle: groupTitle,
+        ),
+      ),
+    );
+
+/// Our Wallet Diary for one group or Our Space bond: the state (off, out,
+/// asking, in), the totals, what waits for me, and the entries. Kept apart
+/// from chat; opening it here opens it for nobody else.
+class OurWalletView extends StatefulWidget {
+  final String kind; // group | space
+  final int ref; // conversation id | my Space id
+  final String? placeTitle; // the group's name (already opened), for the header
+  /// Our Space: me + partner, so an entry can be sealed before the Space's
+  /// key is loaded here.
+  final List<int>? spaceMembers;
+  /// False inside a panel that scrolls already (Our Space's section).
+  final bool scrollable;
+  final Color? accent;
+
+  const OurWalletView({
+    super.key,
+    required this.kind,
+    required this.ref,
+    this.placeTitle,
+    this.spaceMembers,
+    this.scrollable = true,
+    this.accent,
+  });
+
+  @override
+  State<OurWalletView> createState() => _OurWalletViewState();
+}
+
+class _OurWalletViewState extends State<OurWalletView> {
+  Map<String, dynamic>? _state;
+  List<WalletEntry> _entries = const [];
+  WalletTotals _totals = WalletTotals();
+  int? _me;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  bool get _group => widget.kind == 'group';
+  bool get _enabled => _state?['enabled'] == true;
+  bool get _amIn => _state?['am_in'] == true;
+  bool get _isAdmin => _state?['is_admin'] == true;
+
+  @override
+  void initState() {
+    super.initState();
+    ourWalletEvents.addListener(_onEvent);
+    SealIngress.myUid().then((u) {
+      if (mounted) setState(() => _me = u);
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    ourWalletEvents.removeListener(_onEvent);
+    super.dispose();
+  }
+
+  void _onEvent() {
+    final e = ourWalletEvents.value;
+    if (e == null || !mounted) return;
+    if (e['kind'] == widget.kind && '${e['ref']}' == '${widget.ref}') _load(quiet: true);
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet && !_loading) setState(() => _loading = true);
+    try {
+      final s = await OurWalletService.state(widget.kind, widget.ref);
+      var entries = const <WalletEntry>[];
+      if (s['am_in'] == true) {
+        entries = await OurWalletService.entries(widget.kind, widget.ref);
+      }
+      if (!mounted) return;
+      setState(() {
+        _state = s;
+        _entries = entries;
+        _totals = WalletTotals.of(entries);
+        _error = null;
+        _loading = false;
+      });
+    } on WalletApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = "Couldn't load Our Wallet Diary — check your connection";
+        _loading = false;
+      });
+    }
+  }
+
+  /// Run a server change; its answer is the new state.
+  Future<void> _act(Future<Map<String, dynamic>> Function() call,
+      {String? done}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await call();
+      if (done != null && mounted) showToast(context, done, type: ToastType.success);
+      await _load(quiet: true);
+    } on WalletApiError catch (e) {
+      if (mounted) showToast(context, e.message, type: ToastType.error);
+    } catch (_) {
+      if (mounted) {
+        showToast(context, "Couldn't do that right now — try again",
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ── names ──────────────────────────────────────────────────────────────
+
+  String _name(int? uid) {
+    if (uid == null) return 'Someone';
+    if (uid == _me) return 'You';
+    for (final m in (_state?['members'] as List? ?? const [])) {
+      if (m is Map && (m['user_id'] as num?)?.toInt() == uid) {
+        final reg = (m['username'] ?? '').toString();
+        return ContactNames.instance.displayName(userId: uid, registered: reg);
+      }
+    }
+    for (final r in (_state?['requests'] as List? ?? const [])) {
+      if (r is Map && (r['user_id'] as num?)?.toInt() == uid) {
+        final reg = (r['username'] ?? '').toString();
+        return ContactNames.instance.displayName(userId: uid, registered: reg);
+      }
+    }
+    return 'A member';
+  }
+
+  List<int> get _membersIn => [
+        for (final m in (_state?['members'] as List? ?? const []))
+          if (m is Map && m['status'] == 'in') (m['user_id'] as num).toInt(),
+      ];
+
+  // ── build ──────────────────────────────────────────────────────────────
+
+  Color _accent(ColorScheme s) => widget.accent ?? s.primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final children = _content(scheme);
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    if (!widget.scrollable) return column;
+    return RefreshIndicator(
+      onRefresh: () => _load(quiet: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+        children: children,
+      ),
+    );
+  }
+
+  List<Widget> _content(ColorScheme scheme) {
+    if (_loading && _state == null) {
+      return [
+        const SizedBox(height: 80),
+        const Center(child: CircularProgressIndicator()),
+      ];
+    }
+    if (_error != null && _state == null) {
+      return [
+        _notice(scheme, Icons.cloud_off_rounded, _error!,
+            action: ('Try again', () => _load())),
+      ];
+    }
+    if (!_enabled) return [_offCard(scheme)];
+    if (!_amIn) return [_outCard(scheme)];
+    final waitingForMe = [
+      for (final e in _entries)
+        if (e.confirm == 'waiting' && e.taggedUserId == _me) e,
+    ];
+    final myVotes = [
+      for (final r in (_state?['requests'] as List? ?? const []))
+        if (r is Map &&
+            ((r['waiting_for'] as List?) ?? const [])
+                .map((x) => (x as num).toInt())
+                .contains(_me))
+          Map<String, dynamic>.from(r),
+    ];
+    return [
+      _summary(scheme),
+      const SizedBox(height: 12),
+      _actionsRow(scheme),
+      for (final r in myVotes) ...[
+        const SizedBox(height: 12),
+        _voteCard(scheme, r),
+      ],
+      for (final e in waitingForMe) ...[
+        const SizedBox(height: 12),
+        _confirmCard(scheme, e),
+      ],
+      if (_totals.potOwes.isNotEmpty || _totals.owesPot.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _balancesCard(scheme),
+      ],
+      const SizedBox(height: 16),
+      _sectionTitle(scheme, 'Entries'),
+      const SizedBox(height: 6),
+      if (_entries.isEmpty)
+        _notice(scheme, Icons.edit_note_rounded,
+            'Nothing recorded yet. Add the first contribution or expense — '
+            'everyone in this wallet sees it.')
+      else
+        for (final e in _entries.reversed) _entryRow(scheme, e),
+    ];
+  }
+
+  // ── states before you're in ────────────────────────────────────────────
+
+  Widget _offCard(ColorScheme scheme) {
+    final accent = _accent(scheme);
+    final title = widget.placeTitle;
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _heroIcon(accent, Icons.account_balance_wallet_outlined),
+        const SizedBox(height: 12),
+        Text(
+            _isAdmin
+                ? 'Turn on Our Wallet Diary${title == null ? '' : ' for $title'}'
+                : 'Our Wallet Diary is off',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 6),
+        Text(
+          _isAdmin
+              ? 'A shared money record for this group, kept apart from the chat. '
+                  'Everyone in the group starts in it; anyone can leave. '
+                  'Amounts and notes are locked so only members can read them.'
+              : 'A group admin can turn it on — a shared money record for this '
+                  'group, kept apart from the chat.',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        ),
+        if (_isAdmin) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(() => OurWalletService.setEnabled(widget.ref, true),
+                    done: 'Our Wallet Diary is on'),
+            icon: const Icon(Icons.power_settings_new_rounded),
+            label: const Text('Turn on'),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  /// Greyed out: left, removed, or joined the group after it was turned on.
+  Widget _outCard(ColorScheme scheme) {
+    final req = (_state?['my_request'] as Map?)?.cast<String, dynamic>();
+    final greyed = scheme.onSurface.withValues(alpha: 0.38);
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _heroIcon(greyed, Icons.lock_outline_rounded),
+        const SizedBox(height: 12),
+        const Text("You're not in this group's wallet",
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 6),
+        Text(
+          req == null
+              ? 'You get no wallet news and can\'t see its entries. To join, ask '
+                  'the members — everyone who is in must say yes.'
+              : 'Your request is with the members. ${req['yes']} of '
+                  '${req['needed']} said yes so far — it needs everyone.',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        ),
+        if (req != null) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              minHeight: 6,
+              value: ((req['needed'] as num?) ?? 0) == 0
+                  ? 0
+                  : ((req['yes'] as num?) ?? 0) / (req['needed'] as num),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (req == null)
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(() => OurWalletService.askToJoin(widget.ref),
+                    done: 'Asked — the members will vote'),
+            icon: const Icon(Icons.how_to_vote_rounded),
+            label: const Text('Ask to join'),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _act(
+                    () => OurWalletService.withdraw((req['id'] as num).toInt()),
+                    done: 'Request withdrawn'),
+            icon: const Icon(Icons.undo_rounded),
+            label: const Text('Withdraw request'),
+          ),
+      ]),
+    );
+  }
+
+  // ── when you're in ─────────────────────────────────────────────────────
+
+  Widget _summary(ColorScheme scheme) {
+    final accent = _accent(scheme);
+    final fg = readableOn(accent);
+    final t = _totals;
+    Widget stat(String label, int cents) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(color: fg.withValues(alpha: 0.8), fontSize: 12)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(walletMoney(cents),
+                  style: TextStyle(
+                      color: fg, fontWeight: FontWeight.w700, fontSize: 15)),
+            ),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.xl),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(accent, Colors.white, 0.08)!,
+            Color.lerp(accent, Colors.black, 0.28)!,
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+              color: accent.withValues(alpha: 0.30),
+              blurRadius: 14,
+              offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.account_balance_wallet_rounded, color: fg, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.placeTitle?.isNotEmpty == true
+                  ? 'In the pot · ${widget.placeTitle}'
+                  : 'In the pot',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: fg.withValues(alpha: 0.9), fontWeight: FontWeight.w600),
+            ),
+          ),
+          Icon(Icons.lock_rounded, color: fg.withValues(alpha: 0.7), size: 14),
+        ]),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(walletMoney(t.cash),
+              style: TextStyle(
+                  color: fg, fontWeight: FontWeight.w800, fontSize: 30, height: 1.1)),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [stat('Collected', t.collected), stat('Spent', t.spent)]),
+        if (t.locked > 0) ...[
+          const SizedBox(height: 10),
+          Text(
+            '${t.locked} ${t.locked == 1 ? 'entry is' : 'entries are'} still locked '
+            'on this device — waiting for the key',
+            style: TextStyle(color: fg.withValues(alpha: 0.85), fontSize: 12),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _actionsRow(ColorScheme scheme) {
+    final inCount = _membersIn.length;
+    return Row(children: [
+      Expanded(
+        child: FilledButton.icon(
+          onPressed: _busy ? null : _addEntry,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add entry'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      OutlinedButton.icon(
+        onPressed: _showMembers,
+        icon: const Icon(Icons.group_rounded, size: 18),
+        label: Text('$inCount'),
+      ),
+      if (_group) ...[
+        const SizedBox(width: 4),
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          icon: const Icon(Icons.more_vert_rounded),
+          onSelected: (v) {
+            if (v == 'leave') _confirmLeave();
+            if (v == 'off') _confirmOff();
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+                value: 'leave',
+                child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.logout_rounded),
+                    title: Text('Leave this wallet'))),
+            if (_isAdmin)
+              const PopupMenuItem(
+                  value: 'off',
+                  child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.power_settings_new_rounded),
+                      title: Text('Turn off for the group'))),
+          ],
+        ),
+      ],
+    ]);
+  }
+
+  Widget _voteCard(ColorScheme scheme, Map<String, dynamic> r) {
+    final who = _name((r['user_id'] as num).toInt());
+    final rid = (r['id'] as num).toInt();
+    return _card(
+      scheme,
+      tint: _accent(scheme),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.how_to_vote_rounded, color: _accent(scheme)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('$who asks to join',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          'Everyone who is in must say yes — ${r['yes']} of ${r['needed']} so far. '
+          'One no declines it.',
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _act(() => OurWalletService.vote(rid, false),
+                      done: 'You said no'),
+              child: const Text('No'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _act(() => OurWalletService.vote(rid, true),
+                      done: 'You said yes'),
+              child: const Text('Yes'),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _confirmCard(ColorScheme scheme, WalletEntry e) {
+    final what = e.opened
+        ? '${e.purpose?.label ?? 'Entry'} · ${walletMoney(e.amountCents)}'
+        : 'A locked entry';
+    return _card(
+      scheme,
+      tint: Colors.amber,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.verified_outlined, color: Colors.amber),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('${_name(e.authorId)} needs your ✓',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+            '$what${e.note.isEmpty ? '' : ' — ${e.note}'}\n'
+            "It says you owe the pot. It doesn't count until you agree.",
+            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _busy ? null : () => _confirm(e, false),
+              child: const Text("I don't agree"),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: _busy ? null : () => _confirm(e, true),
+              child: const Text('Confirm'),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _confirm(WalletEntry e, bool ok) => _act(() async {
+        await OurWalletService.confirm(e.id, ok);
+        return const <String, dynamic>{};
+      }, done: ok ? 'Confirmed' : 'Marked as not agreed');
+
+  Widget _balancesCard(ColorScheme scheme) {
+    final rows = <Widget>[
+      for (final e in _totals.potOwes.entries)
+        _balanceLine(scheme, Icons.call_received_rounded,
+            'The pot owes ${_name(e.key) == 'You' ? 'you' : _name(e.key)}', e.value),
+      for (final e in _totals.owesPot.entries)
+        _balanceLine(scheme, Icons.call_made_rounded,
+            '${_name(e.key)} ${_name(e.key) == 'You' ? 'owe' : 'owes'} the pot', e.value),
+    ];
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _sectionTitle(scheme, 'Who owes what'),
+        const SizedBox(height: 6),
+        ...rows,
+      ]),
+    );
+  }
+
+  Widget _balanceLine(ColorScheme scheme, IconData icon, String text, int cents) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Icon(icon, size: 18, color: _accent(scheme)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+          Text(walletMoney(cents), style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  Widget _entryRow(ColorScheme scheme, WalletEntry e) {
+    final replaced = _entries.any((x) => x.corrects == e.id);
+    final p = e.purpose;
+    final sign = p?.cashSign ?? 0;
+    final color = !e.opened
+        ? scheme.outline
+        : sign > 0
+            ? const Color(0xFF16A34A)
+            : sign < 0
+                ? const Color(0xFFDC2626)
+                : scheme.onSurfaceVariant;
+    final faded = replaced || e.isVoid || e.confirm == 'no';
+    final status = replaced
+        ? 'Corrected'
+        : e.isVoid
+            ? 'Cancelled'
+            : e.confirm == 'waiting'
+                ? 'Waiting for ${_name(e.taggedUserId) == 'You' ? 'your' : "${_name(e.taggedUserId)}'s"} ✓'
+                : e.confirm == 'no'
+                    ? '${_name(e.taggedUserId)} didn\'t agree'
+                    : e.corrects != null
+                        ? 'Correction'
+                        : null;
+    final who = p != null && p.hasMember && e.member != null ? _name(e.member) : null;
+    final title = !e.opened
+        ? 'Locked entry'
+        : [p?.label ?? 'Entry', ?who].join(' · ');
+    return Opacity(
+      opacity: faded ? 0.5 : 1,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: e.opened ? () => _entryActions(e) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(Radii.md),
+              ),
+              child: Icon(_iconFor(p, e.opened), color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        decoration: replaced ? TextDecoration.lineThrough : null)),
+                if (e.note.isNotEmpty)
+                  Text(e.note,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                Text(
+                  [
+                    _dateLabel(e.occurredAt),
+                    'by ${_name(e.authorId)}',
+                    ?status,
+                  ].join(' · '),
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            if (e.opened)
+              Text(
+                sign == 0 ? walletMoney(e.amountCents) : walletMoney(sign * e.amountCents, sign: true),
+                style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                    decoration: replaced ? TextDecoration.lineThrough : null),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  IconData _iconFor(WalletPurpose? p, bool opened) => !opened
+      ? Icons.lock_outline_rounded
+      : switch (p) {
+          WalletPurpose.contribution => Icons.savings_rounded,
+          WalletPurpose.income => Icons.south_west_rounded,
+          WalletPurpose.expense => Icons.shopping_bag_rounded,
+          WalletPurpose.advance => Icons.account_balance_wallet_outlined,
+          WalletPurpose.refund => Icons.replay_rounded,
+          WalletPurpose.loan => Icons.handshake_rounded,
+          WalletPurpose.repayment => Icons.task_alt_rounded,
+          null => Icons.receipt_long_rounded,
+        };
+
+  // ── add / correct ──────────────────────────────────────────────────────
+
+  Future<void> _addEntry({WalletEntry? correcting}) async {
+    final done = await showAdaptiveSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _EntrySheet(
+        kind: widget.kind,
+        ref: widget.ref,
+        me: _me,
+        members: _membersIn,
+        nameOf: _name,
+        spaceMembers: widget.spaceMembers,
+        correcting: correcting,
+        accent: _accent(Theme.of(context).colorScheme),
+      ),
+    );
+    if (done == true) {
+      if (mounted) {
+        showToast(context, correcting == null ? 'Added — the members see it' : 'Corrected',
+            type: ToastType.success);
+      }
+      _load(quiet: true);
+    }
+  }
+
+  void _entryActions(WalletEntry e) {
+    if (_entries.any((x) => x.corrects == e.id) || e.isVoid) return;
+    showAdaptiveSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.edit_rounded),
+            title: const Text('Correct this entry'),
+            subtitle: const Text('Nothing is deleted — a correction replaces it'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _addEntry(correcting: e);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.block_rounded),
+            title: const Text('Cancel this entry'),
+            subtitle: const Text('It stays in the history, crossed out'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final p = e.purpose;
+              if (p == null) return;
+              await _act(() async {
+                await OurWalletService.add(widget.kind, widget.ref,
+                    purpose: p,
+                    amountCents: e.amountCents,
+                    member: e.member,
+                    note: e.note,
+                    at: e.occurredAt,
+                    corrects: e.id,
+                    voided: true,
+                    spaceMembers: widget.spaceMembers);
+                return const <String, dynamic>{};
+              }, done: 'Entry cancelled');
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  // ── members, leaving, switching off ────────────────────────────────────
+
+  void _showMembers() {
+    final all = (_state?['members'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList()
+      ..sort((a, b) => (a['status'] == 'in' ? 0 : 1).compareTo(b['status'] == 'in' ? 0 : 1));
+    showAdaptiveSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('In this wallet',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            for (final m in all)
+              ListTile(
+                leading: Icon(
+                    m['status'] == 'in'
+                        ? Icons.check_circle_rounded
+                        : Icons.remove_circle_outline_rounded,
+                    color: m['status'] == 'in'
+                        ? Colors.green
+                        : Theme.of(ctx).colorScheme.outline),
+                title: Text(_name((m['user_id'] as num).toInt())),
+                subtitle: Text(m['status'] == 'in' ? 'In' : 'Out'),
+                trailing: _group &&
+                        _isAdmin &&
+                        m['status'] == 'in' &&
+                        (m['user_id'] as num).toInt() != _me
+                    ? TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _confirmRemove((m['user_id'] as num).toInt());
+                        },
+                        child: const Text('Remove'),
+                      )
+                    : null,
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _ask(String title, String body, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _confirmLeave() async {
+    if (!await _ask(
+        'Leave this wallet?',
+        "You won't see its entries or get its news. To come back, everyone "
+            'who is in must say yes.',
+        'Leave')) {
+      return;
+    }
+    await _act(() => OurWalletService.leave(widget.ref), done: 'You left the wallet');
+  }
+
+  Future<void> _confirmRemove(int uid) async {
+    final who = _name(uid);
+    if (!await _ask('Take $who out?',
+        '$who won\'t see the wallet any more. To come back, everyone who is in must say yes.',
+        'Take out')) {
+      return;
+    }
+    await _act(() => OurWalletService.remove(widget.ref, uid), done: '$who was taken out');
+  }
+
+  Future<void> _confirmOff() async {
+    if (!await _ask(
+        'Turn off Our Wallet Diary?',
+        'It disappears for everyone in the group. Nothing is lost — turn it on '
+            'again and it is all still there, with the same people in and out.',
+        'Turn off')) {
+      return;
+    }
+    await _act(() => OurWalletService.setEnabled(widget.ref, false),
+        done: 'Our Wallet Diary is off');
+  }
+
+  // ── small pieces ───────────────────────────────────────────────────────
+
+  Widget _card(ColorScheme scheme, {required Widget child, Color? tint}) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: tint == null
+              ? scheme.surfaceContainerLow
+              : Color.alphaBlend(tint.withValues(alpha: 0.10), scheme.surfaceContainerLow),
+          borderRadius: BorderRadius.circular(Radii.lg),
+          border: Border.all(
+              color: (tint ?? scheme.outlineVariant).withValues(alpha: tint == null ? 0.6 : 0.45)),
+        ),
+        child: child,
+      );
+
+  Widget _heroIcon(Color c, IconData icon) => Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(Radii.md),
+        ),
+        child: Icon(icon, color: c),
+      );
+
+  Widget _notice(ColorScheme scheme, IconData icon, String text,
+          {(String, VoidCallback)? action}) =>
+      _card(
+        scheme,
+        child: Row(children: [
+          Icon(icon, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: TextStyle(color: scheme.onSurfaceVariant))),
+          if (action != null) TextButton(onPressed: action.$2, child: Text(action.$1)),
+        ]),
+      );
+
+  Widget _sectionTitle(ColorScheme scheme, String t) => Text(t.toUpperCase(),
+      style: TextStyle(
+          color: _accent(scheme),
+          fontWeight: FontWeight.w800,
+          fontSize: 12,
+          letterSpacing: 1.1));
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  String _dateLabel(DateTime d) {
+    final now = DateTime.now();
+    final day = DateTime(d.year, d.month, d.day);
+    final today = DateTime(now.year, now.month, now.day);
+    if (day == today) return 'Today';
+    if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
+    return '${d.day} ${_months[d.month - 1]}${d.year == now.year ? '' : ' ${d.year}'}';
+  }
+}
+
+/// Add (or correct) an entry: what it was for, how much, who, a note, when.
+class _EntrySheet extends StatefulWidget {
+  final String kind;
+  final int ref;
+  final int? me;
+  final List<int> members;
+  final String Function(int?) nameOf;
+  final List<int>? spaceMembers;
+  final WalletEntry? correcting;
+  final Color accent;
+
+  const _EntrySheet({
+    required this.kind,
+    required this.ref,
+    required this.me,
+    required this.members,
+    required this.nameOf,
+    required this.spaceMembers,
+    required this.correcting,
+    required this.accent,
+  });
+
+  @override
+  State<_EntrySheet> createState() => _EntrySheetState();
+}
+
+class _EntrySheetState extends State<_EntrySheet> {
+  late WalletPurpose _purpose = widget.correcting?.purpose ?? WalletPurpose.contribution;
+  late final _amount = TextEditingController(
+      text: widget.correcting == null ? '' : _group((widget.correcting!.amountCents / 100).round().toString()));
+  late final _note = TextEditingController(text: widget.correcting?.note ?? '');
+  late int? _member = widget.correcting?.member ?? widget.me;
+  late DateTime _at = widget.correcting?.occurredAt ?? DateTime.now();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  static String _group(String digits) {
+    final b = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) b.write(',');
+      b.write(digits[i]);
+    }
+    return b.toString();
+  }
+
+  int? get _cents {
+    final d = _amount.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final v = int.tryParse(d);
+    return v == null || v <= 0 ? null : v * 100;
+  }
+
+  Future<void> _save() async {
+    final cents = _cents;
+    if (cents == null) {
+      setState(() => _error = 'Enter the amount');
+      return;
+    }
+    if (_purpose.hasMember && _member == null) {
+      setState(() => _error = 'Choose the member');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await OurWalletService.add(widget.kind, widget.ref,
+          purpose: _purpose,
+          amountCents: cents,
+          member: _purpose.hasMember ? _member : null,
+          note: _note.text,
+          at: _at,
+          corrects: widget.correcting?.id,
+          spaceMembers: widget.spaceMembers);
+      if (mounted) Navigator.pop(context, true);
+    } on WalletApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't save — try again");
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String get _memberLabel => switch (_purpose) {
+        WalletPurpose.contribution => 'Who put it in',
+        WalletPurpose.advance => 'Who paid',
+        WalletPurpose.refund => 'Refunded to',
+        WalletPurpose.loan => 'Lent to',
+        WalletPurpose.repayment => 'Who repaid',
+        _ => 'Member',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final willAsk = _purpose.needsTheirOk && _member != null && _member != widget.me;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.correcting == null ? 'Add to Our Wallet Diary' : 'Correct entry',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final p in WalletPurpose.values)
+                ChoiceChip(
+                  label: Text(p.label),
+                  selected: _purpose == p,
+                  selectedColor: widget.accent.withValues(alpha: 0.2),
+                  onSelected: (_) => setState(() => _purpose = p),
+                ),
+            ]),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+                TextInputFormatter.withFunction((old, v) {
+                  final digits = v.text.replaceAll(',', '');
+                  if (digits.isEmpty) return v.copyWith(text: '');
+                  final t = _group(digits);
+                  return TextEditingValue(
+                      text: t, selection: TextSelection.collapsed(offset: t.length));
+                }),
+              ],
+              decoration: const InputDecoration(
+                  labelText: 'Amount', suffixText: 'TZS', border: OutlineInputBorder()),
+            ),
+            if (_purpose.hasMember) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: widget.members.contains(_member) ? _member : null,
+                decoration: InputDecoration(
+                    labelText: _memberLabel, border: const OutlineInputBorder()),
+                items: [
+                  for (final m in widget.members)
+                    DropdownMenuItem(value: m, child: Text(widget.nameOf(m))),
+                ],
+                onChanged: (v) => setState(() => _member = v),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _note,
+              maxLength: 200,
+              decoration: const InputDecoration(
+                  labelText: 'Note (what it was for)', border: OutlineInputBorder()),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: _at,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now().add(const Duration(days: 1)),
+                );
+                if (d != null) setState(() => _at = DateTime(d.year, d.month, d.day, 12));
+              },
+              icon: const Icon(Icons.event_rounded),
+              label: Text('${_at.day}/${_at.month}/${_at.year}'),
+            ),
+            if (willAsk) ...[
+              const SizedBox(height: 10),
+              Text(
+                '${widget.nameOf(_member)} will be asked to confirm — it counts once they agree.',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(children: [
+              Icon(Icons.lock_rounded, size: 14, color: scheme.outline),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('Locked before it leaves your phone — only members can read it.',
+                    style: TextStyle(color: scheme.outline, fontSize: 12)),
+              ),
+            ]),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: TextStyle(color: scheme.error)),
+            ],
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(widget.correcting == null ? 'Save entry' : 'Save correction'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

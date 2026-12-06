@@ -396,16 +396,3 @@ class OurWalletService {
   static Future<void> confirm(int entryId, bool ok) =>
       _post('/entries/$entryId/confirm', {'ok': ok});
 }
-
-/// "TZS 1,250,000" from cents.
-String walletMoney(int cents, {bool sign = false}) {
-  final whole = (cents.abs() / 100).round();
-  final s = whole.toString();
-  final b = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
-    b.write(s[i]);
-  }
-  final pre = cents < 0 ? '−' : (sign && cents > 0 ? '+' : '');
-  return '${pre}TZS $b';
-}

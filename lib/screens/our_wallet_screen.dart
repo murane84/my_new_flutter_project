@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pochi/pochi.dart' as pochi;
 
 import '../e2ee/seal_ingress.dart';
 import '../services/contact_names.dart';
+import '../services/my_wallet_host.dart';
 import '../services/our_wallet_service.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/popup_shell.dart';
@@ -74,8 +76,31 @@ class _OurWalletViewState extends State<OurWalletView> {
   void initState() {
     super.initState();
     ourWalletEvents.addListener(_onEvent);
-    SealIngress.myUid().then((u) {
-      if (mounted) setState(() => _me = u);
+    pochi.store.addListener(_onMyWallet);
+  }
+
+  bool _started = false;
+  bool _hidden = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final accent = Theme.of(context).colorScheme.primary.toARGB32();
+    SealIngress.myUid().then((u) async {
+      if (u == null) return;
+      // The same money format and 👁 switch as My Wallet Diary: load this
+      // account's (without disturbing an open Wallet Diary layer).
+      try {
+        await ensureMyWalletLoaded(u, accent);
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _me = u;
+          _hidden = pochi.store.hideAmounts;
+        });
+      }
     });
     _load();
   }
@@ -83,8 +108,20 @@ class _OurWalletViewState extends State<OurWalletView> {
   @override
   void dispose() {
     ourWalletEvents.removeListener(_onEvent);
+    pochi.store.removeListener(_onMyWallet);
     super.dispose();
   }
+
+  void _onMyWallet() {
+    if (mounted && pochi.store.hideAmounts != _hidden) {
+      setState(() => _hidden = pochi.store.hideAmounts);
+    }
+  }
+
+  /// An amount as My Wallet Diary writes it ("585,000", "+5,000"), hidden
+  /// with its 👁.
+  String _money(int cents, {bool sign = false}) =>
+      _hidden ? pochi.hiddenAmount : pochi.money(cents, sign: sign);
 
   void _onEvent() {
     final e = ourWalletEvents.value;
@@ -378,7 +415,7 @@ class _OurWalletViewState extends State<OurWalletView> {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(walletMoney(cents),
+              child: Text(_money(cents),
                   style: TextStyle(
                       color: fg, fontWeight: FontWeight.w700, fontSize: 15)),
             ),
@@ -417,18 +454,36 @@ class _OurWalletViewState extends State<OurWalletView> {
               style: TextStyle(color: fg.withValues(alpha: 0.9), fontWeight: FontWeight.w600),
             ),
           ),
-          Icon(Icons.lock_rounded, color: fg.withValues(alpha: 0.7), size: 14),
+          // My Wallet Diary's 👁: one switch hides amounts in both.
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: _hidden ? 'Show amounts' : 'Hide amounts',
+            onPressed: () => pochi.store.toggleHideAmounts(),
+            icon: Icon(
+                _hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                color: fg.withValues(alpha: 0.85),
+                size: 20),
+          ),
         ]),
         const SizedBox(height: 6),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(walletMoney(t.cash),
+          child: Text(_money(t.cash),
               style: TextStyle(
                   color: fg, fontWeight: FontWeight.w800, fontSize: 30, height: 1.1)),
         ),
         const SizedBox(height: 12),
         Row(children: [stat('Collected', t.collected), stat('Spent', t.spent)]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Icon(Icons.lock_rounded, color: fg.withValues(alpha: 0.7), size: 12),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('Locked to the members — not even Aluta can read it',
+                style: TextStyle(color: fg.withValues(alpha: 0.75), fontSize: 11.5)),
+          ),
+        ]),
         if (t.locked > 0) ...[
           const SizedBox(height: 10),
           Text(
@@ -535,7 +590,7 @@ class _OurWalletViewState extends State<OurWalletView> {
 
   Widget _confirmCard(ColorScheme scheme, WalletEntry e) {
     final what = e.opened
-        ? '${e.purpose?.label ?? 'Entry'} · ${walletMoney(e.amountCents)}'
+        ? '${e.purpose?.label ?? 'Entry'} · ${_money(e.amountCents)}'
         : 'A locked entry';
     return _card(
       scheme,
@@ -605,7 +660,7 @@ class _OurWalletViewState extends State<OurWalletView> {
           Icon(icon, size: 18, color: _accent(scheme)),
           const SizedBox(width: 10),
           Expanded(child: Text(text)),
-          Text(walletMoney(cents), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(_money(cents), style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
       );
 
@@ -679,7 +734,7 @@ class _OurWalletViewState extends State<OurWalletView> {
             const SizedBox(width: 8),
             if (e.opened)
               Text(
-                sign == 0 ? walletMoney(e.amountCents) : walletMoney(sign * e.amountCents, sign: true),
+                sign == 0 ? _money(e.amountCents) : _money(sign * e.amountCents, sign: true),
                 style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.w700,

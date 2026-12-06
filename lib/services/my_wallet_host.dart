@@ -1,0 +1,33 @@
+import 'package:flutter/material.dart';
+import 'package:pochi/pochi.dart' as pochi;
+
+import 'haptics.dart';
+import 'pochi_wallet_names.dart';
+
+/// My Wallet Diary inside Aluta, for one account: its own saved money
+/// (`aluta_pochi_<id>`, carried by Aluta's encrypted backups), Aluta's lock,
+/// light / dark, haptics and shared wallet names. One place, so the Wallet
+/// Diary layer and Our Wallet Diary (which shares its money format and its
+/// 👁 hide-amounts switch) always set it up the same way.
+pochi.PochiHost myWalletHost(int uid,
+        {required int accent, VoidCallback? onExit}) =>
+    pochi.PochiHost(
+      storagePrefix: 'aluta_pochi_$uid',
+      ownLock: false,
+      title: 'My Wallet Diary',
+      tagline: 'Your money, privately',
+      defaultAccent: accent,
+      backupNudge: false,
+      exitLabel: 'Chats',
+      onExit: onExit,
+      walletNames: const AlutaWalletNames(),
+      ownThemeMode: false, // Aluta's global light / dark decides
+      tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
+    );
+
+/// Make sure this account's My Wallet Diary is loaded (for its 👁 switch and
+/// money format) without taking over a Wallet Diary layer already open.
+Future<void> ensureMyWalletLoaded(int uid, int accent) async {
+  if (pochi.Pochi.isOpenFor('aluta_pochi_$uid')) return;
+  await pochi.Pochi.open(myWalletHost(uid, accent: accent));
+}

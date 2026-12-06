@@ -138,6 +138,7 @@ import '../services/live_inbox.dart';
 import '../services/live_rooms_registry.dart';
 import '../services/group_meta.dart';
 import '../services/our_wallet_service.dart';
+import '../services/my_wallet_host.dart';
 import 'our_wallet_screen.dart';
 import '../services/telecom_service.dart';
 import '../utils/file_bytes.dart';
@@ -149,7 +150,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' as rp;
 // My Pochi (the money diary shared with Coin Diary). Prefixed: it exports
 // a `store` and other short names.
 import 'package:pochi/pochi.dart' as pochi;
-import '../services/pochi_wallet_names.dart';
 import '../widgets/swipe_action_tile.dart';
 import '../state/playback_state.dart';
 import '../state/unread_state.dart';

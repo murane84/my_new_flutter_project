@@ -637,7 +637,7 @@ List<Widget> _legalBody(BuildContext context, String raw) {
 // the backend CURRENT_POLICY_VERSION is bumped), update this content too.
 const String _privacy = '''
 Aluta — Privacy Policy
-Development / Beta build · Last updated: 26 November 2026
+Development / Beta build · Last updated: 6 December 2026
 
 Aluta is an app in active development, provided for early testing. Features and
 data practices change frequently, and it is not yet intended for public
@@ -681,6 +681,22 @@ information. It is a good-faith draft by the developer, not legal advice.
   plan date, reactions and comments you each add. Everything in a Space is visible
   to both members; there are no private-to-you entries. When you pin a plan for a
   reminder, its date is used to schedule a notification (see device data below).
+- My Wallet Diary: the money you record for yourself (wallets, entries, budgets,
+  regular payments, debts, notes, and what it reads from SMS, receipts and
+  statements you give it) is kept only on your device and in your own backups,
+  locked like your chats. Receipt pictures and statements are read on your phone
+  and not saved or uploaded. A wallet name you add that isn't in the list shares
+  only that name, its type and its colour, so others who use it can pick it too;
+  who uses which name is kept only as a scrambled code that can't be turned back
+  into you.
+- Our Wallet Diary: a shared money record for a group (turned on by its admins)
+  or for the two of you in Our Space. Amounts, notes and what each entry was for
+  are locked on your phone before they leave it — our server keeps only locked
+  copies it cannot read. To run it, the server sees who is in each wallet, who
+  added an entry and when, which member an entry names and whether they
+  confirmed it, and requests to join with their yes / no answers. Everyone in a
+  wallet sees all its entries. Aluta only keeps records; it never holds, sends or
+  moves money.
 - Contacts (only with your permission): to help you find friends, the app can
   read your address book and check which numbers belong to Aluta users; your saved
   contact names may be backed up privately so they show on your other devices.
@@ -738,7 +754,10 @@ and diary with, receive that content.
 5. Data retention and deletion
 Messages and shared media are kept so your history is available across devices,
 until you or the other participant delete them, or you delete your account.
-Stories expire after about 24 hours. Space and diary content (moments, playlist,
+Stories expire after about 24 hours. Our Wallet Diary entries are never
+deleted (a mistake is fixed with a correcting entry) and stay with the wallet's
+members, also after you leave it or delete your account (no longer under your
+name then); My Wallet Diary lives on your device. Space and diary content (moments, playlist,
 memories and plans, reactions and comments) is kept for both members until it is
 deleted or the bond is unpinned. Some shared-media bytes are short-lived and
 purged from the server after delivery. You can delete your account at any time

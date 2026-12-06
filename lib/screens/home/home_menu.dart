@@ -218,19 +218,8 @@ extension _HomeMenu on HomePageState {
     final accent = Theme.of(context).colorScheme.primary.toARGB32();
     return pochi.PochiPage(
       key: ValueKey('pochi-$uid'),
-      host: pochi.PochiHost(
-        storagePrefix: 'aluta_pochi_$uid',
-        ownLock: false,
-        title: 'My Wallet Diary',
-        tagline: 'Your money, privately',
-        defaultAccent: accent,
-        backupNudge: false,
-        exitLabel: 'Chats',
-        onExit: () => _setFriendLayer('circle'),
-        walletNames: const AlutaWalletNames(),
-        ownThemeMode: false, // Aluta's global light / dark decides
-        tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
-      ),
+      host: myWalletHost(uid,
+          accent: accent, onExit: () => _setFriendLayer('circle')),
     );
   }
 

@@ -229,6 +229,7 @@ extension _HomeMenu on HomePageState {
         onExit: () => _setFriendLayer('circle'),
         walletNames: const AlutaWalletNames(),
         ownThemeMode: false, // Aluta's global light / dark decides
+        tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
       ),
     );
   }

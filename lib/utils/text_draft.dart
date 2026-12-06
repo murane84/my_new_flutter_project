@@ -79,6 +79,10 @@ class TextDraft {
     TextDraft.forget(key, controllers.length);
   }
 
+  /// After [clear], a composer that stays open (Feedback) keeps drafting
+  /// what's typed next.
+  void reopen() => _done = false;
+
   /// The composer closes with its words and the PAGE sends them: keep the
   /// draft as it is now (so a failed send loses nothing) but stop saving;
   /// the page calls [forget] once the send worked.

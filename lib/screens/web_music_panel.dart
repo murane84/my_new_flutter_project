@@ -599,7 +599,8 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
       final bytes = await t.load();
       _currentBytes = bytes;
       _currentTitle = _cleanTitle(t.name);
-      SongInsights.instance.recordPlay(_currentTitle ?? '');
+      // A song only made ready after a reload isn't a play (yet).
+      if (autoplay) SongInsights.instance.recordPlay(_currentTitle ?? '');
       // Play from a fresh object URL. Switching a StreamAudioSource on
       // just_audio_web doesn't reliably swap the audio element (you keep
       // hearing the previous track), so each track gets its own blob URL and

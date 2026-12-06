@@ -112,6 +112,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     }
     _draft.clear();
     _msg.clear();
+    _draft.reopen(); // the screen stays: the next message drafts too
     setState(() {
       _rating = null;
       _area = null;

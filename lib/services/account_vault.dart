@@ -57,19 +57,17 @@ class AccountVault {
       if (key == null) return keep; // no key: nothing safe to keep (as before)
       final plain = await LocalBackupService.instance.vaultPayload();
       final older = keep[_vaultKey(uid)];
-      final box = await AesGcm.with256bits().encrypt(
-          utf8.encode(jsonEncode({
-            'p': base64Encode(plain),
-            // An older locked copy (not opened yet) rides inside: nothing lost.
-            'older': ?older,
-          })),
-          secretKey: key,
-          nonce: _random(12));
+      // The contents locked as they are (no extra encoding: on the web all
+      // of this shares ~5 MB of storage).
+      final box = await AesGcm.with256bits()
+          .encrypt(plain, secretKey: key, nonce: _random(12));
       keep[_vaultKey(uid)] = jsonEncode({
-        'v': 1,
+        'v': 2,
         'n': base64Encode(box.nonce),
         'c': base64Encode(box.cipherText),
         'm': base64Encode(box.mac.bytes),
+        // An older locked copy (not opened yet) rides along: nothing lost.
+        'older': ?older,
       });
     } catch (_) {/* sign-out goes on regardless */}
     return keep;
@@ -112,11 +110,9 @@ class AccountVault {
               nonce: base64Decode('${j['n']}'),
               mac: Mac(base64Decode('${j['m']}'))),
           secretKey: key);
-      final inner = jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
-      await LocalBackupService.instance
-          .applyVault(base64Decode('${inner['p']}'));
+      await LocalBackupService.instance.applyVault(clear);
       // The older copy last, so the newer one above wins where they differ.
-      final older = inner['older'];
+      final older = j['older'];
       if (older is String) await _openInto(older, key);
       return true;
     } catch (_) {

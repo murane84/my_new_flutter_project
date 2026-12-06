@@ -40,9 +40,10 @@
     }
   }
   async function list(h) {
-    files = {};
+    // Songs from a folder loaded earlier may still be queued: keep their
+    // handles; ids carry the folder's name so two folders never clash.
     var out = [];
-    await walk(h, '', out);
+    await walk(h, h.name + '/', out);
     out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
     return JSON.stringify({ name: h.name, files: out });
   }

@@ -399,16 +399,19 @@ class _LiquidPillRowState extends State<LiquidPillRow>
   // The pills change size as a choice moves (the lit one's label unfolds,
   // the old one's folds away), so for a moment after each change the lit
   // pill is measured every frame and the water follows it as it grows.
-  late final Ticker _follow = createTicker((elapsed) {
-    _measure();
-    if (elapsed > const Duration(milliseconds: 900)) _follow.stop();
-  });
+  // Made on the first change only (never in dispose: a ticker can't be
+  // created once the widget is leaving the tree).
+  Ticker? _follow;
 
   @override
   void didUpdateWidget(covariant LiquidPillRow old) {
     super.didUpdateWidget(old);
     if (old.selected != widget.selected) {
-      _follow
+      final t = _follow ??= createTicker((elapsed) {
+        _measure();
+        if (elapsed > const Duration(milliseconds: 900)) _follow?.stop();
+      });
+      t
         ..stop()
         ..start();
     }
@@ -416,7 +419,7 @@ class _LiquidPillRowState extends State<LiquidPillRow>
 
   @override
   void dispose() {
-    _follow.dispose();
+    _follow?.dispose();
     super.dispose();
   }
 

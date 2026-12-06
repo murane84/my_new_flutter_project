@@ -1,8 +1,23 @@
-💻 Use Aluta on up to 5 devices at once — signing in on one never signs you out of another.
-🔔 A new sign-in on your account is announced on your other devices. Tap the notice to see Linked devices and sign out anything that isn't you.
-📋 Linked devices now shows every device you're signed in on, with "Sign out all other devices".
-🔑 Changing your password signs out every other device.
-🔐 Signing out now fully signs this device out, and a signed-out device leaves at once.
-🎚️ Our Space Settings → Background has its own slider: Pattern strength for Default, Motif and Watermark, or Photo clarity for a photo, shared with your chats.
-🌙 The Default wallpaper pattern now gets softer or bolder with the strength slider too, in chats and Our Space.
-📱 On phones, the Our Space banner shows "104 days together" in full.
+💰 New: My Wallet Diary — the fourth page beside Harmony, Circle and Glow. Record what comes in and goes out, privately, on your device.
+🏦 Every Tanzanian bank and mobile-money wallet is in the list. Don't see yours? Add its name and others can pick it too (only the name, never your details).
+🧾 Paste an SMS or add a receipt, and the Wallet Diary reads it for you, with clean names and notes.
+👥 New: Our Wallet Diary for groups. An admin turns it on, everyone posts contributions and expenses, and every member sees the same record.
+🗳️ Left a group's wallet? Ask to rejoin, and everyone who's in says yes or no (requests close after 14 days).
+✅ A loan or debt put on someone counts only once they confirm it.
+💞 Our Space has its own Our Wallet Diary for the two of you, and it opens from your chat's menu too.
+🤝 Keep one with a friend from your chat once you both agree.
+📲 Friends on an older Aluta get an invite to update, telling them why, and so do group members when an admin turns the wallet on.
+🔒 Amounts and notes are locked on your phone before they leave it. Aluta only keeps records, and it never holds or moves money.
+👁️ One tap hides amounts in both Wallet Diaries.
+🐞 Something not right in a wallet? Report a problem right there, or hold an entry to report it. Our reply comes back in Help & feedback.
+📝 Half-typed entries are kept. "Continue entry" picks up where you left off, even after closing the app.
+🔐 Signing out keeps your Wallet Diary and chats locked on your device. They open again when you sign back in.
+🛡️ Your Wallet Diary is kept safe across updates. Nothing is lost if an update can't read something.
+💧 Choices and tabs now move like a drop of water, with a soft tick as they land, in My Wallet Diary too. On narrow phones the Harmony, Circle, Glow and Wallet Diary names fade in and out with it.
+💬 Chat bubbles have a soft, curved tail.
+✍️ Unsent words survive closing, calls, app restarts and updates, in chats (with the message you were replying to), Our Diary, time capsules, dedications, text status and Feedback.
+🎵 On the web (Chrome / Edge), music remembers your folder and where you were.
+📜 Our Privacy Policy explains how the Wallet Diary keeps your money private, how sign-out keeps your chats locked on your device, and what deleting your account removes.
+⌨️ On the web, tabs and choices work from the keyboard (Tab and Enter).
+🗑️ Deleting your account now also removes your feedback and your place in shared wallets.
+🌐 The web app starts cleanly, without a leftover loading screen.

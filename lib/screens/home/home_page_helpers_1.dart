@@ -540,7 +540,17 @@ extension _HomePageHelpers1 on HomePageState {
       case 'space':
         final from = int.tryParse('${p['from']}');
         final space = from == null ? null : _spaceWithFriend(from);
-        if (space != null) _openSpace(space);
+        if (space != null) {
+          _openSpace(space);
+        } else if (from != null) {
+          // Not an Our Space partner (e.g. "they're on the new Aluta now"
+          // after a Wallet Diary invite) → our chat.
+          _handleMessageTap({
+            'type': 'message',
+            'friend_id': '$from',
+            'sender_name': (p['from_name'] ?? '').toString(),
+          });
+        }
       case 'wallet':
         // Our Wallet Diary news → straight to that wallet's screen.
         final ref = int.tryParse('${p['wallet_ref']}');

@@ -669,13 +669,35 @@ def _invited_by_group(db: Session, place: _Place, to: int) -> bool:
 
 def _behind(db: Session, place: _Place, me: int) -> list:
     """Group members whose Aluta can't show Our Wallet Diary yet (they'd
-    never know it exists), and whether they've been invited to update."""
-    return [
-        {"user_id": u, "username": _name(db, u),
-         "invited": _invited_by_group(db, place, u)}
-        for u in place.group_members
-        if u != me and not _has_wallet(db, u)
-    ]
+    never know it exists), and whether they've been invited to update.
+    A group can hold 1024 people: two queries in all, not two per member."""
+    from models import UpdateNudge
+    others = [u for u in place.group_members if u != me]
+    if not others:
+        return []
+    installs = {r.user_id: r for r in db.query(AppInstall)
+                .filter(AppInstall.user_id.in_(others)).all()}
+    behind = [u for u in others
+              if not compat.build_supports(
+                  installs[u].build if u in installs else None, "our_wallet")]
+    if not behind:
+        return []
+    sent = {(n.to_user_id, n.version) for n in db.query(UpdateNudge)
+            .filter(UpdateNudge.to_user_id.in_(behind),
+                    UpdateNudge.from_user_id.in_(place.group_members)).all()}
+    names = {u.id: u.username for u in db.query(User).filter(User.id.in_(behind)).all()}
+    out = []
+    for u in behind:
+        inst = installs.get(u)
+        ver = WALLET_VERSION
+        if inst is not None and inst.version:
+            from routers.releases import newer_than
+            rel = newer_than(inst.slot or "", inst.version)
+            if rel:
+                ver = str(rel["version"])
+        out.append({"user_id": u, "username": names.get(u) or "Someone",
+                    "invited": (u, ver) in sent})
+    return out
 
 
 def _group_name_for_old_apps(place: _Place) -> str:

@@ -1997,7 +1997,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
             (Icons.verified_outlined, 'Nothing put on you without a ✓',
                 'An entry that says one of you owes the pot waits for that person to confirm it.'),
             (Icons.edit_rounded, 'Fix, never erase',
-                'Tap an entry to correct or cancel it. The old one stays in the history, crossed out.'),
+                'Tap an entry you added to correct or cancel it. The old one stays in the history, crossed out.'),
             (Icons.lock_rounded, 'Locked to the two of you',
                 'Amounts and notes are locked on your phone before they leave it — not even Aluta can read them.'),
           ],

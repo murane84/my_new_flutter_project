@@ -206,9 +206,10 @@ class _OurWalletViewState extends State<OurWalletView> {
     }
     if (!_enabled) return [_offCard(scheme)];
     if (!_amIn) return [_outCard(scheme)];
+    // Only entries still in force (not corrected or cancelled since).
     final waitingForMe = [
-      for (final e in _entries)
-        if (e.confirm == 'waiting' && e.taggedUserId == _me) e,
+      for (final e in WalletTotals.effective(_entries))
+        if (e.confirm == 'waiting' && e.taggedUserId == _me && !e.isVoid) e,
     ];
     final myVotes = [
       for (final r in (_state?['requests'] as List? ?? const []))
@@ -318,6 +319,14 @@ class _OurWalletViewState extends State<OurWalletView> {
             ),
           ),
         ],
+        if (_isAdmin && ((_state?['requests'] as List?)?.isNotEmpty ?? false)) ...[
+          const SizedBox(height: 10),
+          Text(
+            'As an admin you see the requests waiting, but only members who are '
+            'in vote on them.',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+          ),
+        ],
         const SizedBox(height: 16),
         if (req == null)
           FilledButton.icon(
@@ -338,6 +347,15 @@ class _OurWalletViewState extends State<OurWalletView> {
             icon: const Icon(Icons.undo_rounded),
             label: const Text('Withdraw request'),
           ),
+        // An admin keeps the group's switch even after leaving the wallet.
+        if (_isAdmin) ...[
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _busy ? null : _confirmOff,
+            icon: const Icon(Icons.power_settings_new_rounded, size: 18),
+            label: const Text('Turn off for the group'),
+          ),
+        ],
       ]),
     );
   }
@@ -617,7 +635,8 @@ class _OurWalletViewState extends State<OurWalletView> {
       opacity: faded ? 0.5 : 1,
       child: InkWell(
         borderRadius: BorderRadius.circular(Radii.md),
-        onTap: e.opened ? () => _entryActions(e) : null,
+        // Only who wrote it can correct or cancel it (the server agrees).
+        onTap: e.opened && e.authorId == _me ? () => _entryActions(e) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

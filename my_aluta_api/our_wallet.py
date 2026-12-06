@@ -341,6 +341,12 @@ def add_entry(db, w: OurWallet, author: int, payload: str,
         old = db.get(OurWalletEntry, int(corrects))
         if old is None or old.wallet_id != w.id:
             raise WalletError("The entry to correct is not in this wallet")
+        # Only who wrote it fixes it; anyone else says "I don't agree"
+        # (a tagged member) or asks the author — never crosses it out.
+        if old.author_id != author:
+            raise WalletError("Only the person who added it can correct it", 403)
+        if db.query(OurWalletEntry).filter(OurWalletEntry.corrects == old.id).first():
+            raise WalletError("This entry was already corrected — correct the newer one")
     confirm = "none"
     if tagged_user_id is not None:
         tagged_user_id = int(tagged_user_id)

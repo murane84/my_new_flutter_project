@@ -196,9 +196,13 @@ def test_entries_sealed_kept_and_corrected(db):
     w = group_on(db)
     a = ow.add_entry(db, w, ALICE, "🔒s1.abc")
     assert a.sealed
-    b = ow.add_entry(db, w, BOB, "🔒s1.def", corrects=a.id)
+    b = ow.add_entry(db, w, ALICE, "🔒s1.def", corrects=a.id)
     assert [e.id for e in ow.entries(db, w)] == [a.id, b.id]
     assert [e.id for e in ow.entries(db, w, after=a.id)] == [b.id]
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, CARO, "🔒s1.x", corrects=a.id)  # not her entry
+    with pytest.raises(ow.WalletError):
+        ow.add_entry(db, w, ALICE, "🔒s1.again", corrects=a.id)  # already corrected
     with pytest.raises(ow.WalletError):
         ow.add_entry(db, w, ALICE, "🔒bad")
     with pytest.raises(ow.WalletError):

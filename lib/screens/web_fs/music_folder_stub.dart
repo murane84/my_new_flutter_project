@@ -9,3 +9,15 @@ const bool folderPickSupported = false;
 Future<List<WebAudioEntry>> pickMusicFolder() async => const <WebAudioEntry>[];
 
 Future<List<WebAudioEntry>> pickMusicFiles() async => const <WebAudioEntry>[];
+
+/// Remembering a folder is a web (Chrome / Edge) thing.
+bool get savedFolderSupported => false;
+
+Future<SavedMusicFolder?> pickSavedFolder() async => null;
+
+Future<(SavedFolderState, String)> savedFolderState() async =>
+    (SavedFolderState.none, '');
+
+Future<SavedMusicFolder?> reopenSavedFolder() async => null;
+
+Future<void> forgetSavedFolder() async {}

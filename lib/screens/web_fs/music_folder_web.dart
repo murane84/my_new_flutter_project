@@ -1,6 +1,8 @@
 // ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:async';
+import 'dart:convert';
 import 'dart:html' as html;
+import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'music_folder_types.dart';
@@ -129,4 +131,92 @@ Future<Uint8List> _read(html.File f) {
       .listen((_) => c.completeError(StateError('Could not read file')));
   reader.readAsArrayBuffer(f);
   return c.future;
+}
+
+// ── A remembered folder (web/music_folder.js: File System Access API) ──────
+// Chrome / Edge can keep the folder you chose, so after a reload or an app
+// update your songs are there again. The handle lives in this browser's
+// IndexedDB only.
+
+@JS('alutaMusicDirSupported')
+external JSString? _dirSupported();
+
+@JS('alutaMusicDirPick')
+external JSPromise<JSString> _dirPick();
+
+@JS('alutaMusicDirState')
+external JSPromise<JSString> _dirState();
+
+@JS('alutaMusicDirReopen')
+external JSPromise<JSString> _dirReopen();
+
+@JS('alutaMusicDirRead')
+external JSPromise<JSUint8Array> _dirRead(JSString id);
+
+@JS('alutaMusicDirForget')
+external JSPromise<JSString> _dirForget();
+
+bool get savedFolderSupported {
+  try {
+    return _dirSupported()?.toDart == 'yes';
+  } catch (_) {
+    return false; // the script didn't load
+  }
+}
+
+SavedMusicFolder? _parse(String r) {
+  if (!r.startsWith('{')) return null;
+  try {
+    final m = jsonDecode(r) as Map<String, dynamic>;
+    final files = (m['files'] as List?) ?? const [];
+    return SavedMusicFolder((m['name'] ?? '').toString(), [
+      for (final f in files)
+        if (f is Map)
+          WebAudioEntry((f['name'] ?? '').toString(), () async {
+            final b = await _dirRead((f['id'] ?? '').toString().toJS).toDart;
+            return b.toDart;
+          }),
+    ]);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Pick a folder and remember it. Null: cancelled.
+Future<SavedMusicFolder?> pickSavedFolder() async {
+  try {
+    return _parse((await _dirPick().toDart).toDart);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<(SavedFolderState, String)> savedFolderState() async {
+  if (!savedFolderSupported) return (SavedFolderState.none, '');
+  try {
+    final r = (await _dirState().toDart).toDart;
+    if (r.startsWith('granted:')) {
+      return (SavedFolderState.granted, r.substring(8));
+    }
+    if (r.startsWith('prompt:')) {
+      return (SavedFolderState.needsTap, r.substring(7));
+    }
+  } catch (_) {}
+  return (SavedFolderState.none, '');
+}
+
+/// Open the remembered folder again (call from a tap if the browser needs
+/// to ask). Null: none remembered, or not allowed.
+Future<SavedMusicFolder?> reopenSavedFolder() async {
+  try {
+    return _parse((await _dirReopen().toDart).toDart);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> forgetSavedFolder() async {
+  try {
+    await _dirForget().toDart;
+  } catch (_) {}
 }

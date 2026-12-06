@@ -8,3 +8,14 @@ class WebAudioEntry {
   final String name;
   final Future<Uint8List> Function() load;
 }
+
+/// A music folder the browser remembers (Chrome / Edge): its name and songs.
+class SavedMusicFolder {
+  SavedMusicFolder(this.name, this.entries);
+  final String name;
+  final List<WebAudioEntry> entries;
+}
+
+/// What this browser remembers: nothing, a folder it may read now, or one it
+/// needs a tap to open again (the browser asks once).
+enum SavedFolderState { none, granted, needsTap }

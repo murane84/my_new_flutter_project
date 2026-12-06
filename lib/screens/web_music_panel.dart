@@ -43,6 +43,7 @@ import '../utils/radii.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../utils/keyboard.dart';
+import '../utils/prefs_now.dart';
 
 /// Web-only replacement for the native [MusicControls] panel.
 ///
@@ -120,10 +121,23 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
   final ScrollController _sheetScroll = ScrollController();
   static const double _rowExtent = 60;
 
+  // Chrome / Edge remember the music folder you chose (web/music_folder.js):
+  // after a reload or an update your songs come back, and the last one is
+  // ready where you left it (paused). Other browsers pick as before.
+  SavedFolderState _savedState = SavedFolderState.none;
+  String _savedName = '';
+  Timer? _lastTimer;
+  static const String _kLast = 'web_music_last_v1';
+
   @override
   void initState() {
     super.initState();
     _loadReleases();
+    unawaited(_restoreSavedFolder());
+    // Keep "where I was" fresh while playing (a reload / update lands here).
+    _lastTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_player.playing) _saveLast();
+    });
     _psSub = _player.playerStateStream.listen(_onPlayerState);
     _abSub = _player.positionStream.listen((pos) {
       // Feed the shared play clock — the lyrics sheet follows it.
@@ -342,6 +356,8 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
 
   @override
   void dispose() {
+    _saveLast();
+    _lastTimer?.cancel();
     _sheetScroll.dispose();
     _sheetGlow.dispose();
     _psSub?.cancel();
@@ -439,6 +455,12 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
     // otherwise an open/slow chooser would leave the panel "loading", which
     // disables the Queue add/folder buttons.
     final startEmpty = _queue.isEmpty;
+    if (savedFolderSupported) {
+      final f = await pickSavedFolder();
+      if (f == null || f.entries.isEmpty) return;
+      await _loadSaved(f, autoplayFirst: startEmpty);
+      return;
+    }
     final entries = await pickMusicFolder();
     if (entries.isEmpty) return;
     setState(() => _loading = true);
@@ -466,7 +488,107 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
     }
   }
 
-  Future<void> _playAt(int i) async {
+  // ── The remembered folder and "where I was" ─────────────────────────────
+
+  Future<void> _restoreSavedFolder() async {
+    final (state, name) = await savedFolderState();
+    if (!mounted) return;
+    if (state == SavedFolderState.granted) {
+      final f = await reopenSavedFolder();
+      if (!mounted || f == null || _queue.isNotEmpty) return;
+      await _loadSaved(f, resume: true);
+    } else if (state == SavedFolderState.needsTap) {
+      // The browser asks once after a restart: a tap opens it again.
+      setState(() {
+        _savedState = state;
+        _savedName = name;
+      });
+    }
+  }
+
+  Future<void> _reopenSaved() async {
+    final f = await reopenSavedFolder();
+    if (!mounted) return;
+    setState(() => _savedState = SavedFolderState.none);
+    if (f == null || f.entries.isEmpty) {
+      showToast(context,
+          'Couldn’t open “$_savedName” again — load your music folder once more',
+          type: ToastType.info);
+      return;
+    }
+    await _loadSaved(f, resume: true);
+  }
+
+  /// Queue a remembered folder's songs. [resume]: the last song played is
+  /// made ready (paused) where it stopped; [autoplayFirst]: a fresh pick
+  /// starts playing, as before.
+  Future<void> _loadSaved(SavedMusicFolder f,
+      {bool resume = false, bool autoplayFirst = false}) async {
+    setState(() => _loading = true);
+    try {
+      for (final e in f.entries) {
+        _queue.add(_WebTrack(e.name, e.load));
+      }
+      _queueRev.value++;
+      if (!mounted) return;
+      setState(() {});
+      if (resume) {
+        final last = _readLast();
+        final i = last == null
+            ? -1
+            : _queue.indexWhere((t) => t.name == last.$1);
+        if (i >= 0) {
+          await _playAt(i,
+              autoplay: false,
+              at: last!.$2 > 0 ? Duration(milliseconds: last.$2) : null);
+        }
+      } else if (autoplayFirst) {
+        await _playAt(0);
+      }
+      if (mounted && !resume) {
+        showToast(
+            context,
+            'Loaded ${f.entries.length} song${f.entries.length == 1 ? '' : 's'} '
+            '— they’ll be here next time too',
+            type: ToastType.info);
+      }
+    } catch (_) {
+      if (mounted) {
+        showToast(context, 'Could not load that folder',
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _saveLast() {
+    if (_index < 0 || _index >= _queue.length) return;
+    try {
+      prefsNow?.setString(
+          _kLast,
+          jsonEncode({
+            'name': _queue[_index].name,
+            'pos': _player.position.inMilliseconds,
+          }));
+    } catch (_) {}
+  }
+
+  (String, int)? _readLast() {
+    try {
+      final raw = prefsNow?.getString(_kLast);
+      if (raw == null) return null;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return (
+        (m['name'] ?? '').toString(),
+        (m['pos'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _playAt(int i, {bool autoplay = true, Duration? at}) async {
     if (i < 0 || i >= _queue.length) return;
     _index = i;
     _abA = null; // A-B points belong to the previous song
@@ -497,7 +619,9 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
       if (prev != null) revokeBlobUrl(prev);
       await _player.setVolume(_volume);
       await _player.setSpeed(_speed);
-      await _player.play();
+      if (at != null) await _player.seek(at);
+      if (autoplay) await _player.play();
+      _saveLast();
     } catch (_) {
       if (mounted) {
         showToast(context, 'Could not play ${t.name}', type: ToastType.error);
@@ -678,6 +802,9 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
   }
 
   void _clearQueue() {
+    // Cleared on purpose: don't bring these songs back next time.
+    unawaited(forgetSavedFolder());
+    prefsNow?.remove(_kLast);
     _player.stop();
     setState(() {
       _queue.clear();
@@ -1062,7 +1189,8 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
                     // Pill, like every search box (theme borders are 12 px boxes).
                     border: pillSearchBorder(scheme),
                     enabledBorder: pillSearchBorder(scheme),
-                    focusedBorder: pillSearchBorder(scheme, focused: true),
+                    focusedBorder: pillSearchBorder(scheme, focused: true),
+
                     // One compact height for every search pill (38 px, like Circle's).
                     isDense: true,
                     constraints: const BoxConstraints(minHeight: 38, maxHeight: 38),
@@ -1073,7 +1201,9 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
                     filled: true,
                     fillColor: scheme.surfaceContainerHighest
-                        .withValues(alpha: isDark ? 0.5 : 0.7),
+                        .withValues(alpha: isDark ? 0.5 : 0.7),
+
+
                   ),
                 ),
               ),
@@ -1140,6 +1270,14 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
                         ?.copyWith(color: widget.textColor),
                   ),
                   const SizedBox(height: 16),
+                  if (_savedState == SavedFolderState.needsTap) ...[
+                    FilledButton.icon(
+                      onPressed: _loading ? null : _reopenSaved,
+                      icon: const Icon(Icons.folder_open_rounded),
+                      label: Text('Open “$_savedName” again'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   FilledButton.icon(
                     onPressed: _loading ? null : _openFiles,
                     icon: const Icon(Icons.library_add_rounded),

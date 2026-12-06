@@ -8,6 +8,7 @@ import 'admin_api.dart';
 import 'admin_billing.dart';
 import 'admin_devices.dart';
 import 'admin_feedback.dart';
+import 'admin_wallet_names.dart';
 import 'admin_install.dart';
 import 'admin_overview.dart';
 import 'admin_users.dart';
@@ -61,6 +62,10 @@ const _groups = <_AdminGroup>[
         Icons.rate_review_rounded,
         badge: _feedbackBadge,
         badgeWord: 'new'),
+    // Wallet names people added in My Wallet Diary (hide anything bad).
+    _AdminPage('wallet_names', 'Wallet names',
+        Icons.account_balance_wallet_outlined,
+        Icons.account_balance_wallet_rounded),
   ]),
   _AdminGroup('Money', Icons.payments_outlined, Icons.payments_rounded, [
     _AdminPage('money', 'Overview', Icons.payments_outlined,
@@ -145,6 +150,7 @@ class _AdminShellState extends State<AdminShell> {
             onOpenDevices: () => _go('devices')),
         'devices' => AdminDevicesPage(onChanged: _loadMe),
         'feedback' => AdminFeedbackPage(onChanged: _loadMe),
+        'wallet_names' => const AdminWalletNamesPage(),
         'people' => const AdminUsersPage(),
         'money' => AdminBillingPage(onChanged: _loadMe),
         'payments' => AdminBillingPage(

@@ -1308,6 +1308,62 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
     return fb_out(f)
 
 
+# ── Shared wallet names (My Wallet Diary) ───────────────────────────────────
+# Names people add for wallets that aren't built in (a SACCOS, a VICOBA…),
+# offered to everyone (routers/pochi_names.py). Only the name, type and
+# colour — never who uses it. Hiding one takes it out of everyone's list;
+# people who already use it keep their own copy.
+
+class WalletNameUpdateIn(BaseModel):
+    hidden: bool
+
+
+def _wallet_name_out(n) -> dict:
+    return {
+        "id": n.id, "name": n.name, "kind": n.kind, "color": n.color,
+        "users": n.users or 0, "hidden": bool(n.hidden),
+        "created_at": n.created_at.isoformat() if n.created_at else None,
+    }
+
+
+@router.get("/wallet-names")
+def admin_wallet_names(q: Optional[str] = None, hidden: Optional[bool] = None,
+                       limit: int = 100,
+                       ctx: AdminCtx = Depends(admin_ctx),
+                       db: Session = Depends(get_db)):
+    from models import PochiWalletName
+    query = db.query(PochiWalletName)
+    if q and q.strip():
+        query = query.filter(PochiWalletName.name.ilike(f"%{q.strip()[:40]}%"))
+    if hidden is not None:
+        query = query.filter(PochiWalletName.hidden.is_(bool(hidden)))
+    rows = (query.order_by(PochiWalletName.created_at.desc())
+            .limit(max(1, min(limit, 300))).all())
+    shown = db.query(PochiWalletName).filter(
+        PochiWalletName.hidden.is_(False)).count()
+    hid = db.query(PochiWalletName).filter(
+        PochiWalletName.hidden.is_(True)).count()
+    return {"names": [_wallet_name_out(n) for n in rows],
+            "counts": {"shown": shown, "hidden": hid}}
+
+
+@router.post("/wallet-names/{name_id}")
+def admin_wallet_name_update(name_id: int, payload: WalletNameUpdateIn,
+                             ctx: AdminCtx = Depends(admin_ctx),
+                             db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import PochiWalletName
+    n = db.get(PochiWalletName, name_id)
+    if n is None:
+        raise HTTPException(404, "No such wallet name")
+    n.hidden = bool(payload.hidden)
+    _audit(db, "wallet_name_hidden" if n.hidden else "wallet_name_shown",
+           user_id=ctx.user.id, device_id=ctx.device.id, target=n.id,
+           ip=ctx.ip, detail={"name": n.name})
+    db.commit()
+    return _wallet_name_out(n)
+
+
 # ── Phase 2: user management ────────────────────────────────────────────────
 # Search → a person's card (profile, devices, last seen, storage, plan) and
 # four actions: reset sign-in, pause / un-pause, delete (7-day freeze, then

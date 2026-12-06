@@ -558,6 +558,8 @@ class _AdminAuditPageState extends State<AdminAuditPage> {
     'user_unpaused': 'Reactivated an account',
     'user_delete_scheduled': 'Account set to delete in 7 days',
     'user_restored': 'Restored an account',
+    'wallet_name_hidden': 'Hid a shared wallet name',
+    'wallet_name_shown': 'Showed a shared wallet name again',
     'tool_sweep_expired': 'Swept expired files',
     'tool_orphans_purged': 'Freed orphaned files',
     'tool_vacuum': 'Tidied the database',

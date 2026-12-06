@@ -23,6 +23,7 @@ import '../services/now_playing_presence.dart';
 import '../services/steady_listening.dart';
 import 'spinning_vinyl_ring.dart';
 import '../utils/toast_helper.dart';
+import '../utils/text_draft.dart';
 import '../utils/voice_rec.dart';
 import '../utils/time_utils.dart' show parseServerTime;
 import '../services/heart_lock.dart';
@@ -2798,6 +2799,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
       builder: (_) => _DiaryComposer(
         accent: _accent,
         myName: widget.myName,
+        // A fresh memory keeps its words if the sheet closes (not one
+        // seeded from a moment — that starts from the moment).
+        draftKey: fromMoment == null ? 'diary_$_id' : null,
         seedTitle: seedTitle,
         fromMomentThumb: fromThumb,
         fromMomentLabel: fromLabel,
@@ -2817,6 +2821,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     );
     if (!mounted) return;
     if (saved != null) {
+      if (fromMoment == null) TextDraft.forget('diary_$_id');
       showToast(
           context,
           fromMoment != null

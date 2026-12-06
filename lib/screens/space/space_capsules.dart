@@ -115,9 +115,18 @@ class _CapsuleComposeSheetState extends State<_CapsuleComposeSheet> {
   DateTime? _unlockAt;
   String _mode = 'message'; // 'message' | 'sync_listen'
   bool _sending = false;
+  // The message keeps its words if the sheet closes before it's sealed.
+  late final TextDraft _draft;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = TextDraft('capsule_${widget.spaceId}', [_msg]);
+  }
 
   @override
   void dispose() {
+    _draft.dispose();
     _msg.dispose();
     super.dispose();
   }
@@ -182,6 +191,7 @@ class _CapsuleComposeSheetState extends State<_CapsuleComposeSheet> {
     if (!mounted) return;
     setState(() => _sending = false);
     if (res != null) {
+      _draft.clear();
       showToast(context, 'Capsule sealed 💌', type: ToastType.success);
       Navigator.pop(context, true);
     } else {
@@ -345,6 +355,8 @@ class _DedicateComposeSheetState extends State<_DedicateComposeSheet> {
   String? _mood;
   final TextEditingController _noteCtrl = TextEditingController();
   bool _sending = false;
+  // The note keeps its words if the sheet closes before it's sent.
+  late final TextDraft _draft;
   final AudioRecorder _rec = AudioRecorder();
   bool _recording = false;
   String? _voicePath;
@@ -363,7 +375,14 @@ class _DedicateComposeSheetState extends State<_DedicateComposeSheet> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _draft = TextDraft('dedicate_${widget.spaceId}', [_noteCtrl]);
+  }
+
+  @override
   void dispose() {
+    _draft.dispose();
     _noteCtrl.dispose();
     _voiceTimer?.cancel();
     _rec.dispose();
@@ -522,6 +541,7 @@ class _DedicateComposeSheetState extends State<_DedicateComposeSheet> {
     if (!mounted) return;
     setState(() => _sending = false);
     if (res != null) {
+      _draft.clear();
       showToast(context, 'Dedication sent 💝', type: ToastType.success);
       Navigator.pop(context, true);
     } else {

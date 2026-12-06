@@ -450,27 +450,62 @@ class _ChatPageState extends State<ChatPage>
   String get _draftKey => 'draft_$_convKey';
 
   // Restore the unsent draft for this conversation (survives leaving the chat
-  // or the app). Only fills an empty composer so it never clobbers live typing.
+  // or the app, and app updates) — the words, and the message being replied
+  // to. Only fills an empty composer so it never clobbers live typing.
   Future<void> _loadDraft() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final d = prefs.getString(_draftKey) ?? '';
-      if (d.isNotEmpty && _ctrl.text.isEmpty && mounted) {
+      final r = prefs.getString('${_draftKey}_reply');
+      if (!mounted) return;
+      var changed = false;
+      if (d.isNotEmpty && _ctrl.text.isEmpty) {
         _ctrl.text = d;
         _ctrl.selection = TextSelection.collapsed(offset: d.length);
-        setState(() {});
+        changed = true;
       }
+      if (r != null && r.isNotEmpty && _replyTo == null) {
+        final m = jsonDecode(r);
+        if (m is Map) {
+          _replyTo = Map<String, dynamic>.from(m);
+          changed = true;
+        }
+      }
+      if (changed) setState(() {});
     } catch (_) {}
   }
 
   Future<void> _saveDraft() async {
+    // Read everything BEFORE any await: this also runs from dispose(), after
+    // which the controller is gone.
+    final t = _ctrl.text;
+    final reply = _replyTo;
+    String? replyJson;
+    if (reply != null) {
+      // Only the plain fields (what the reply bar and the quote show).
+      final plain = <String, dynamic>{
+        for (final e in reply.entries)
+          if (e.value == null ||
+              e.value is String ||
+              e.value is num ||
+              e.value is bool)
+            e.key: e.value,
+      };
+      try {
+        replyJson = jsonEncode(plain);
+      } catch (_) {}
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
-      final t = _ctrl.text;
       if (t.trim().isEmpty) {
         await prefs.remove(_draftKey);
       } else {
         await prefs.setString(_draftKey, t);
+      }
+      if (replyJson == null) {
+        await prefs.remove('${_draftKey}_reply');
+      } else {
+        await prefs.setString('${_draftKey}_reply', replyJson);
       }
       Drafts.changed(); // the Circle tile shows / drops "Draft:"
     } catch (_) {}

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/device_report.dart';
 import '../utils/popup_shell.dart';
 import '../utils/toast_helper.dart';
+import '../utils/text_draft.dart';
 import 'api_service.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
@@ -24,6 +25,8 @@ class FeedbackScreen extends StatefulWidget {
 
 class _FeedbackScreenState extends State<FeedbackScreen> {
   final _msg = TextEditingController();
+  // What you were writing stays if you leave before sending.
+  late final TextDraft _draft;
   late String _kind = widget.initialKind;
   String? _area;
   int? _rating;
@@ -54,11 +57,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
+    _draft = TextDraft('feedback', [_msg]);
     _loadMine();
   }
 
   @override
   void dispose() {
+    _draft.dispose();
     _msg.dispose();
     super.dispose();
   }
@@ -105,6 +110,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       showToast(context, err, type: ToastType.error);
       return;
     }
+    _draft.clear();
     _msg.clear();
     setState(() {
       _rating = null;

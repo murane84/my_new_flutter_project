@@ -230,7 +230,10 @@ class _DiaryComposer extends StatefulWidget {
   final String? seedTitle; // prefill (e.g. a kept moment's caption)
   final String? fromMomentThumb; // small preview of the moment being expanded
   final String? fromMomentLabel; // banner label when seeded from a moment
+  /// Where unsent words are kept (null: editing — the entry is the copy).
+  final String? draftKey;
   const _DiaryComposer({
+    this.draftKey,
     required this.accent,
     this.existing,
     this.myName,
@@ -250,6 +253,7 @@ class _DiaryComposerState extends State<_DiaryComposer> {
   DateTime? _date;
   bool _pinned = false;
   String _font = ''; // the author's chosen typeface for this memory
+  TextDraft? _draft;
 
   @override
   void initState() {
@@ -262,10 +266,13 @@ class _DiaryComposerState extends State<_DiaryComposer> {
     _date = DateTime.tryParse((e?['plan_date'] ?? '').toString());
     _pinned = e?['pinned'] == true;
     _font = (e?['font'] ?? '').toString();
+    final k = widget.draftKey;
+    if (e == null && k != null) _draft = TextDraft(k, [_title, _body]);
   }
 
   @override
   void dispose() {
+    _draft?.dispose();
     _title.dispose();
     _body.dispose();
     super.dispose();
@@ -295,6 +302,8 @@ class _DiaryComposerState extends State<_DiaryComposer> {
     final planDate = _planMode && _date != null
         ? DateFormat('yyyy-MM-dd').format(_date!)
         : '';
+    // The page sends it; the draft stays until that worked.
+    _draft?.handOff();
     Navigator.pop(context, {
       'kind': _planMode ? 'plan' : 'memory',
       'title': title.isEmpty ? '' : title,

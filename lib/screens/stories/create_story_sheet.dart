@@ -20,6 +20,7 @@ import 'status_audience_sheet.dart';
 import '../../services/status_privacy.dart';
 import '../../widgets/edge_scroll_row.dart';
 import '../../utils/motion.dart';
+import '../../utils/text_draft.dart';
 import '../../utils/radii.dart';
 import '../../utils/adaptive_sheet.dart';
 import '../../utils/depth.dart';
@@ -1453,10 +1454,13 @@ class _TextStoryPageState extends State<_TextStoryPage> {
   bool _posting = false;
   bool _showEmoji = false; // inline emoji panel (text stays visible above it)
   final FocusNode _textFocus = FocusNode();
+  // The words stay if the page closes before posting.
+  late final TextDraft _draft;
 
   @override
   void initState() {
     super.initState();
+    _draft = TextDraft('story_text', [_text]);
     // Live-resize the text as it grows/shrinks.
     _text.addListener(_onChanged);
   }
@@ -1466,6 +1470,7 @@ class _TextStoryPageState extends State<_TextStoryPage> {
   @override
   void dispose() {
     _text.removeListener(_onChanged);
+    _draft.dispose();
     _text.dispose();
     _textFocus.dispose();
     super.dispose();
@@ -1524,6 +1529,7 @@ class _TextStoryPageState extends State<_TextStoryPage> {
       _toast('Could not post status');
       return;
     }
+    _draft.clear();
     widget.onPosted();
     Navigator.pop(context);
   }

@@ -10,12 +10,14 @@ POST /our-wallet/group/{cid}/members/{uid}/remove          admins only
 POST /our-wallet/group/{cid}/request          ask to (re)join
 POST /our-wallet/requests/{rid}/withdraw
 POST /our-wallet/requests/{rid}/vote          {yes}        members who are in
-GET  /our-wallet/{kind}/{ref}/entries?after=  entries (sealed as sent)
+GET  /our-wallet/{kind}/{ref}/entries?after=  entries (always sealed)
 POST /our-wallet/{kind}/{ref}/entries         {payload, tagged_user_id?, needs_ok?, corrects?}
 POST /our-wallet/entries/{eid}/confirm        {ok}         the tagged member
 
 Every change tells the members who are in, by socket (`our_wallet` event)
-and push. A push never carries amounts or notes — only who did what and
+and push. How a join request ended (accepted, declined, or ran out of time
+after 14 days) is told once to the requester and the members — when a vote
+or someone leaving decides it, or by the hourly check (announce_due_once). A push never carries amounts or notes — only who did what and
 where to open: the app opens that group's (or Our Space's) wallet screen.
 """
 from typing import Optional
@@ -96,9 +98,11 @@ class _Place:
         self.group_members = group_members or []
 
 
-def _group(db: Session, cid: int, me: int, create: bool = True) -> _Place:
+def _group(db: Session, cid: int, me: Optional[int], create: bool = True) -> _Place:
+    """A group's wallet seen by [me] (a member). me=None: by the server
+    itself (the hourly check), no membership needed."""
     conv = cc.get_conversation(db, cid)
-    if not conv or not conv.is_group or not cc.is_member(db, cid, me):
+    if not conv or not conv.is_group or (me is not None and not cc.is_member(db, cid, me)):
         raise HTTPException(status_code=404, detail="Group not found")
     w = ow.ensure(db, "group", str(cid)) if create else ow.find(db, "group", str(cid))
     members = cc.member_ids(db, cid)
@@ -108,7 +112,7 @@ def _group(db: Session, cid: int, me: int, create: bool = True) -> _Place:
     if not title.startswith("🔒s1."):
         title = title[:80]
     return _Place(w, "group", {u: str(cid) for u in members}, title,
-                  cc.is_admin(db, cid, me), members)
+                  me is not None and cc.is_admin(db, cid, me), members)
 
 
 def _space(db: Session, sid: int, me: int) -> _Place:
@@ -166,11 +170,15 @@ def _name(db: Session, uid: int) -> str:
     return (u.username if u else None) or "Someone"
 
 
-def _tell(db: Session, place: _Place, who: User, event: str, line: str,
+def _tell(db: Session, place: _Place, who: Optional[User], event: str, line: str,
           to: Optional[set] = None, extra: Optional[dict] = None) -> None:
-    """Socket + push to the members who are in (or [to]), never [who]."""
+    """Socket + push to the members who are in (or [to]), never [who].
+    who=None: news from Aluta itself (a request that ran out of time)."""
     targets = set(to) if to is not None else ow.members_in(db, place.wallet)
-    targets.discard(who.id)
+    if who is not None:
+        targets.discard(who.id)
+    from_id = who.id if who is not None else 0
+    from_name = (who.username or "") if who is not None else ""
     for uid in targets:
         ref = place.open_ref.get(uid)
         if ref is None:
@@ -180,8 +188,8 @@ def _tell(db: Session, place: _Place, who: User, event: str, line: str,
             "kind": place.kind,
             "ref": ref,
             "wallet_id": place.wallet.id,
-            "from_id": who.id,
-            "from_username": who.username or "",
+            "from_id": from_id,
+            "from_username": from_name,
             "line": line,
             **(extra or {}),
         }
@@ -198,9 +206,10 @@ def _tell(db: Session, place: _Place, who: User, event: str, line: str,
                 "wallet_kind": place.kind,
                 "wallet_ref": ref,
                 "wallet_event": event,
-                "from_id": str(who.id),
-                "from_name": who.username or "",
             }
+            if who is not None:  # → the phone-book name on the phone
+                push["from_id"] = str(from_id)
+                push["from_name"] = from_name
             if place.kind == "group":
                 push["conversation_id"] = ref
                 push["group_title"] = place.title or "Your group"
@@ -213,6 +222,57 @@ def _tell(db: Session, place: _Place, who: User, event: str, line: str,
                 send_push_to_user(uid, push)
             except Exception:
                 pass
+
+
+def _announce(db: Session, place: _Place, by: Optional[User] = None) -> None:
+    """Tell the requester and the members how each ended request went —
+    once (told_at). Votes, leaving and the hourly check all come here."""
+    for r in ow.to_announce(db, place.wallet.id):
+        who = _name(db, r.user_id)
+        members = ow.members_in(db, place.wallet) - {r.user_id}
+        if r.state == "accepted":
+            mine = f"You're in {TITLE} — everyone said yes"
+            theirs = f"{who} joined {TITLE} — everyone said yes"
+        elif r.state == "declined":
+            mine = f"Your request to join {TITLE} was declined"
+            theirs = f"{who}'s request to join {TITLE} was declined"
+        else:  # expired
+            mine = (f"Your request to join {TITLE} ran out of time — not everyone "
+                    f"answered within {ow.REQUEST_DAYS} days. You can ask again.")
+            theirs = (f"{who}'s request to join {TITLE} ran out of time — not "
+                      f"everyone answered within {ow.REQUEST_DAYS} days")
+        extra = {"request_id": r.id}
+        # From the person whose action decided it; from Aluta when time did.
+        sender = by if r.state != "expired" else None
+        _tell(db, place, sender, r.state, mine, to={r.user_id}, extra=extra)
+        _tell(db, place, sender, r.state, theirs, to=members, extra=extra)
+        ow.mark_told(db, r)
+    db.commit()
+
+
+def announce_due_once() -> int:
+    """Hourly (main.py): requests whose 14 days ran out, and any ended
+    request nobody was told about, are announced. Returns how many."""
+    from database import SessionLocal
+    db = SessionLocal()
+    n = 0
+    try:
+        ids = {r.wallet_id for r in ow.to_announce(db)}
+        db.commit()
+        for wid in ids:
+            w = db.get(OurWallet, wid)
+            if w is None or w.kind != "group":
+                continue
+            try:
+                place = _group(db, int(w.ref), None)
+            except HTTPException:
+                continue  # the group is gone
+            before = len(ow.to_announce(db, wid))
+            _announce(db, place)
+            n += before
+        return n
+    finally:
+        db.close()
 
 
 def _state(db: Session, place: _Place, me: int) -> dict:
@@ -288,6 +348,7 @@ def leave(cid: int, db: Session = Depends(get_db),
         _fail(e)
     db.commit()
     _tell(db, place, me, "left", f"{me.username or 'A member'} left {TITLE}")
+    _announce(db, place, me)  # a request they were the last answer for may have passed
     return _state(db, place, me.id)
 
 
@@ -304,6 +365,7 @@ def remove_member(cid: int, uid: int, db: Session = Depends(get_db),
     db.commit()
     _tell(db, place, me, "removed", f"{_name(db, uid)} was taken out of {TITLE}",
           to=ow.members_in(db, place.wallet) | {uid})
+    _announce(db, place, me)
     return _state(db, place, me.id)
 
 
@@ -347,6 +409,7 @@ def withdraw(rid: int, db: Session = Depends(get_db),
         ow.withdraw(db, req, me.id)
     except ow.WalletError as e:
         _fail(e)
+    ow.mark_told(db, req)  # nothing to announce
     db.commit()
     return _state(db, place, me.id)
 
@@ -360,13 +423,7 @@ def vote(rid: int, body: VoteIn, db: Session = Depends(get_db),
     except ow.WalletError as e:
         _fail(e)
     db.commit()
-    if req.state in ("accepted", "declined"):
-        who = _name(db, req.user_id)
-        everyone = ow.members_in(db, place.wallet) | {req.user_id}
-        line = (f"{who} joined {TITLE} — everyone said yes" if req.state == "accepted"
-                else f"{who}'s request to join {TITLE} was declined")
-        _tell(db, place, me, req.state, line, to=everyone,
-              extra={"request_id": req.id})
+    _announce(db, place, me)
     return _state(db, place, me.id)
 
 

@@ -153,6 +153,32 @@ def test_expires_after_14_days_never_auto_approved(db):
     assert not ow.is_in(db, w, CARO)
 
 
+def test_every_ended_request_is_announced_once(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    ow.leave(db, w, DAN) if ow.is_in(db, w, DAN) else None
+    req = ow.request_join(db, w, CARO)
+    ow.vote(db, req, ALICE, True)
+    req.expires_at = ow._now() - timedelta(seconds=1)
+    due = ow.to_announce(db)
+    assert [r.id for r in due] == [req.id] and req.state == "expired"
+    ow.mark_told(db, req)
+    assert ow.to_announce(db) == []
+    # Decided because the last voter left: announced too.
+    ow.leave(db, w, BOB)
+    req2 = ow.request_join(db, w, DAN)
+    ow.vote(db, req2, ALICE, True)
+    assert req2.state == "accepted" and [r.id for r in ow.to_announce(db)] == [req2.id]
+
+
+def test_withdrawn_needs_no_news(db):
+    w = group_on(db)
+    ow.leave(db, w, CARO)
+    req = ow.request_join(db, w, CARO)
+    ow.withdraw(db, req, CARO)
+    assert ow.to_announce(db) == [] and req.told_at is not None
+
+
 def test_one_open_request_at_a_time_and_withdraw(db):
     w = group_on(db)
     ow.leave(db, w, CARO)

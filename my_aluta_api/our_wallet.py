@@ -285,6 +285,34 @@ def evaluate(db, req: OurWalletJoinRequest) -> str:
     return req.state
 
 
+def to_announce(db, wallet_id: Optional[int] = None) -> list:
+    """Requests that ended but nobody was told yet: decides the open ones
+    whose 14 days are up first. Withdrawn ones need no news (marked told)."""
+    q = db.query(OurWalletJoinRequest).filter(OurWalletJoinRequest.state == "open",
+                                             OurWalletJoinRequest.expires_at <= _now())
+    if wallet_id is not None:
+        q = q.filter(OurWalletJoinRequest.wallet_id == wallet_id)
+    for r in q.all():
+        evaluate(db, r)
+    q = db.query(OurWalletJoinRequest).filter(OurWalletJoinRequest.state != "open",
+                                             OurWalletJoinRequest.told_at.is_(None))
+    if wallet_id is not None:
+        q = q.filter(OurWalletJoinRequest.wallet_id == wallet_id)
+    out = []
+    for r in q.order_by(OurWalletJoinRequest.id).all():
+        if r.state == "withdrawn":
+            r.told_at = _now()
+        else:
+            out.append(r)
+    db.flush()
+    return out
+
+
+def mark_told(db, req: OurWalletJoinRequest) -> None:
+    req.told_at = _now()
+    db.flush()
+
+
 def _recheck_open_requests(db, w: OurWallet) -> None:
     """Someone left: a request they were the last 'yes' for may now pass."""
     for r in (db.query(OurWalletJoinRequest)

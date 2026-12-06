@@ -1857,3 +1857,6 @@ class OurWalletJoinRequest(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+    # When the requester and the members were told how it ended (accepted,
+    # declined, expired). Null on a decided request = still to announce.
+    told_at = Column(DateTime(timezone=True), nullable=True)

@@ -103,6 +103,19 @@ async def lifespan(app: FastAPI):
                 pass
             await asyncio.sleep(300)
     _morning_task = asyncio.create_task(_morning_loop())
+    # Our Wallet Diary: join requests whose 14 days ran out are announced to
+    # the requester and the members (routers/our_wallet.py).
+    async def _wallet_loop():
+        from routers.our_wallet import announce_due_once
+        while True:
+            try:
+                await asyncio.to_thread(announce_due_once)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            await asyncio.sleep(3600)
+    _wallet_task = asyncio.create_task(_wallet_loop())
     # Hourly media housekeeping: expired chat files / videos / songs leave the
     # server (24 h rule), and a log alarm fires if storage gets high. Before
     # this, the sweep only ran when someone uploaded, so quiet weeks hoarded.
@@ -142,6 +155,7 @@ async def lifespan(app: FastAPI):
         _capsule_task.cancel()
         _heart_task.cancel()
         _morning_task.cancel()
+        _wallet_task.cancel()
         _media_task.cancel()
         _mutual_task.cancel()
 

@@ -273,6 +273,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.1"
+  coin_core:
+    dependency: "direct main"
+    description:
+      path: "../CoinDiary/packages/coin_core"
+      relative: true
+    source: path
+    version: "0.1.0"
   collection:
     dependency: transitive
     description:
@@ -614,6 +621,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.1"
+  flutter_localizations:
+    dependency: transitive
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   flutter_native_splash:
     dependency: "direct main"
     description:
@@ -932,10 +944,10 @@ packages:
     dependency: "direct main"
     description:
       name: intl
-      sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
+      sha256: "3df61194eb431efc39c4ceba583b95633a403f46c9fd341e550ce0bfa50e9aa5"
       url: "https://pub.dev"
     source: hosted
-    version: "0.20.3"
+    version: "0.20.2"
   intl_phone_field:
     dependency: "direct main"
     description:
@@ -1456,6 +1468,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
+  pochi:
+    dependency: "direct main"
+    description:
+      path: "../CoinDiary/packages/pochi"
+      relative: true
+    source: path
+    version: "0.1.0"
   posix:
     dependency: transitive
     description:

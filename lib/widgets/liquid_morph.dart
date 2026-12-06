@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 
 /// Aluta's "water drop" move for a lit pill / key going from one choice to
 /// the next. Instead of sliding as a rigid block, the pill behaves like a
@@ -391,8 +392,33 @@ class LiquidPillRow extends StatefulWidget {
   State<LiquidPillRow> createState() => _LiquidPillRowState();
 }
 
-class _LiquidPillRowState extends State<LiquidPillRow> {
+class _LiquidPillRowState extends State<LiquidPillRow>
+    with SingleTickerProviderStateMixin {
   Rect? _target;
+
+  // The pills change size as a choice moves (the lit one's label unfolds,
+  // the old one's folds away), so for a moment after each change the lit
+  // pill is measured every frame and the water follows it as it grows.
+  late final Ticker _follow = createTicker((elapsed) {
+    _measure();
+    if (elapsed > const Duration(milliseconds: 900)) _follow.stop();
+  });
+
+  @override
+  void didUpdateWidget(covariant LiquidPillRow old) {
+    super.didUpdateWidget(old);
+    if (old.selected != widget.selected) {
+      _follow
+        ..stop()
+        ..start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _follow.dispose();
+    super.dispose();
+  }
 
   void _measure() {
     if (!mounted) return;

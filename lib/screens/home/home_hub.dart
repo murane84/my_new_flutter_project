@@ -851,7 +851,9 @@ extension _HomeHub on HomePageState {
           children: [
             AnimatedContainer(
               key: pillKey,
-              duration: Motion.quick,
+              // In step with the label unfolding (below) on tight phones.
+              duration: compact ? _FoldLabel.duration : Motion.quick,
+              curve: Curves.easeInOutCubic,
               padding: EdgeInsets.symmetric(
                   horizontal: showLabel ? 12 : 9, vertical: 7),
               decoration: BoxDecoration(
@@ -893,20 +895,32 @@ extension _HomeHub on HomePageState {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon,
-                      size: showLabel ? 15 : 17,
-                      color: active ? scheme.primary : idleFg),
-                  if (showLabel) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? scheme.onSurface : idleFg,
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: showLabel ? 15 : 17),
+                    duration: _FoldLabel.duration,
+                    curve: Curves.easeInOutCubic,
+                    builder: (_, size, _) => Icon(icon,
+                        size: size, color: active ? scheme.primary : idleFg),
+                  ),
+                  // Tight phones: the label unfolds and fades in as the
+                  // water arrives, fades and folds away as it leaves.
+                  _FoldLabel(
+                    shown: showLabel,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              active ? FontWeight.w800 : FontWeight.w600,
+                          color: active ? scheme.onSurface : idleFg,
+                        ),
+                      ),
                     ),
                   ),
-                  ],
                 ],
               ),
             ),
@@ -1135,4 +1149,65 @@ class _CircleFlip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SectionSwitch(
       forward: forward, rippleFrom: rippleFrom, child: child);
+}
+
+/// A label that unfolds (its width grows from nothing) and then fades in —
+/// and, going away, fades out first and then folds away. Used by the phone's
+/// layer pills so a name never snaps in or out while the water moves.
+class _FoldLabel extends StatefulWidget {
+  const _FoldLabel({required this.shown, required this.child});
+  final bool shown;
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 560);
+
+  @override
+  State<_FoldLabel> createState() => _FoldLabelState();
+}
+
+class _FoldLabelState extends State<_FoldLabel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: _FoldLabel.duration, value: widget.shown ? 1 : 0);
+  // Width over the first 70 %, the words over the last 55 % — so going away
+  // (played backwards) the words fade first and the space folds after.
+  late final Animation<double> _width = CurvedAnimation(
+      parent: _c, curve: const Interval(0, 0.7, curve: Curves.easeInOutCubic));
+  late final Animation<double> _fade = CurvedAnimation(
+      parent: _c, curve: const Interval(0.45, 1, curve: Curves.easeOut));
+
+  @override
+  void didUpdateWidget(covariant _FoldLabel old) {
+    super.didUpdateWidget(old);
+    if (old.shown == widget.shown) return;
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce) {
+      _c.value = widget.shown ? 1 : 0;
+    } else if (widget.shown) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => _c.value == 0
+            ? const SizedBox.shrink()
+            : ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: _width.value,
+                  child: Opacity(opacity: _fade.value, child: child),
+                ),
+              ),
+        child: widget.child,
+      );
 }

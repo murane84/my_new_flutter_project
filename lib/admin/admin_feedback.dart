@@ -231,7 +231,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         ],
       ),
     );
-    ctl.dispose();
+    // Not disposed here: the dialog's field is still on screen while it
+    // fades out (as in _reply, the controller is simply let go).
     if (text == null || text.trim().isEmpty) return;
     await _update(f, status: 'done', reply: text.trim());
   }
@@ -677,7 +678,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                             const Color(0xFF7C4DFF),
                             onTap: () => _copyForClaude([f])),
                         // Fixed: the reply and Done together, one notification.
-                        if (status != 'done')
+                        if (status != 'done' && f['kind'] != 'praise')
                           _action(p, 'Resolved…', Icons.task_alt_rounded,
                               const Color(0xFF00C853),
                               onTap: () => _resolve(f)),

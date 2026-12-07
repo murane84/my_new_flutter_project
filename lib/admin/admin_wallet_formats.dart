@@ -209,7 +209,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
       ),
     );
     final reply = note.text.trim();
-    note.dispose();
+    // (Not disposed: the dialog's field is still fading out.)
     if (ok != true || !mounted) return;
     try {
       final r = await _api.post('/admin/api/wallet-formats/reports/$fp/resolve',

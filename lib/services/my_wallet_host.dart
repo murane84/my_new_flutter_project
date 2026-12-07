@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pochi/pochi.dart' as pochi;
 
 import '../screens/wallet_report_sheet.dart';
+import '../screens/stories/camera_capture.dart' show capturePhoto;
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
 import 'receipt_reader.dart';
@@ -34,7 +36,18 @@ pochi.PochiHost myWalletHost(int uid,
       // "Scan receipt" and statement PDFs on Windows and Android (read on
       // this device by the system's own text recognition).
       receipts: alutaReceiptReader(),
+      // On the web, a paper receipt is photographed with Aluta's own camera
+      // (webcams too) and read in the browser.
+      camera: kIsWeb ? _webCamera : null,
     );
+
+Future<({List<int> bytes, String name})?> _webCamera() async {
+  final ctx = receiptPickerContext();
+  if (ctx == null || !ctx.mounted) return null;
+  final x = await capturePhoto(ctx);
+  if (x == null) return null;
+  return (bytes: await x.readAsBytes(), name: x.name.isEmpty ? 'receipt.jpg' : x.name);
+}
 
 /// Make sure this account's My Wallet Diary is loaded (for its 👁 switch and
 /// money format) without taking over a Wallet Diary layer already open.

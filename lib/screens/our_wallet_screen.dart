@@ -1,4 +1,5 @@
 import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pochi/pochi.dart' as pochi;
@@ -14,6 +15,7 @@ import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
 import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
+import 'stories/camera_capture.dart' show capturePhoto;
 import 'wallet_report_sheet.dart';
 
 /// A shared-wallet entry filled in from a receipt or a money message (sent
@@ -1568,13 +1570,25 @@ class _EntrySheetState extends State<_EntrySheet> {
   /// filled in — amount, who / reference, date, and paid vs received.
   Future<void> _fillFromReceipt() async {
     if (_reading) return;
-    final f = await chooseOneReceipt();
-    if (f == null || !mounted) return;
-    setState(() => _reading = true);
     ParsedMessage? money;
-    try {
-      money = await WalletForward.moneyFrom(file: f);
-    } catch (_) {}
+    if (kIsWeb) {
+      // The web: Aluta's camera, read in this browser.
+      final x = await capturePhoto(context);
+      if (x == null || !mounted) return;
+      setState(() => _reading = true);
+      try {
+        final text = await pochi.readReceiptBytes(
+            await x.readAsBytes(), x.name.isEmpty ? 'receipt.jpg' : x.name);
+        if (text != null) money = await WalletForward.moneyFrom(text: text);
+      } catch (_) {}
+    } else {
+      final f = await chooseOneReceipt();
+      if (f == null || !mounted) return;
+      setState(() => _reading = true);
+      try {
+        money = await WalletForward.moneyFrom(file: f);
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() => _reading = false);
     if (money == null) {
@@ -1682,7 +1696,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             // A paper receipt in hand: photograph it (or pick the file) and
             // the entry fills itself in.
-            if (receiptReaderAvailable)
+            if (receiptReaderAvailable || kIsWeb)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -1692,7 +1706,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2))
-                      : Icon(receiptCameraAvailable
+                      : Icon(receiptCameraAvailable || kIsWeb
                           ? Icons.photo_camera_outlined
                           : Icons.receipt_long_outlined),
                   label: Text(_reading ? 'Reading the receipt…' : 'Scan a receipt'),

@@ -70,6 +70,12 @@
     });
   };
 
+  // A photo taken by the app hosting Coin Diary (Aluta's own camera):
+  // it becomes the chosen image, read next by coinDiaryReadPicked.
+  window.coinDiaryUsePhoto = function (bytes, name) {
+    picked = [new File([bytes], name || 'receipt.jpg', { type: 'image/jpeg' })];
+  };
+
   async function prepare(file) {
     const bmp = await createImageBitmap(file);
     const scale = bmp.width < 1400 ? 2 : 1;

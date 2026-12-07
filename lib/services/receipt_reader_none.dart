@@ -14,7 +14,12 @@ bool get receiptReaderAvailable => false;
 
 Future<String?> readMoneyText(String path) async => null;
 
-void setReceiptPickerContext(BuildContext? Function()? find) {}
+BuildContext? Function()? _pickerContext;
+
+/// Where Aluta's camera is shown for a receipt photo (Home).
+void setReceiptPickerContext(BuildContext? Function()? find) => _pickerContext = find;
+
+BuildContext? receiptPickerContext() => _pickerContext?.call();
 
 Future<File?> chooseOneReceipt({bool camera = false}) async => null;
 

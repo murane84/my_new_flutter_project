@@ -42,6 +42,8 @@ bool get receiptCameraAvailable => _reader?.canTakePhoto ?? false;
 /// Where the Android "Take a photo / Choose files" question is shown (Home).
 void setReceiptPickerContext(BuildContext? Function()? find) => _pickerContext = find;
 
+BuildContext? receiptPickerContext() => _pickerContext?.call();
+
 /// The text of a receipt photo or PDF at [path], read on this device (null
 /// when it can't be read here, or the PDF has a password).
 Future<String?> readMoneyText(String path) async {

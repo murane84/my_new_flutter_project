@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pochi/pochi.dart' as pochi;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../screens/api_service.dart';
 import '../screens/wallet_report_sheet.dart';
@@ -41,6 +42,10 @@ pochi.PochiHost myWalletHost(int uid,
       // shared once 5 agree, no one disagreeing, within 30 days.
       shareLearnedFormat: (f) => ApiService().shareLearnedFormat(f),
       fetchLearnedFormats: () => ApiService().learnedFormats(),
+      // "Verify with TRA" and other links: the browser.
+      openLink: (url) async {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      },
       // Signed out earlier on this phone? Its Wallet Diary was locked away
       // then — open it and put it back before it loads.
       beforeOpen: () => WalletVault.restore(uid),

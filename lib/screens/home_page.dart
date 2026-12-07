@@ -1259,6 +1259,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _appForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      // My Wallet Diary: a look change waiting to be saved is written now.
+      pochi.Pochi.flush();
       _bgSince ??= DateTime.now();
       _awaySince ??= DateTime.now();
     }
@@ -4420,6 +4422,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   Future<void> _signOutFromGate() async {
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
+    pochi.Pochi.flush(); // a look change still waiting goes in first
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.
@@ -5235,6 +5238,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     if (confirmed != true) return;
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
+    pochi.Pochi.flush(); // a look change still waiting goes in first
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.

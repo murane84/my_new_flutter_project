@@ -620,7 +620,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text((f['message'] ?? '').toString(),
+          // A format sent from the Wallet Diary reads as what it is, not
+          // as its redacted shape (<WORDS:3> <AMT> …).
+          Text(
+              '${f['context'] ?? ''}'.startsWith('unread format')
+                  ? ('${f['context']}'.contains('receipt')
+                      ? 'A receipt your Wallet Diary couldn\'t read yet — its format (no names, numbers or amounts)'
+                      : 'A message your Wallet Diary couldn\'t read yet — its format (no names, numbers or amounts)')
+                  : (f['message'] ?? '').toString(),
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 13.5, color: scheme.onSurface)),

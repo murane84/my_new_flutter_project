@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind, parseMessage, parseReceipt;
+import 'package:coin_core/coin_core.dart'
+    show ParsedMessage, SmsKind, parseMessage, parseReceipt, parseUnknownMoneySms;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pochi/pochi.dart' as pochi;
 
@@ -122,7 +123,9 @@ class WalletForward {
       t = (await readMoneyText(copy.path))?.trim() ?? '';
     }
     if (t.isEmpty) return null;
-    for (final p in [parseReceipt(t), parseMessage(t)]) {
+    // Known formats first; then a money message in a new format (its
+    // amount beside "Sent" / "Umepokea", never the balance).
+    for (final p in [parseReceipt(t), parseMessage(t), parseUnknownMoneySms(t)]) {
       if (p != null &&
           p.amountCents != null &&
           (p.kind == SmsKind.income ||

@@ -8,3 +8,5 @@ bool canReadAsReceipts(List<String> paths) => false;
 bool offerSharedReceipts(List<String> paths) => false;
 
 bool get receiptReaderAvailable => false;
+
+Future<String?> readMoneyText(String path) async => null;

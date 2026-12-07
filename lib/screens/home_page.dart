@@ -4,13 +4,20 @@ import 'dart:math';
 
 import 'link_ozilane_screen.dart';
 import 'message_search_screen.dart';
+import 'dart:io' show File;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/foundation.dart'
-    show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform, ValueListenable;
+    show
+        compute,
+        kIsWeb,
+        kReleaseMode,
+        defaultTargetPlatform,
+        TargetPlatform,
+        ValueListenable;
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
@@ -55,6 +62,7 @@ import 'api_service.dart';
 import '../services/device_report.dart';
 import '../e2ee/seal_directory.dart';
 import '../e2ee/seal_media.dart';
+import '../e2ee/seal_messenger.dart' show SealPeerAway;
 import '../e2ee/seal_ingress.dart';
 import '../e2ee/seal_handover.dart';
 import '../services/app_updater.dart';
@@ -79,6 +87,8 @@ import '../services/fcm_service.dart';
 import '../widgets/reply_banner.dart';
 import '../services/download_manager.dart';
 import '../services/receipt_reader.dart';
+import '../utils/image_compress.dart';
+import 'share_destinations_sheet.dart';
 import '../services/share_inbox.dart';
 import '../services/wallet_forward.dart';
 import '../services/contact_names.dart';
@@ -3726,121 +3736,217 @@ class HomePageState extends rp.ConsumerState<HomePage>
         'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'bmp'
       }.contains(p.split('.').last.toLowerCase());
 
-  /// Something was shared into Aluta: Circle (send in a chat), Harmony (pin
-  /// to Our Space) or Wallet Diary (read as receipts / a statement).
-  /// Dismissing it keeps the Circle banner, so nothing is lost.
+  static const _shareVideoExts = {'mp4', 'mov', 'm4v', 'webm', 'mkv', '3gp'};
+
+  /// Something was shared into Aluta (a bank / mobile-money receipt, a
+  /// photo, a PDF): tick where it goes — chats and groups (Circle), Our
+  /// Space (Harmony), My Wallet Diary — one place or several at once.
+  /// Dismissing keeps the Circle banner, so nothing is lost.
   Future<void> _askShareDestination() async {
     final paths = List<String>.from(ShareInbox.instance.pending);
     if (paths.isEmpty || !mounted) return;
-    final n = paths.length;
-    final photosOnly = paths.every(_isImagePath);
-    final harmonyOk = _spaces.isNotEmpty && (photosOnly || n == 1);
-    final walletOk = _myUserId != null && canReadAsReceipts(paths);
-    final scheme = Theme.of(context).colorScheme;
-    Widget option(BuildContext ctx, String value, IconData icon, String title,
-            String sub, bool on) =>
-        ListTile(
-          enabled: on,
-          leading: CircleAvatar(
-            backgroundColor:
-                on ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-            child: Icon(icon,
-                color: on ? scheme.onPrimaryContainer : scheme.outline),
-          ),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(sub),
-          onTap: on ? () => Navigator.pop(ctx, value) : null,
-        );
-    final choice = await showAdaptiveSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                  n == 1 ? 'Where should this go?' : 'Where should these $n files go?',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            ),
-            option(ctx, 'circle', Icons.forum_rounded, 'Circle',
-                'Send in a chat or a group', true),
-            option(
-                ctx,
-                'harmony',
-                Icons.favorite_rounded,
-                'Harmony',
-                harmonyOk
-                    ? 'Pin to Our Space as a moment'
-                    : _spaces.isEmpty
-                        ? 'No Our Space yet'
-                        : 'Photos go together; other files one at a time',
-                harmonyOk),
-            option(
-                ctx,
-                'wallet',
-                Icons.account_balance_wallet_rounded,
-                'Wallet Diary',
-                walletOk
-                    ? 'Read as receipts or a bank statement'
-                    : 'Only photos, screenshots and PDFs',
-                walletOk),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+    final me = _myUserId;
+    final t = await showShareDestinations(
+      context,
+      fileCount: paths.length,
+      friends: [for (final f in _allFriends) if ('${f['id']}' != '$me') f],
+      groups: _groups,
+      spaces: _spaces,
+      myUserId: me,
+      harmonyBlocked: _spaces.isEmpty ? 'No Our Space yet' : null,
+      walletBlocked: me == null
+          ? 'Sign in first'
+          : canReadAsReceipts(paths)
+              ? null
+              : 'Only photos, screenshots and PDFs',
     );
     if (!mounted) return;
-    switch (choice) {
-      case 'harmony':
-        await _shareToHarmony(paths);
-      case 'wallet':
-        _shareToWallet(paths);
-      default: // Circle, or dismissed: the banner — tap a chat to send.
-        setState(() {});
+    if (t == null || t.count == 0) {
+      setState(() {}); // the banner stays: tap a chat to send
+      return;
     }
+    // Just one chat and nothing else: open it with its usual preview
+    // (edit the photo, write a caption).
+    if (t.count == 1 && t.spaces.isEmpty && !t.wallet && t.caption.isEmpty) {
+      _sendShareTo(
+          friend: t.friends.isEmpty ? null : t.friends.first,
+          group: t.groups.isEmpty ? null : t.groups.first);
+      return;
+    }
+    ShareInbox.instance.clear();
+    await _deliverShare(paths, t);
   }
 
-  Future<void> _shareToHarmony(List<String> paths) async {
-    var space = _spaces.length == 1 ? _spaces.first : null;
-    if (space == null) {
-      space = await showAdaptiveSheet<Map<String, dynamic>>(
+  /// Sends the shared files to every chat, group and Our Space ticked, in
+  /// one go (🔒 locked for each chat exactly as the chat screen would), then
+  /// opens My Wallet Diary to read them when it was ticked.
+  Future<void> _deliverShare(List<String> paths, ShareTargets t) async {
+    final files = <({List<int> bytes, String name, String mime, String type})>[];
+    for (final p in paths) {
+      try {
+        List<int> bytes = await File(p).readAsBytes();
+        var name = p.split(RegExp(r'[\\/]')).last;
+        final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+        var mime = _shareMime(ext);
+        final type = _isImagePath(p)
+            ? 'image'
+            : _shareVideoExts.contains(ext)
+                ? 'video'
+                : 'file';
+        // Big photos go smaller, as from the chat composer.
+        if (type == 'image' && ext != 'gif' && bytes.length > kPhotoCompressOver) {
+          try {
+            final c = await compute(compressPhotoForUpload, Uint8List.fromList(bytes));
+            if (c.isNotEmpty && c.length < bytes.length) {
+              bytes = c;
+              mime = compressedPhotoMime(c);
+              final dot = name.lastIndexOf('.');
+              name = '${dot > 0 ? name.substring(0, dot) : name}'
+                  '.${mime == 'image/png' ? 'png' : 'jpg'}';
+            }
+          } catch (_) {}
+        }
+        files.add((bytes: bytes, name: name, mime: mime, type: type));
+      } catch (_) {}
+    }
+    final places = t.friends.length + t.groups.length + t.spaces.length;
+    var ok = 0, failed = 0;
+    String? why;
+    if (places > 0 && files.isNotEmpty && mounted) {
+      final done = ValueNotifier<int>(0);
+      final total = places;
+      unawaited(showDialog<void>(
         context: context,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Which Our Space?',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            ),
-            for (final s in _spaces)
-              ListTile(
-                leading: const Icon(Icons.favorite_rounded),
-                title: Text(deriveSpaceName(s, _myUserId)),
-                onTap: () => Navigator.pop(ctx, s),
+        barrierDismissible: false,
+        builder: (_) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 20),
+              Expanded(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: done,
+                  builder: (_, i, _) => Text('Sending… ${i + 1 > total ? total : i + 1} of $total'),
+                ),
               ),
-            const SizedBox(height: 8),
-          ]),
+            ]),
+          ),
         ),
-      );
+      ));
+      Future<void> toChat(int receiver, int? conversation) async {
+        var allSent = true;
+        for (var i = 0; i < files.length; i++) {
+          final f = files[i];
+          try {
+            final sent = await ApiService().sendMediaTo(
+              receiver,
+              f.bytes,
+              type: f.type,
+              filename: f.name,
+              mime: f.mime,
+              content: i == 0 ? t.caption : '',
+              conversationId: conversation,
+            );
+            if (sent == null) allSent = false;
+          } catch (e) {
+            allSent = false;
+            if (e is SealPeerAway) {
+              why = "someone isn't signed in to Aluta right now";
+            }
+          }
+        }
+        allSent ? ok++ : failed++;
+      }
+
+      for (final f in t.friends) {
+        final id = int.tryParse('${f['id']}');
+        if (id != null) await toChat(id, null);
+        done.value++;
+      }
+      for (final g in t.groups) {
+        final id = int.tryParse('${g['id']}');
+        if (id != null) await toChat(0, id);
+        done.value++;
+      }
+      for (final s in t.spaces) {
+        final sid = (s['id'] as num?)?.toInt();
+        var allPinned = sid != null;
+        for (final f in files) {
+          if (sid == null) break;
+          // Photos, videos and PDFs become moments (other files can't).
+          final kind = f.type == 'image'
+              ? (f.mime == 'image/gif' ? 'gif' : 'photo')
+              : f.type == 'video'
+                  ? 'video'
+                  : f.mime == 'application/pdf'
+                      ? 'file'
+                      : '';
+          if (kind.isEmpty) {
+            allPinned = false;
+            why ??= 'only photos, videos and PDFs can be pinned to Our Space';
+            continue;
+          }
+          try {
+            final url = await ApiService().uploadSpaceMedia(sid, f.bytes,
+                filename: f.name,
+                mime: f.mime,
+                kind: kind == 'photo' || kind == 'gif' ? 'image' : kind);
+            final saved = url == null
+                ? null
+                : await ApiService().addMoment(sid,
+                    kind: kind,
+                    ref: url,
+                    // A file's moment reads its name when no words came with it.
+                    caption: t.caption.isNotEmpty
+                        ? t.caption
+                        : kind == 'file'
+                            ? f.name
+                            : null);
+            if (saved == null) allPinned = false;
+          } catch (_) {
+            allPinned = false;
+          }
+        }
+        allPinned ? ok++ : failed++;
+        done.value++;
+      }
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      done.dispose();
+      if (t.spaces.isNotEmpty) _loadSpaces();
     }
-    if (space == null || !mounted) return; // the banner stays
-    ShareInbox.instance.clear();
-    _setFriendLayer('harmony');
-    await _openSpace(space, sharedFiles: paths);
+    if (!mounted) return;
+    if (places > 0) {
+      showToast(
+          context,
+          failed == 0
+              ? (ok == 1 ? 'Sent' : 'Sent to $ok places')
+              : 'Sent to $ok of ${ok + failed}${why != null ? ' — $why' : ' — check your connection'}',
+          type: failed == 0 ? ToastType.success : ToastType.error);
+    }
+    // Last: My Wallet Diary opens and reads them (each receipt is checked
+    // there before it's recorded).
+    if (t.wallet && offerSharedReceipts(paths)) {
+      _openLayerFresh('pochi');
+      pochi.Pochi.scanShared();
+    }
   }
 
-  /// Read shared photos / PDFs in My Wallet Diary, like "Scan receipt".
-  void _shareToWallet(List<String> paths) {
-    if (!offerSharedReceipts(paths)) return;
-    ShareInbox.instance.clear();
-    _openLayerFresh('pochi');
-    pochi.Pochi.scanShared();
-  }
+  static String _shareMime(String ext) => switch (ext) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'gif' => 'image/gif',
+        'webp' => 'image/webp',
+        'heic' || 'heif' => 'image/heic',
+        'bmp' => 'image/bmp',
+        'pdf' => 'application/pdf',
+        'mp4' || 'm4v' => 'video/mp4',
+        'mov' => 'video/quicktime',
+        'webm' => 'video/webm',
+        '3gp' => 'video/3gpp',
+        'mkv' => 'video/x-matroska',
+        _ => 'application/octet-stream',
+      };
 
   void _onContactsChanged() {
     if (mounted) setState(() {});

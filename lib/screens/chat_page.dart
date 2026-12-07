@@ -68,7 +68,11 @@ import '../utils/chat_background.dart';
 import '../utils/bubble_theme.dart';
 import '../utils/romantic_pattern.dart';
 import '../services/media_store.dart';
+import 'package:coin_core/coin_core.dart' show ParsedMessage;
+
+import '../services/our_wallet_service.dart';
 import '../services/wallet_forward.dart';
+import 'our_wallet_screen.dart';
 import 'package:photo_manager/photo_manager.dart';
 import '../widgets/chat_wallpaper_sheet.dart';
 import 'package:photo_view/photo_view.dart';
@@ -3335,6 +3339,48 @@ class _ChatPageState extends State<ChatPage>
     return mime == 'application/pdf' || name.endsWith('.pdf');
   }
 
+  /// This group's (or, in a DM, our) Our Wallet Diary is on and I'm in it.
+  bool get _sharedWalletReady {
+    final s = _isGroup
+        ? OurWalletService.groupStates.value[widget.conversationId]
+        : OurWalletService.pairStates.value[widget.friendId];
+    return s != null && s['enabled'] == true && s['am_in'] == true;
+  }
+
+  /// A receipt (photo / PDF) or money message → an entry in the shared
+  /// wallet, filled in for the person to check and save.
+  Future<void> _addToSharedWallet(Map<String, dynamic> msg) async {
+    final type = (msg['message_type'] ?? 'text').toString();
+    ParsedMessage? money;
+    try {
+      if (type == 'text') {
+        money = await WalletForward.moneyFrom(
+            text: _stripQuote((msg['content'] as String?) ?? ''));
+      } else {
+        final rel = (msg['media_url'] as String?) ?? '';
+        if (rel.isEmpty) return;
+        showToast(context, 'Reading the receipt…');
+        final url = fullMediaUrl(rel);
+        // 🔒 A sealed file is opened on this phone first.
+        final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+        if (f != null) money = await WalletForward.moneyFrom(file: f);
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    if (money == null) {
+      showToast(context, "Couldn't find an amount in it — add it by hand in the wallet",
+          type: ToastType.info);
+    }
+    final prefill = money == null ? null : WalletEntryPrefill.fromParsed(money);
+    if (_isGroup) {
+      await openGroupWallet(context, widget.conversationId!,
+          groupTitle: widget.groupTitle, prefill: prefill);
+    } else {
+      await openPairWallet(context, widget.friendId,
+          name: _livePeerLabel, prefill: prefill);
+    }
+  }
+
   Future<void> _sendToWalletDiary(Map<String, dynamic> msg) async {
     final type = (msg['message_type'] ?? 'text').toString();
     if (type == 'text') {
@@ -4523,6 +4569,16 @@ class _ChatPageState extends State<ChatPage>
             Navigator.pop(ctx);
             _sendToWalletDiary(msg);
           }, short: 'Wallet'),
+        // …or into this group's / our shared Our Wallet Diary.
+        if (!deleted && !isHeart && _sharedWalletReady && _walletCanTake(msg))
+          _MenuAction(
+              'sharedwallet',
+              Icons.groups_2_rounded,
+              _isGroup ? 'Add to the group’s wallet' : 'Add to our Wallet Diary',
+              () {
+            Navigator.pop(ctx);
+            _addToSharedWallet(msg);
+          }, short: 'Our wallet'),
         // Make it my status (text, photo/video/GIF, song — never a heart).
         if (_canShareAsStatus(msg))
           _MenuAction('status', Icons.amp_stories_rounded, 'Share as status',

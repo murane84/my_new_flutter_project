@@ -18,6 +18,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'services/share_inbox.dart';
+import 'services/windows_intake.dart';
 import 'utils/brand_theme.dart';
 import 'screens/theme_provider.dart';
 import 'screens/api_service.dart';
@@ -123,7 +124,8 @@ Future<void> _fcmBackgroundHandler(RemoteMessage message) async {
   } catch (_) {/* best-effort */}
 }
 
-void main() async {
+/// [args]: on Windows, the files Aluta was started with ("Send to -> Aluta").
+void main(List<String> args) async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // A widget that fails to build in a release app shows Flutter's grey
   // error box — a whitish flash mid-transition. Draw nothing instead (the
@@ -267,6 +269,10 @@ Future<void> _bootstrapServices() {
     // Start listening for images shared into Aluta while it's running (Android/
     // iOS only; a no-op elsewhere).
     _listenForSharedMedia();
+    // Windows: files dragged onto Aluta or sent to it from File Explorer
+    // ("Send to -> Aluta") ask "Where should this go?" like Android shares.
+    WindowsIntake.start(args,
+        surface: () => navigatorKey.currentState?.popUntil((r) => r.isFirst));
     // Web only: watch for a newer deployed build and offer a "Reload" banner so
     // the open tab doesn't keep running stale assets. No-op off the web.
     WebUpdateChecker.instance.start(scaffoldMessengerKey);

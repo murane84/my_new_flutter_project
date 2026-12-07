@@ -1,3 +1,4 @@
+import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pochi/pochi.dart' as pochi;
@@ -13,9 +14,58 @@ import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
 import 'wallet_report_sheet.dart';
 
+/// A shared-wallet entry filled in from a receipt or a money message (sent
+/// in a chat or pinned in Our Space): the person checks it and saves.
+class WalletEntryPrefill {
+  final WalletPurpose purpose;
+  final int amountCents;
+  final String note;
+  final DateTime? at;
+  const WalletEntryPrefill(
+      {required this.purpose, required this.amountCents, this.note = '', this.at});
+
+  /// Money received is a contribution to the pot; money paid out, an expense.
+  factory WalletEntryPrefill.fromParsed(ParsedMessage p) {
+    final income = p.kind == SmsKind.income;
+    final who = (p.counterparty ?? p.fromName ?? '').trim();
+    final note = [
+      if (who.isNotEmpty) income ? 'From $who' : 'To $who',
+      if ((p.note ?? '').trim().isNotEmpty) p.note!.trim(),
+      if ((p.ref ?? '').trim().isNotEmpty) 'Ref ${p.ref!.trim()}',
+    ].join(' · ');
+    return WalletEntryPrefill(
+      purpose: income ? WalletPurpose.contribution : WalletPurpose.expense,
+      amountCents: p.amountCents ?? 0,
+      note: note.length > 200 ? note.substring(0, 200) : note,
+      at: p.occurredAt,
+    );
+  }
+}
+
+/// Our Space's Our Wallet Diary as its own page (e.g. a receipt pinned as a
+/// moment, added to it).
+Future<void> openSpaceWallet(BuildContext context, int spaceId,
+        {List<int>? spaceMembers, WalletEntryPrefill? prefill}) =>
+    showAppPopup(
+      context,
+      AppPopupShell(
+        title: 'Our Wallet Diary',
+        icon: Icons.account_balance_wallet_rounded,
+        edgeToEdge: true,
+        desktopMaxWidth: 720,
+        builder: (context, isWide) => OurWalletView(
+          kind: 'space',
+          ref: spaceId,
+          spaceMembers: spaceMembers,
+          prefill: prefill,
+        ),
+      ),
+    );
+
 /// The wallet I share with a friend, from our chat's menu: for a bonded
 /// partner it is our Our Space wallet; otherwise it starts when we both agree.
-Future<void> openPairWallet(BuildContext context, int friendId, {String? name}) =>
+Future<void> openPairWallet(BuildContext context, int friendId,
+        {String? name, WalletEntryPrefill? prefill}) =>
     showAppPopup(
       context,
       AppPopupShell(
@@ -27,13 +77,15 @@ Future<void> openPairWallet(BuildContext context, int friendId, {String? name}) 
           kind: 'pair',
           ref: friendId,
           placeTitle: name,
+          prefill: prefill,
         ),
       ),
     );
 
 /// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
 /// notification). Our Space shows [OurWalletView] inside its section panel.
-Future<void> openGroupWallet(BuildContext context, int cid, {String? groupTitle}) =>
+Future<void> openGroupWallet(BuildContext context, int cid,
+        {String? groupTitle, WalletEntryPrefill? prefill}) =>
     showAppPopup(
       context,
       AppPopupShell(
@@ -45,6 +97,7 @@ Future<void> openGroupWallet(BuildContext context, int cid, {String? groupTitle}
           kind: 'group',
           ref: cid,
           placeTitle: groupTitle,
+          prefill: prefill,
         ),
       ),
     );
@@ -63,7 +116,12 @@ class OurWalletView extends StatefulWidget {
   final bool scrollable;
   final Color? accent;
 
+  /// Opens the entry sheet with this filled in once the wallet is loaded
+  /// (a receipt or money message forwarded here).
+  final WalletEntryPrefill? prefill;
+
   const OurWalletView({
+    this.prefill,
     super.key,
     required this.kind,
     required this.ref,
@@ -191,6 +249,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         _error = null;
         _loading = false;
       });
+      _offerPrefill();
     } on WalletApiError catch (e) {
       if (!mounted || seq != _loadSeq) return;
       setState(() {
@@ -204,6 +263,25 @@ class _OurWalletViewState extends State<OurWalletView> {
         _loading = false;
       });
     }
+  }
+
+  bool _prefillDone = false;
+
+  /// A forwarded receipt: once the wallet is on and I'm in, its entry sheet
+  /// opens filled in (otherwise the page says why it can't take it yet).
+  void _offerPrefill() {
+    final p = widget.prefill;
+    if (p == null || _prefillDone) return;
+    _prefillDone = true;
+    if (!_enabled || !_amIn) {
+      showToast(context,
+          'This wallet needs to be on, with you in it, before entries can be added',
+          type: ToastType.info);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _addEntry(prefill: p);
+    });
   }
 
   /// Run a server change; its answer is the new state.
@@ -1046,8 +1124,8 @@ class _OurWalletViewState extends State<OurWalletView> {
 
   /// Unsaved typing in the entry sheet, per wallet (and per entry being
   /// corrected): kept 14 days in this account's Wallet Diary drafts.
-  String _draftKey(WalletEntry? correcting) =>
-      'ow:${widget.kind}:${widget.ref}:${correcting?.id ?? 'new'}';
+  String _draftKey(WalletEntry? correcting, [WalletEntryPrefill? prefill]) =>
+      'ow:${widget.kind}:${widget.ref}:${correcting?.id ?? (prefill != null ? 'r${prefill.amountCents}_${prefill.note.hashCode}' : 'new')}';
 
   bool get _hasDraft {
     final k = _draftKey(null);
@@ -1055,7 +1133,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         pochi.drafts.get('$k:note') != null;
   }
 
-  Future<void> _addEntry({WalletEntry? correcting}) async {
+  Future<void> _addEntry({WalletEntry? correcting, WalletEntryPrefill? prefill}) async {
     // Drafts live with this account's Wallet Diary: make sure it's loaded.
     final me = _me;
     if (me != null) {
@@ -1077,8 +1155,9 @@ class _OurWalletViewState extends State<OurWalletView> {
         nameOf: _name,
         spaceMembers: widget.spaceMembers,
         correcting: correcting,
+        prefill: correcting == null ? prefill : null,
         accent: _accent(Theme.of(context).colorScheme),
-        draftKey: _draftKey(correcting),
+        draftKey: _draftKey(correcting, prefill),
       ),
     );
     if (mounted) setState(() {}); // "Continue entry" shows a draft is kept
@@ -1406,11 +1485,13 @@ class _EntrySheet extends StatefulWidget {
   final String Function(int?) nameOf;
   final List<int>? spaceMembers;
   final WalletEntry? correcting;
+  final WalletEntryPrefill? prefill;
   final Color accent;
   final String draftKey;
 
   const _EntrySheet({
     required this.draftKey,
+    this.prefill,
     required this.kind,
     required this.ref,
     required this.me,
@@ -1430,19 +1511,23 @@ class _EntrySheetState extends State<_EntrySheet> {
   // Wallet Diary drafts: 14 days, locked away with it at sign-out), so
   // closing the sheet or the app never loses the work.
   String get _k => widget.draftKey;
-  late final WalletPurpose _purpose0 =
-      widget.correcting?.purpose ?? WalletPurpose.contribution;
+  late final WalletPurpose _purpose0 = widget.correcting?.purpose ??
+      widget.prefill?.purpose ??
+      WalletPurpose.contribution;
   late final int? _member0 = widget.correcting?.member ?? widget.me;
-  late final DateTime _at0 = widget.correcting?.occurredAt ?? DateTime.now();
+  late final DateTime _at0 =
+      widget.correcting?.occurredAt ?? widget.prefill?.at ?? DateTime.now();
 
   late WalletPurpose _purpose =
       pochi.drafts.chosenEnum('$_k:purpose', WalletPurpose.values, _purpose0);
   late final _amount = pochi.DraftController('$_k:amount',
-      text: widget.correcting == null
-          ? ''
-          : _group((widget.correcting!.amountCents / 100).round().toString()));
-  late final _note =
-      pochi.DraftController('$_k:note', text: widget.correcting?.note ?? '');
+      text: widget.correcting != null
+          ? _group((widget.correcting!.amountCents / 100).round().toString())
+          : widget.prefill != null && widget.prefill!.amountCents > 0
+              ? _group((widget.prefill!.amountCents / 100).round().toString())
+              : '');
+  late final _note = pochi.DraftController('$_k:note',
+      text: widget.correcting?.note ?? widget.prefill?.note ?? '');
   late int? _member = _restoredMember();
   late DateTime _at = pochi.drafts.chosenDate('$_k:at', _at0) ?? _at0;
   bool _saving = false;
@@ -1564,6 +1649,12 @@ class _EntrySheetState extends State<_EntrySheet> {
           children: [
             Text(widget.correcting == null ? 'Add to Our Wallet Diary' : 'Correct entry',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            if (widget.prefill != null && !_restored)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Filled in from the receipt — check it, then save',
+                    style: TextStyle(color: scheme.primary, fontSize: 13)),
+              ),
             if (_restored)
               Row(children: [
                 Icon(Icons.history_rounded, size: 16, color: scheme.primary),

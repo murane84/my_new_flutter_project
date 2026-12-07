@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind, parseMessage, parseReceipt;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pochi/pochi.dart' as pochi;
 
@@ -52,6 +53,38 @@ class WalletForward {
     pochi.Pochi.scanShared();
     showWallet?.call();
     return true;
+  }
+
+  /// The money in a text or a receipt photo / PDF (read on this device),
+  /// for a shared wallet's entry: null when no amount was found.
+  static Future<ParsedMessage?> moneyFrom({String? text, File? file}) async {
+    var t = text?.trim() ?? '';
+    if (t.isEmpty && file != null && !kIsWeb && receiptReaderAvailable) {
+      final head = <int>[];
+      await for (final chunk in file.openRead(0, 16)) {
+        head.addAll(chunk);
+      }
+      final ext = _kind(head);
+      if (ext == null) return null;
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${Directory.systemTemp.path}${sep}aluta_wallet');
+      await dir.create(recursive: true);
+      _tidy(dir);
+      final copy = await file.copy(
+          '${dir.path}${sep}read_${DateTime.now().microsecondsSinceEpoch}.$ext');
+      t = (await readMoneyText(copy.path))?.trim() ?? '';
+    }
+    if (t.isEmpty) return null;
+    for (final p in [parseReceipt(t), parseMessage(t)]) {
+      if (p != null &&
+          p.amountCents != null &&
+          (p.kind == SmsKind.income ||
+              p.kind == SmsKind.expense ||
+              p.kind == SmsKind.withdrawal)) {
+        return p;
+      }
+    }
+    return null;
   }
 
   static String? _kind(List<int> h) {

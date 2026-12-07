@@ -193,7 +193,10 @@ class _DiaryCommentBody(BaseModel):
 # plan unlocks a small, deliberate set. Caps are read per-plan in create_space.
 FREE_SPACE_CAP = 1
 TOGETHER_SPACE_CAP = 8
-_VALID_MOMENT_KINDS = {"dedication", "voice", "photo", "song", "note", "video", "gif", "listen", "heart"}
+# "file": a PDF (e.g. a bank / mobile-money receipt) shared into Our Space;
+# its caption carries the file's name when no words came with it, so an
+# older app shows it as a note.
+_VALID_MOMENT_KINDS = {"dedication", "voice", "photo", "song", "note", "video", "gif", "listen", "heart", "file"}
 
 
 # ── serialization ────────────────────────────────────────────────────────────

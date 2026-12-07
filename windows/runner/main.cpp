@@ -1,6 +1,9 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <shellapi.h>
+
+#include <string>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -21,6 +24,35 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+
+  // Started with files ("Send to -> Aluta" in File Explorer) while Aluta is
+  // already open: hand them to that window and leave, so they go into the
+  // Aluta you're signed in to ("Where should this go?").
+  if (!command_line_arguments.empty()) {
+    HWND running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Aluta");
+    if (running) {
+      int argc = 0;
+      wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+      std::wstring joined;
+      for (int i = 1; argv && i < argc; i++) {
+        joined += argv[i];
+        joined += L'\n';
+      }
+      if (argv) ::LocalFree(argv);
+      COPYDATASTRUCT cds{};
+      cds.dwData = kAlutaFilesCopyData;
+      cds.cbData = static_cast<DWORD>((joined.size() + 1) * sizeof(wchar_t));
+      cds.lpData = const_cast<wchar_t*>(joined.c_str());
+      DWORD_PTR answer = 0;
+      ::SendMessageTimeoutW(running, WM_COPYDATA, 0,
+                            reinterpret_cast<LPARAM>(&cds), SMTO_ABORTIFHUNG,
+                            5000, &answer);
+      if (::IsIconic(running)) ::ShowWindow(running, SW_RESTORE);
+      ::SetForegroundWindow(running);
+      ::CoUninitialize();
+      return EXIT_SUCCESS;
+    }
+  }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

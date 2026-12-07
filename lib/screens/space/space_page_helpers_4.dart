@@ -605,6 +605,52 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
 
   // ── moments ───────────────────────────────────────────────────────────────
 
+  /// A file moment (a PDF): opened on this device (🔒 unlocked here when
+  /// sealed) in the phone's / computer's own PDF viewer.
+  Widget _momentFile(ColorScheme scheme, String url, String caption) {
+    final label = caption.trim().isEmpty ? 'PDF' : caption.trim().split('\n').first;
+    return Material(
+      color: _accent.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(Radii.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: () async {
+          if (kIsWeb) {
+            showToast(context, 'Open it in the Aluta app', type: ToastType.info);
+            return;
+          }
+          try {
+            final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+            if (f == null) throw StateError('unavailable');
+            final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}aluta_open');
+            await dir.create(recursive: true);
+            final name = label.toLowerCase().endsWith('.pdf') ? label : 'file.pdf';
+            final out = await f.copy('${dir.path}${Platform.pathSeparator}$name');
+            await OpenFilex.open(out.path, type: 'application/pdf');
+          } catch (_) {
+            if (mounted) {
+              showToast(context, "Couldn't open it — try again", type: ToastType.error);
+            }
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(children: [
+            Icon(Icons.picture_as_pdf_rounded, color: _accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface)),
+            ),
+            Icon(Icons.open_in_new_rounded, size: 18, color: scheme.onSurfaceVariant),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// "Send to Wallet Diary" for a moment, or null when it isn't one the
   /// Wallet Diary reads: a photo or file (read here, where photos and PDFs
   /// can be) or a note's words (e.g. an M-Pesa message).
@@ -632,6 +678,39 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
       return () => WalletForward.text(caption);
     }
     return null;
+  }
+
+  /// "Add to Our Wallet Diary" for a moment: the receipt (photo / PDF) or a
+  /// note's money message, filled into an entry of our shared wallet.
+  VoidCallback? _momentToOurWallet(
+      String kind, Map<String, dynamic> m, String caption) {
+    final url = _full(m['ref']);
+    final file = (kind == 'photo' || kind == 'file') && url != null && WalletForward.readsFiles;
+    final note = kind == 'note' && caption.trim().isNotEmpty;
+    if (!file && !note) return null;
+    return () async {
+      ParsedMessage? money;
+      try {
+        if (note) {
+          money = await WalletForward.moneyFrom(text: caption);
+        } else {
+          showToast(context, 'Reading the receipt…');
+          // 🔒 A sealed file is opened on this phone first.
+          final f = await MediaStore.instance.getFile(url!, mediaAuthHeaders(url));
+          if (f != null) money = await WalletForward.moneyFrom(file: f);
+        }
+      } catch (_) {}
+      if (!mounted) return;
+      if (money == null) {
+        showToast(context, "Couldn't find an amount in it — add it by hand",
+            type: ToastType.info);
+      }
+      final me = widget.myUserId;
+      final partner = _partnerId;
+      await openSpaceWallet(context, _id,
+          spaceMembers: me == null || partner == null ? null : <int>[me, partner],
+          prefill: money == null ? null : WalletEntryPrefill.fromParsed(money));
+    };
   }
 
   Widget _momentsEmpty(ColorScheme scheme) {
@@ -681,8 +760,10 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
     final commentCount = (m['comment_count'] as num?)?.toInt() ??
         ((m['comments'] as List?)?.length ?? 0);
     final displayName = authorName.isEmpty ? _momentLabel(kind) : authorName;
-    // A receipt photo, a PDF or a money note → My Wallet Diary.
+    // A receipt photo, a PDF or a money note → My Wallet Diary, or our
+    // Our Wallet Diary as an entry.
     final toWallet = _momentToWallet(kind, m, caption);
+    final toOurWallet = _momentToOurWallet(kind, m, caption);
 
     return GestureDetector(
       key: _momentKeys.putIfAbsent(id, () => GlobalKey()),
@@ -775,7 +856,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                     size: 15, color: _accent.withValues(alpha: 0.55)),
                 // Visible options menu so the owner can delete on desktop
                 // (mouse) too — long-press still works on touch.
-                if (mine || toWallet != null) ...[
+                if (mine || toWallet != null || toOurWallet != null) ...[
                   const SizedBox(width: 2),
                   SizedBox(
                     width: 32,
@@ -790,8 +871,20 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                       onSelected: (v) {
                         if (v == 'delete') _confirmDeleteMoment(id);
                         if (v == 'wallet') toWallet?.call();
+                        if (v == 'ourwallet') toOurWallet?.call();
                       },
                       itemBuilder: (ctx) => [
+                        if (toOurWallet != null)
+                          const PopupMenuItem<String>(
+                            value: 'ourwallet',
+                            child: Row(
+                              children: [
+                                Icon(Icons.groups_2_rounded, size: 18),
+                                SizedBox(width: 10),
+                                Text('Add to Our Wallet Diary'),
+                              ],
+                            ),
+                          ),
                         if (toWallet != null)
                           const PopupMenuItem<String>(
                             value: 'wallet',
@@ -864,6 +957,11 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                 ),
               ),
             ],
+            // A PDF (e.g. a receipt): its name, tap to open.
+            if (kind == 'file' && _full(m['ref']) != null) ...[
+              const SizedBox(height: 12),
+              _momentFile(scheme, _full(m['ref'])!, caption),
+            ],
             if ((kind == 'photo' || kind == 'gif') &&
                 _full(m['ref']) != null) ...[
               const SizedBox(height: 10),
@@ -911,6 +1009,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                 kind != 'photo' &&
                 kind != 'gif' &&
                 kind != 'video' &&
+                kind != 'file' &&
                 kind != 'listen') ...[
               const SizedBox(height: 10),
               Text(caption,
@@ -1216,6 +1315,8 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
         return Icons.movie_rounded;
       case 'gif':
         return Icons.gif_box_rounded;
+      case 'file':
+        return Icons.picture_as_pdf_rounded;
       case 'heart':
         return Icons.favorite_rounded;
       default:
@@ -1333,6 +1434,8 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
         return 'A listen';
       case 'heart':
         return 'A secret heart';
+      case 'file':
+        return 'A file';
       default:
         return 'A note';
     }

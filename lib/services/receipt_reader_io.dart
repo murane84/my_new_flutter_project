@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:coin_core/parsing/ocr_layout.dart';
+import 'package:coin_core/parsing/statement_items.dart' show statementText;
 import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,22 @@ pochi.ReceiptReader? alutaReceiptReader() => _reader;
 
 /// Photos and PDFs can be read on this device.
 bool get receiptReaderAvailable => _reader != null;
+
+/// The text of a receipt photo or PDF at [path], read on this device (null
+/// when it can't be read here, or the PDF has a password).
+Future<String?> readMoneyText(String path) async {
+  final r = _reader;
+  if (r == null) return null;
+  try {
+    if (path.toLowerCase().endsWith('.pdf')) {
+      final pages = await r.pages(path, '');
+      return statementText([for (final p in pages) ocrPageItems(p.words, p.height)]);
+    }
+    return ocrText(await r.words(path));
+  } catch (_) {
+    return null;
+  }
+}
 
 // One per app run: files shared in are handed to the same reader the Wallet
 // Diary reads from.

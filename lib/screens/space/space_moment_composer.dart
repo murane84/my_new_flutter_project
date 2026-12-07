@@ -153,6 +153,8 @@ class _MomentComposerState extends State<_MomentComposer> {
         return 'image/gif';
       case 'webp':
         return 'image/webp';
+      case 'pdf':
+        return 'application/pdf';
       case 'heic':
         return 'image/heic';
       case 'mp4':
@@ -182,6 +184,8 @@ class _MomentComposerState extends State<_MomentComposer> {
     if (m.startsWith('image/')) return 'photo';
     if (m.startsWith('video/')) return 'video';
     if (m.startsWith('audio/')) return 'voice';
+    // A PDF (e.g. a bank receipt) is pinned as a file moment.
+    if (m == 'application/pdf' || ext == 'pdf') return 'file';
     return '';
   }
 

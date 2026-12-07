@@ -41,6 +41,9 @@ class WalletEntryPrefill {
 
   /// Money received is a contribution to the pot; money paid out, an expense.
   factory WalletEntryPrefill.fromParsed(ParsedMessage p) {
+    // A receipt from a business whose receipt this person corrected in
+    // My Wallet Diary: read its amount from the line they showed.
+    p = pochi.store.applyReceiptLessons(p);
     final income = p.kind == SmsKind.income;
     final who = (p.counterparty ?? p.fromName ?? '').trim();
     final note = [

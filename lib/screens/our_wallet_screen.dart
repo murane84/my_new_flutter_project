@@ -16,6 +16,7 @@ import '../utils/radii.dart';
 import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
 import 'stories/camera_capture.dart' show capturePhoto;
+import '../widgets/genie_menu.dart';
 import 'wallet_report_sheet.dart';
 
 /// A shared-wallet entry filled in from a receipt or a money message (sent
@@ -857,59 +858,43 @@ class _OurWalletViewState extends State<OurWalletView> {
       ),
       if (_pair && !_bonded) ...[
         const SizedBox(width: 4),
-        PopupMenuButton<String>(
+        // Aluta's own menu (grows out of the button, like every menu).
+        GenieMenuButton(
           tooltip: 'More',
-          icon: const Icon(Icons.more_vert_rounded),
-          onSelected: (v) {
-            if (v == 'stop') _confirmPairStop();
-            if (v == 'report') _report();
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-                value: 'stop',
-                child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.power_settings_new_rounded),
-                    title: Text('Turn off for both of us'))),
-            PopupMenuItem(
-                value: 'report',
-                child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.bug_report_outlined),
-                    title: Text('Report a problem'))),
+          entries: () => [
+            GenieMenuEntry(
+                icon: Icons.power_settings_new_rounded,
+                label: 'Turn off for both of us',
+                destructive: true,
+                onTap: _confirmPairStop),
+            GenieMenuEntry(
+                icon: Icons.bug_report_outlined,
+                label: 'Report a problem',
+                onTap: _report),
           ],
         ),
       ],
       if (_group) ...[
         const SizedBox(width: 4),
-        PopupMenuButton<String>(
+        GenieMenuButton(
           tooltip: 'More',
-          icon: const Icon(Icons.more_vert_rounded),
-          onSelected: (v) {
-            if (v == 'leave') _confirmLeave();
-            if (v == 'off') _confirmOff();
-            if (v == 'report') _report();
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(
-                value: 'leave',
-                child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.logout_rounded),
-                    title: Text('Leave this wallet'))),
+          entries: () => [
+            GenieMenuEntry(
+                icon: Icons.logout_rounded,
+                label: 'Leave this wallet',
+                destructive: true,
+                onTap: _confirmLeave),
             if (_isAdmin)
-              const PopupMenuItem(
-                  value: 'off',
-                  child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.power_settings_new_rounded),
-                      title: Text('Turn off for the group'))),
-            const PopupMenuItem(
-                value: 'report',
-                child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.bug_report_outlined),
-                    title: Text('Report a problem'))),
+              GenieMenuEntry(
+                  icon: Icons.power_settings_new_rounded,
+                  label: 'Turn off for the group',
+                  destructive: true,
+                  onTap: _confirmOff),
+            const GenieMenuEntry.divider(),
+            GenieMenuEntry(
+                icon: Icons.bug_report_outlined,
+                label: 'Report a problem',
+                onTap: _report),
           ],
         ),
       ],

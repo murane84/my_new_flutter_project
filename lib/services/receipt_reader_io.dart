@@ -175,6 +175,8 @@ abstract class _Reader implements pochi.ReceiptReader {
     if (ctx == null || !ctx.mounted) return 0;
     final x = await capturePhoto(ctx);
     if (x == null) return 0;
+    // A photo the camera made just for this: deleted once read.
+    _cameraShots.add(x.path);
     _picked
       ..clear()
       ..add(PlatformFile(name: x.name.isEmpty ? 'receipt.jpg' : x.name, path: x.path, size: 0));
@@ -219,8 +221,19 @@ abstract class _Reader implements pochi.ReceiptReader {
       _pdf = path; // read next by readPdf (the statement / PDF receipt reader)
       return pochi.ReceiptFile(hash: hash, name: f.name, pdf: true);
     }
-    return pochi.ReceiptFile(hash: hash, name: f.name, words: await words(path));
+    try {
+      return pochi.ReceiptFile(hash: hash, name: f.name, words: await words(path));
+    } finally {
+      // Only the words are kept: the receipt photo taken for this goes.
+      if (_cameraShots.remove(path)) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+    }
   }
+
+  final Set<String> _cameraShots = {};
 
   @override
   Future<bool> pickPdf() async {

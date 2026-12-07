@@ -81,6 +81,9 @@ dependencies:
   # 7.x pulls a self-consistent federated platform set (the 5.x line resolved a
   # broken record_linux/record_platform_interface pair that failed to compile).
   record: ^7.0.0
+  # Voice entry in the Wallet Diary on Android and Windows (the web uses the
+  # browser's own recognition). Windows support is marked beta upstream.
+  speech_to_text: ^7.5.0
   http_parser: ^4.0.2
   # Receive images shared INTO Aluta from other apps (screenshot → Share →
   # Aluta). Android/iOS only; guarded off at runtime on web/Windows.

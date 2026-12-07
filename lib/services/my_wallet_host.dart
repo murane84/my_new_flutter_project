@@ -13,6 +13,7 @@ import 'haptics.dart';
 import 'pochi_wallet_names.dart';
 import 'receipt_reader.dart';
 import 'wallet_vault.dart';
+import 'native_dictate.dart';
 import 'web_dictate.dart' as webdictate;
 
 /// My Wallet Diary inside Aluta, for one account: its own saved money
@@ -62,8 +63,13 @@ pochi.PochiHost myWalletHost(int uid,
       // On the web, a paper receipt is photographed with Aluta's own camera
       // (webcams too) and read in the browser.
       camera: kIsWeb ? _webCamera : null,
-      // Say an entry ("chai elfu mbili"): the browser's speech recognition.
-      dictate: webdictate.canDictate ? webdictate.dictate : null,
+      // Say an entry ("chai elfu mbili"): the browser's speech recognition
+      // on the web, the device's on Android and Windows.
+      dictate: webdictate.canDictate
+          ? webdictate.dictate
+          : nativeDictation
+              ? nativeDictate
+              : null,
     );
 
 Future<String?> _reportFormat(String shape, String source, String fingerprint) async {

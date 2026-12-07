@@ -1,17 +1,24 @@
-🧾 Printed till receipts (TRA EFD — fuel stations, shops) are read from a photo, with the items as the note.
+🧾 Printed till receipts (TRA EFD — fuel stations, shops) are read from a photo, with the items as the note — even from printers with a broken dot font, under the watermark.
 ✅ TRA verification pages and food and drink receipts are read too; "Verify with TRA" opens the check in your browser.
+🏦 CRDB receipts still being processed count as spending, like completed ones.
 💵 Online receipts (Railway, Namecheap and more) are read in dollars and matched to your card's wallet.
 ✏️ Correct a wrong amount on a receipt and your Wallet Diary learns that business's receipts.
 🧮 Receipts are checked against their own totals, with one-tap amounts when it isn't sure.
-📋 Paste many SMS at once: one review, and each goes to its own wallet.
+🔗 A bank statement row and the SMS for the same payment (like an ATM withdrawal) are now one entry, not two. Spotted doubles can be joined in one tap.
+✨ A new or already-recorded entry scrolls into view and glows, so you see exactly where it landed.
+📋 Paste many SMS at once: one review, and each goes to its own wallet. Text you've already pasted isn't offered again.
 🤝 New formats are learned together: when 5 people confirm the same reading, everyone's diary reads it. Only the format is shared, never your money, names or numbers.
 📨 A message or receipt it can't read? Tap "Send format" and tap which number is the amount. Only the format is sent.
-🎙️ Say an entry instead of typing ("chai elfu mbili"), in Swahili or English, on the web.
+🛠️ Wallet Diary reports, in the menu: see what you've reported as Waiting, Being fixed or Resolved, and get a notification when it's fixed. Send the same receipt again and it takes you to its progress.
+🎙️ Say an entry instead of typing ("chai elfu mbili"), in Swahili or English, on the web, Android and Windows.
 🗂️ Categories are remembered for each payee and Lipa number, monthly payments are suggested, and fees are tracked per wallet.
-💼 Work expense claims and projects, for receipts made out to an organisation.
-📱 On phones: a side menu, a smaller header and a Today banner. The composer looks like Aluta's chat.
+💼 Work expense claims, for receipts made out to an organisation.
+🏗️ Projects: add one by name (no # needed), rename it, and find the payments that belong to it — "Likely in this project" lists them for one-tap ticking.
+📤 The share sheet is tidier: folded sections, your recent places first, and receipts recognised as receipts.
+📱 On phones: a side menu, a smaller header and a slimmer Today banner. The composer looks like Aluta's chat.
 👥 Our Wallet Diary: this month's dues, gentle reminders to members who haven't paid, and a monthly statement to share.
 🖥️ Our Wallet Diary on big screens uses two columns, shows entries day by day with a filter, and uses Aluta's own menu.
 📷 Your computer's webcam can photograph receipts, and the photo is deleted once it's read.
-💧 Water-drop motion on Language and Light / Dark, and smoother look switches.
-🔒 Signing out right after a look change can no longer leave your Wallet Diary unlocked. Our Privacy Policy now explains web voice entry.
+💧 Water-drop motion on Language and Light / Dark, smoother look switches, and faster pages in a big diary.
+🔒 Signing out right after a look change can no longer leave your Wallet Diary unlocked. Our Privacy Policy now explains voice entry on every platform.
+🤝 Mark an entry as lent, borrowed or a debt repaid, and it shows in Debts & loans — as a new debt or a repayment of one.

@@ -1480,6 +1480,91 @@ def admin_wallet_name_update(name_id: int, payload: WalletNameUpdateIn,
     return _wallet_name_out(n)
 
 
+# ── Wallet Diary formats learned together ───────────────────────────────────
+# What people's apps taught (routers/wallet_formats.py): shapes only — words
+# and tags, never values or who. Shared automatically when 5 people agree
+# with no one disagreeing within 30 days; here the team sees the rest
+# (disagreements, too few yet) and can promote, revoke or reset one.
+
+class WalletFormatActionIn(BaseModel):
+    action: str  # promote | revoke | reset
+
+
+@router.get("/wallet-formats")
+def admin_wallet_formats(ctx: AdminCtx = Depends(admin_ctx),
+                         db: Session = Depends(get_db)):
+    from models import WalletFormat, WalletFormatVote
+    from routers.wallet_formats import AGREE, WINDOW_DAYS, tally
+    since = datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)
+    fps = {fp for (fp,) in db.query(WalletFormatVote.fp).filter(
+        WalletFormatVote.created_at >= since).distinct()}
+    formats = {f.fp: f for f in db.query(WalletFormat).all()}
+    fps |= set(formats)
+    items = []
+    for fp in fps:
+        by = tally(db, fp)
+        lessons = sorted(
+            ({"people": len({v.user_id for v in vs}),
+              "roles": json.loads(vs[-1].roles), "kind": vs[-1].kind,
+              "provider": vs[-1].provider or "", "shape": vs[-1].shape}
+             for vs in by.values()), key=lambda x: -x["people"])
+        f = formats.get(fp)
+        status = (f.status if f is not None
+                  else "disagree" if len(lessons) > 1 else "waiting")
+        last = max((v.created_at for vs in by.values() for v in vs), default=None)
+        items.append({
+            "fp": fp, "status": status, "lessons": lessons,
+            "people": sum(x["people"] for x in lessons),
+            "shape": f.shape if f is not None else (lessons[0]["shape"] if lessons else ""),
+            "source": (f.source if f is not None else None) or "sms",
+            "last_at": _iso(_aware(last)) if last else None,
+        })
+    order = {"disagree": 0, "waiting": 1, "learned": 2, "revoked": 3}
+    items.sort(key=lambda x: (order.get(x["status"], 9), -x["people"]))
+    return {"formats": items, "agree": AGREE, "days": WINDOW_DAYS}
+
+
+@router.post("/wallet-formats/{fp}")
+def admin_wallet_format_action(fp: str, payload: WalletFormatActionIn,
+                               ctx: AdminCtx = Depends(admin_ctx),
+                               db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import WalletFormat
+    from routers.wallet_formats import tally
+    f = db.query(WalletFormat).filter(WalletFormat.fp == fp).first()
+    if payload.action == "reset":
+        # Back to deciding by people's agreement.
+        if f is not None:
+            db.delete(f)
+    elif payload.action == "revoke":
+        if f is None:
+            f = WalletFormat(fp=fp)
+            db.add(f)
+        f.status = "revoked"
+        f.updated_at = datetime.now(timezone.utc)
+    elif payload.action == "promote":
+        by = tally(db, fp)
+        if by:
+            # The lesson most people taught.
+            vs = max(by.values(), key=lambda vs: len({v.user_id for v in vs}))
+            v = max(vs, key=lambda v: v.created_at)
+            if f is None:
+                f = WalletFormat(fp=fp)
+                db.add(f)
+            f.shape, f.roles, f.kind = v.shape, v.roles, v.kind
+            f.provider, f.source, f.currency = v.provider, v.source, v.currency
+        elif f is None or not f.shape:
+            raise HTTPException(404, "Nothing to promote for this format")
+        f.status = "learned"
+        f.updated_at = datetime.now(timezone.utc)
+    else:
+        raise HTTPException(400, "promote, revoke or reset")
+    _audit(db, f"wallet_format_{payload.action}", user_id=ctx.user.id,
+           device_id=ctx.device.id, ip=ctx.ip, detail={"fp": fp})
+    db.commit()
+    return {"ok": True}
+
+
 # ── Phase 2: user management ────────────────────────────────────────────────
 # Search → a person's card (profile, devices, last seen, storage, plan) and
 # four actions: reset sign-in, pause / un-pause, delete (7-day freeze, then

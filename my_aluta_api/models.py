@@ -1876,3 +1876,43 @@ class OurWalletJoinRequest(Base):
     # When the requester and the members were told how it ended (accepted,
     # declined, expired). Null on a decided request = still to announce.
     told_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class WalletFormatVote(Base):
+    """One person's lesson about a Wallet Diary format (routers/
+    wallet_formats.py): the format's shape — words and tags, never values —
+    and which tag was the amount, fee, balance… One per person per format;
+    forgotten after 30 days. Auto-created by create_all; no ALTER."""
+    __tablename__ = "wallet_format_votes"
+    __table_args__ = (UniqueConstraint("fp", "user_id", name="uq_wallet_format_vote"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    fp = Column(String, index=True, nullable=False)
+    user_id = Column(Integer, index=True, nullable=False)
+    shape = Column(Text, nullable=False)
+    roles = Column(Text, nullable=False)          # JSON {"amount": 1, ...}
+    kind = Column(String, nullable=False)
+    provider = Column(String, nullable=True)
+    source = Column(String, nullable=False, default="sms")
+    currency = Column(String, nullable=False, default="TZS")
+    variant = Column(String, nullable=False)      # what agreeing is compared on
+    created_at = Column(DateTime(timezone=True), server_default=func.now(),
+                        nullable=False, index=True)
+
+
+class WalletFormat(Base):
+    """A Wallet Diary format everyone's app reads: 5 people taught the same
+    lesson within 30 days and no one a different one (or the team promoted
+    it). Revoked ones are left out of the pack. Auto-created by create_all."""
+    __tablename__ = "wallet_formats"
+
+    id = Column(Integer, primary_key=True, index=True)
+    fp = Column(String, unique=True, index=True, nullable=False)
+    shape = Column(Text, nullable=True)
+    roles = Column(Text, nullable=True)
+    kind = Column(String, nullable=True)
+    provider = Column(String, nullable=True)
+    source = Column(String, nullable=True)
+    currency = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="learned")  # learned | revoked
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=True)

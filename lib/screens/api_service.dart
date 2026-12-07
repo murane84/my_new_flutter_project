@@ -1070,6 +1070,37 @@ class ApiService {
 
   // ── Feedback ("Send feedback" page → admin panel) ───────────────────────────
 
+  /// Wallet Diary: a format learned from this person confirming a reading
+  /// (a shape and which tag is which — no values). Fire and forget.
+  Future<void> shareLearnedFormat(Map<String, dynamic> format) async {
+    try {
+      final token = await _getToken();
+      if (token == null) return;
+      await http.post(Uri.parse('${await _baseUrl}/wallet-formats/learned'),
+          headers: _authHeaders(token), body: jsonEncode(format));
+    } catch (e) {
+      _logger.w('shareLearnedFormat: $e');
+    }
+  }
+
+  /// Wallet Diary: the formats everyone's app has learned (5 people agreed,
+  /// no one disagreed, within 30 days). Null when not reachable.
+  Future<List<dynamic>?> learnedFormats() async {
+    try {
+      final token = await _getToken();
+      if (token == null) return null;
+      final resp = await http.get(Uri.parse('${await _baseUrl}/wallet-formats/pack'),
+          headers: _authHeaders(token));
+      if (resp.statusCode != 200) return null;
+      final d = _tryDecode(resp.body);
+      final f = d?['formats'];
+      return f is List ? f : null;
+    } catch (e) {
+      _logger.w('learnedFormats: $e');
+      return null;
+    }
+  }
+
   /// Send a piece of feedback. Returns null on success, else a message to show.
   Future<String?> sendFeedback({
     required String message,

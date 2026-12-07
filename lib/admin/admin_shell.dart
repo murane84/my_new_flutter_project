@@ -8,6 +8,7 @@ import 'admin_api.dart';
 import 'admin_billing.dart';
 import 'admin_devices.dart';
 import 'admin_feedback.dart';
+import 'admin_wallet_formats.dart';
 import 'admin_wallet_names.dart';
 import 'admin_wallets.dart';
 import 'admin_install.dart';
@@ -70,6 +71,9 @@ const _groups = <_AdminGroup>[
     _AdminPage('wallet_names', 'Wallet names',
         Icons.account_balance_wallet_outlined,
         Icons.account_balance_wallet_rounded),
+    // Message / receipt formats people's apps learned (shapes, no values).
+    _AdminPage('wallet_formats', 'Wallet formats', Icons.auto_fix_high_outlined,
+        Icons.auto_fix_high_rounded),
   ]),
   _AdminGroup('Money', Icons.payments_outlined, Icons.payments_rounded, [
     _AdminPage('money', 'Overview', Icons.payments_outlined,
@@ -162,6 +166,7 @@ class _AdminShellState extends State<AdminShell> {
             onArea: (a) => _feedbackArea = a,
             onChanged: _loadMe),
         'wallet_names' => const AdminWalletNamesPage(),
+        'wallet_formats' => const AdminWalletFormatsPage(),
         'wallets' => AdminWalletsPage(
             onOpenNames: () => _go('wallet_names'),
             onOpenReports: () {

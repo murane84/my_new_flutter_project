@@ -29,6 +29,7 @@ pochi.PochiHost myWalletHost(int uid,
       onExit: onExit,
       walletNames: const AlutaWalletNames(),
       ownThemeMode: false, // Aluta's global light / dark decides
+      ownAccent: false, // and Aluta's accent colours it, live
       tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
       // "Report a problem" → the admin panel's Feedback, tagged Wallet Diary.
       reportProblem: (context, where) => showWalletReport(context, where: where),
@@ -36,6 +37,10 @@ pochi.PochiHost myWalletHost(int uid,
       // name, number, amount and date replaced on the phone, then checked by
       // the person) → Feedback, grouped by its fingerprint.
       reportFormat: _reportFormat,
+      // Formats learned from people confirming a reading (no values):
+      // shared once 5 agree, no one disagreeing, within 30 days.
+      shareLearnedFormat: (f) => ApiService().shareLearnedFormat(f),
+      fetchLearnedFormats: () => ApiService().learnedFormats(),
       // Signed out earlier on this phone? Its Wallet Diary was locked away
       // then — open it and put it back before it loads.
       beforeOpen: () => WalletVault.restore(uid),

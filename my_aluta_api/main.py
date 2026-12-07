@@ -57,6 +57,7 @@ class _RedactTokens(_logging.Filter):
 for _name in ("uvicorn.access", "uvicorn.error", "uvicorn"):
     _logging.getLogger(_name).addFilter(_RedactTokens())
 from routers import feedback as feedback_router
+from routers import wallet_formats as wallet_formats_router
 from routers import pochi_names as pochi_names_router
 from routers import our_wallet as our_wallet_router
 from routers import free_music as free_music_router
@@ -208,6 +209,8 @@ import admin_billing
 app.include_router(admin_billing.router)
 # "Send feedback" from the app (worked through in the admin panel).
 app.include_router(feedback_router.router)
+# Wallet Diary formats learned together (5 people agree → everyone's app).
+app.include_router(wallet_formats_router.router)
 # My Wallet Diary: wallet names users add, shared so others can pick them
 # (name, type and colour only — no money data).
 app.include_router(pochi_names_router.router)

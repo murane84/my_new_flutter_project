@@ -4,6 +4,7 @@ import 'package:pochi/pochi.dart' as pochi;
 import '../screens/wallet_report_sheet.dart';
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
+import 'receipt_reader.dart';
 import 'wallet_vault.dart';
 
 /// My Wallet Diary inside Aluta, for one account: its own saved money
@@ -30,6 +31,9 @@ pochi.PochiHost myWalletHost(int uid,
       // Signed out earlier on this phone? Its Wallet Diary was locked away
       // then — open it and put it back before it loads.
       beforeOpen: () => WalletVault.restore(uid),
+      // "Scan receipt" and statement PDFs on Windows and Android (read on
+      // this device by the system's own text recognition).
+      receipts: alutaReceiptReader(),
     );
 
 /// Make sure this account's My Wallet Diary is loaded (for its 👁 switch and

@@ -91,4 +91,8 @@ dependencies {
 
     // ✅ Required for Java 8+ APIs
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+
+    // Wallet Diary "Scan receipt": Google's on-device text recognition with
+    // the Latin model bundled (works offline, no Google Play services needed).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

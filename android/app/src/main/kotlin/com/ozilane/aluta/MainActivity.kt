@@ -165,6 +165,8 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Wallet Diary: "Scan receipt" and statement PDFs, read on this phone.
+        ReceiptReader.register(flutterEngine, this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, reliabilityChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

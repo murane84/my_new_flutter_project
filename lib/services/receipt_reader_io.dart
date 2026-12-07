@@ -1,0 +1,288 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:coin_core/parsing/ocr_layout.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:pochi/pochi.dart' as pochi;
+
+/// "Scan receipt" and statement PDFs in the Wallet Diary on Windows and
+/// Android (the web uses its own readers; iOS isn't built yet). Files are
+/// read where they are, on this device, by the system's own text
+/// recognition — nothing is uploaded — and only the words and their boxes go
+/// back to the Wallet Diary, which rebuilds the lines (coin_core).
+pochi.ReceiptReader? alutaReceiptReader() {
+  if (Platform.isWindows) return _WindowsReader();
+  if (Platform.isAndroid) return _AndroidReader();
+  return null;
+}
+
+const _imageTypes = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'heic', 'heif', 'tif', 'tiff'];
+
+abstract class _Reader implements pochi.ReceiptReader {
+  final List<PlatformFile> _picked = [];
+  String? _pdf;
+
+  /// The words on an image file (any unit, y down).
+  Future<List<OcrWord>> words(String path);
+
+  /// The pages of a PDF (points, y down). Throws [pochi.PdfPasswordNeeded].
+  Future<List<pochi.PdfPageWords>> pages(String path, String password);
+
+  @override
+  Future<int> pickReceipts() async {
+    _picked.clear();
+    final res = await FilePicker.pickFiles(
+      allowMultiple: true, // ignore: deprecated_member_use
+      type: FileType.custom,
+      allowedExtensions: [..._imageTypes, 'pdf'],
+    );
+    _picked.addAll([for (final f in res?.files ?? const <PlatformFile>[]) if (f.path != null) f]);
+    return _picked.length;
+  }
+
+  @override
+  Future<pochi.ReceiptFile?> nextReceipt() async {
+    if (_picked.isEmpty) return null;
+    final f = _picked.removeAt(0);
+    final path = f.path!;
+    final hash = await _sha256(path);
+    if (path.toLowerCase().endsWith('.pdf')) {
+      _pdf = path; // read next by readPdf (the statement / PDF receipt reader)
+      return pochi.ReceiptFile(hash: hash, name: f.name, pdf: true);
+    }
+    return pochi.ReceiptFile(hash: hash, name: f.name, words: await words(path));
+  }
+
+  @override
+  Future<bool> pickPdf() async {
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    _pdf = res?.files.firstOrNull?.path;
+    return _pdf != null;
+  }
+
+  @override
+  Future<List<pochi.PdfPageWords>> readPdf(String password) async {
+    final p = _pdf;
+    if (p == null) return const [];
+    return pages(p, password);
+  }
+
+  @override
+  void forgetPdf() => _pdf = null;
+
+  static Future<String> _sha256(String path) async {
+    final h = await Sha256().hash(await File(path).readAsBytes());
+    return h.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+}
+
+List<OcrWord> _wordsOf(Object? list) => [
+      for (final w in (list as List? ?? const []))
+        OcrWord.fromJson((w as Map).cast<String, dynamic>()),
+    ];
+
+List<pochi.PdfPageWords> _pagesOf(Map<String, dynamic> j) => [
+      for (final p in (j['pages'] as List? ?? const []))
+        pochi.PdfPageWords(
+            ((p as Map)['h'] as num).toDouble(), _wordsOf(p['words'])),
+    ];
+
+// ── Android: Google's on-device text recognition + Android's PDF renderer ──
+// (MainActivity → ReceiptReader.kt, channel aluta/receipts).
+
+class _AndroidReader extends _Reader {
+  static const _ch = MethodChannel('aluta/receipts');
+
+  Future<Map<String, dynamic>> _call(String method, Map<String, Object?> args) async {
+    final s = await _ch.invokeMethod<String>(method, args);
+    final j = (jsonDecode(s ?? '{}') as Map).cast<String, dynamic>();
+    final err = j['error'];
+    if (err == 'password') throw const pochi.PdfPasswordNeeded();
+    if (err == 'password-unsupported') {
+      throw const pochi.PdfPasswordNeeded(unsupported: true);
+    }
+    if (err != null) throw Exception('$err');
+    return j;
+  }
+
+  @override
+  Future<List<OcrWord>> words(String path) async =>
+      _wordsOf((await _call('image', {'path': path}))['words']);
+
+  @override
+  Future<List<pochi.PdfPageWords>> pages(String path, String password) async =>
+      _pagesOf(await _call('pdf', {'path': path, 'password': password}));
+}
+
+// ── Windows: Windows' own text recognition (Windows.Media.Ocr) and PDF
+// renderer (Windows.Data.Pdf), through Windows PowerShell 5.1 — built into
+// Windows 10 and 11, so nothing extra is installed or built. dart:io starts
+// it without a console window. ─────────────────────────────────────────────
+
+class _WindowsReader extends _Reader {
+  Future<Map<String, dynamic>> _run(Map<String, Object?> req) async {
+    final dir = await Directory.systemTemp.createTemp('aluta_read_');
+    try {
+      final script = File('${dir.path}${Platform.pathSeparator}read.ps1');
+      await script.writeAsString(_script);
+      final input = File('${dir.path}${Platform.pathSeparator}in.json');
+      await input.writeAsString(jsonEncode(req));
+      final output = File('${dir.path}${Platform.pathSeparator}out.json');
+      final root = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final ps = '$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+      final r = await Process.run(ps, [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script.path,
+        input.path,
+        output.path,
+      ]);
+      if (!await output.exists()) {
+        throw Exception('Windows reader stopped (${r.exitCode}): ${r.stderr}');
+      }
+      final j = (jsonDecode(await output.readAsString()) as Map).cast<String, dynamic>();
+      final err = j['error'];
+      if (err == 'password') throw const pochi.PdfPasswordNeeded();
+      if (err == 'no-language') {
+        throw const pochi.ReceiptReaderProblem(
+            'Windows has no text-recognition language yet. Add English in '
+            'Settings → Time & language → Language & region, then try again.');
+      }
+      if (err != null) throw Exception('$err');
+      return j;
+    } finally {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<List<OcrWord>> words(String path) async =>
+      _wordsOf((await _run({'op': 'image', 'path': path}))['words']);
+
+  @override
+  Future<List<pochi.PdfPageWords>> pages(String path, String password) async =>
+      _pagesOf(await _run({'op': 'pdf', 'path': path, 'password': password}));
+}
+
+// Kept to plain ASCII: Windows PowerShell 5.1 reads a script without a BOM
+// in the system code page.
+const _script = r'''
+param([string]$InFile, [string]$OutFile)
+$ErrorActionPreference = 'Stop'
+function Write-Out($obj) {
+  $json = ConvertTo-Json -InputObject $obj -Depth 8 -Compress
+  [IO.File]::WriteAllText($OutFile, $json, (New-Object Text.UTF8Encoding($false)))
+}
+try {
+  $req = Get-Content -Raw -Encoding UTF8 -LiteralPath $InFile | ConvertFrom-Json
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $ext = [System.WindowsRuntimeSystemExtensions].GetMethods()
+  $asTaskOp = ($ext | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+  $asTaskAct = ($ext | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+  function Await($op, [Type]$type) {
+    $t = $asTaskOp.MakeGenericMethod($type).Invoke($null, @($op))
+    $t.Wait() | Out-Null
+    $t.Result
+  }
+  function AwaitAction($op) {
+    $t = $asTaskAct.Invoke($null, @($op))
+    $t.Wait() | Out-Null
+  }
+  $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.FileAccessMode, Windows.Storage, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics, ContentType = WindowsRuntime]
+  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+  $null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]
+  $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
+
+  # Receipts are in English: use it when Windows has it, else the user's languages.
+  $engine = $null
+  $en = New-Object Windows.Globalization.Language('en-US')
+  if ([Windows.Media.Ocr.OcrEngine]::IsLanguageSupported($en)) {
+    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($en)
+  }
+  if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+  if ($null -eq $engine) { Write-Out @{ error = 'no-language' }; exit 0 }
+
+  function Read-Words($decoder, [double]$div) {
+    $tr = New-Object Windows.Graphics.Imaging.BitmapTransform
+    $bmp = Await ($decoder.GetSoftwareBitmapAsync(
+        [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
+        [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied,
+        $tr,
+        [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation,
+        [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $res = Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
+    $words = New-Object System.Collections.ArrayList
+    foreach ($line in $res.Lines) {
+      foreach ($wd in $line.Words) {
+        $r = $wd.BoundingRect
+        [void]$words.Add(@{ s = $wd.Text; x = $r.X / $div; y = $r.Y / $div; w = $r.Width / $div; h = $r.Height / $div })
+      }
+    }
+    $bmp.Dispose()
+    return ,$words
+  }
+
+  $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($req.path)) ([Windows.Storage.StorageFile])
+
+  if ($req.op -eq 'image') {
+    $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $words = Read-Words $dec 1.0
+    $stream.Dispose()
+    Write-Out @{ words = $words }
+    exit 0
+  }
+
+  # A PDF: each page drawn at 3x (288 dpi) and read; boxes come back in points.
+  try {
+    if ($req.password) {
+      $doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file, [string]$req.password)) ([Windows.Data.Pdf.PdfDocument])
+    } else {
+      $doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+    }
+  } catch {
+    $msg = $_.Exception.ToString()
+    if ($msg -match '0x8007052B' -or $msg -match '-2147023573' -or $msg -match 'password') {
+      Write-Out @{ error = 'password' }
+      exit 0
+    }
+    throw
+  }
+  $pages = New-Object System.Collections.ArrayList
+  $count = [Math]::Min([int]$doc.PageCount, 60)
+  for ($i = 0; $i -lt $count; $i++) {
+    $page = $doc.GetPage([uint32]$i)
+    $size = $page.Size
+    $scale = 3.0
+    $opt = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+    $opt.DestinationWidth = [uint32][Math]::Round($size.Width * $scale)
+    $opt.DestinationHeight = [uint32][Math]::Round($size.Height * $scale)
+    $ms = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+    AwaitAction ($page.RenderToStreamAsync($ms, $opt))
+    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ms)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    # Page size is in DIPs (1/96 in); boxes go back in points (1/72 in).
+    $words = Read-Words $dec ($scale * 96.0 / 72.0)
+    [void]$pages.Add(@{ h = $size.Height * 72.0 / 96.0; words = $words })
+    $ms.Dispose()
+    $page.Dispose()
+  }
+  Write-Out @{ pages = $pages }
+} catch {
+  Write-Out @{ error = $_.Exception.Message }
+}
+''';

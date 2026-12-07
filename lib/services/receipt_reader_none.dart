@@ -1,0 +1,4 @@
+import 'package:pochi/pochi.dart' as pochi;
+
+/// On the web the Wallet Diary reads receipts itself (web/ocr.js).
+pochi.ReceiptReader? alutaReceiptReader() => null;

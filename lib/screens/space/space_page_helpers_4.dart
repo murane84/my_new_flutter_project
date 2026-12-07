@@ -660,15 +660,14 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
       String kind, Map<String, dynamic> m, String caption) {
     if (!WalletForward.ready) return null;
     final url = _full(m['ref']);
-    if ((kind == 'photo' || kind == 'file') &&
-        url != null &&
-        WalletForward.readsFiles) {
+    if (url != null &&
+        ((kind == 'photo' && WalletForward.readsPhotos) ||
+            (kind == 'file' && WalletForward.readsFiles))) {
       return () async {
         showToast(context, 'Opening it in your Wallet Diary…');
         try {
-          // 🔒 A sealed file comes locked and is opened on this phone.
-          final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
-          if (f != null && await WalletForward.file(f)) return;
+          // 🔒 A sealed file comes locked and is opened on this device.
+          if (await WalletForward.sendUrl(url)) return;
         } catch (_) {}
         if (mounted) {
           showToast(context, 'Only photos, screenshots and PDFs go to the Wallet Diary',
@@ -687,7 +686,9 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
   VoidCallback? _momentToOurWallet(
       String kind, Map<String, dynamic> m, String caption) {
     final url = _full(m['ref']);
-    final file = (kind == 'photo' || kind == 'file') && url != null && WalletForward.readsFiles;
+    final file = url != null &&
+        ((kind == 'photo' && (WalletForward.readsFiles || kIsWeb)) ||
+            (kind == 'file' && WalletForward.readsFiles));
     final note = kind == 'note' && WalletForward.looksLikeMoney(caption);
     if (!file && !note) return null;
     return () async {
@@ -697,9 +698,8 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
           money = await WalletForward.moneyFrom(text: caption);
         } else {
           showToast(context, 'Reading the receipt…');
-          // 🔒 A sealed file is opened on this phone first.
-          final f = await MediaStore.instance.getFile(url!, mediaAuthHeaders(url));
-          if (f != null) money = await WalletForward.moneyFrom(file: f);
+          // 🔒 A sealed file is opened on this device first.
+          money = await WalletForward.moneyFromUrl(url!);
         }
       } catch (_) {}
       if (!mounted) return;

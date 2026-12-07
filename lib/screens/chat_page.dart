@@ -3332,9 +3332,9 @@ class _ChatPageState extends State<ChatPage>
       return WalletForward.looksLikeMoney(
           _stripQuote((msg['content'] as String?) ?? ''));
     }
-    if (!WalletForward.readsFiles) return false;
-    if (type == 'image') return true;
-    if (type != 'file') return false;
+    // Photos: Windows, Android and the web; PDFs where they can be read.
+    if (type == 'image') return WalletForward.readsPhotos;
+    if (type != 'file' || !WalletForward.readsFiles) return false;
     final mime = (msg['media_mime'] ?? '').toString().toLowerCase();
     final name = (msg['media_name'] ?? '').toString().toLowerCase();
     return mime == 'application/pdf' || name.endsWith('.pdf');
@@ -3361,10 +3361,8 @@ class _ChatPageState extends State<ChatPage>
         final rel = (msg['media_url'] as String?) ?? '';
         if (rel.isEmpty) return;
         showToast(context, 'Reading the receipt…');
-        final url = fullMediaUrl(rel);
-        // 🔒 A sealed file is opened on this phone first.
-        final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
-        if (f != null) money = await WalletForward.moneyFrom(file: f);
+        // 🔒 A sealed file is opened on this device first.
+        money = await WalletForward.moneyFromUrl(fullMediaUrl(rel));
       }
     } catch (_) {}
     if (!mounted) return;
@@ -3392,10 +3390,8 @@ class _ChatPageState extends State<ChatPage>
     if (rel.isEmpty) return;
     showToast(context, 'Opening it in your Wallet Diary…');
     try {
-      // 🔒 A sealed file comes locked and is opened on this phone.
-      final url = fullMediaUrl(rel);
-      final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
-      if (f != null && await WalletForward.file(f)) return;
+      // 🔒 A sealed file comes locked and is opened on this device.
+      if (await WalletForward.sendUrl(fullMediaUrl(rel))) return;
     } catch (_) {}
     if (mounted) {
       showToast(context, "Couldn't open that for the Wallet Diary — try again",

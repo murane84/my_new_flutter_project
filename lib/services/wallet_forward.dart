@@ -4,6 +4,8 @@ import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind, parseMess
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pochi/pochi.dart' as pochi;
 
+import '../screens/token_helper.dart' show mediaAuthHeaders;
+import 'media_store.dart';
 import 'receipt_reader.dart';
 
 /// "Send to Wallet Diary" from a chat message (DM or group) or an Our Space
@@ -31,6 +33,43 @@ class WalletForward {
 
   /// Photos and PDFs can be read on this device (Windows, Android).
   static bool get readsFiles => ready && !kIsWeb && receiptReaderAvailable;
+
+  /// A photo can be read here: Windows and Android, and the web (in the
+  /// browser). PDFs: [readsFiles] only.
+  static bool get readsPhotos => readsFiles || (ready && kIsWeb);
+
+  /// A chat / Our Space attachment at [url] (🔒 opened on this device when
+  /// sealed) → My Wallet Diary, read like "Scan receipt". False when it
+  /// couldn't be fetched or isn't a photo / PDF readable here.
+  static Future<bool> sendUrl(String url) async {
+    if (kIsWeb) {
+      if (!readsPhotos) return false;
+      final b = await MediaStore.instance.bytes(url, mediaAuthHeaders(url));
+      if (b == null || _kind(b.take(16).toList()) == null || _kind(b.take(16).toList()) == 'pdf') {
+        return false;
+      }
+      if (!pochi.Pochi.scanPhotoBytes(b, 'receipt.jpg')) return false;
+      showWallet?.call();
+      return true;
+    }
+    final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+    return f != null && await file(f);
+  }
+
+  /// The money in a chat / Our Space attachment at [url] (a receipt photo,
+  /// or a PDF where it can be read), for a shared wallet's entry.
+  static Future<ParsedMessage?> moneyFromUrl(String url) async {
+    if (kIsWeb) {
+      final b = await MediaStore.instance.bytes(url, mediaAuthHeaders(url));
+      if (b == null) return null;
+      final k = _kind(b.take(16).toList());
+      if (k == null || k == 'pdf') return null;
+      final text = await pochi.readReceiptBytes(b, 'receipt.$k');
+      return text == null ? null : moneyFrom(text: text);
+    }
+    final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+    return f == null ? null : moneyFrom(file: f);
+  }
 
   static void text(String text) {
     final t = text.trim();

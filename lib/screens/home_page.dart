@@ -910,7 +910,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       _openLayerFresh('pochi');
     };
     // Shared while Aluta was closed: ask where it goes once Home is up.
-    if (ShareInbox.instance.hasPending) {
+    if (ShareInbox.instance.hasPending ||
+        ShareInbox.instance.pendingText != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onSharePending());
     }
     // Repaint the friend list when the phone-book name map finishes a
@@ -3716,6 +3717,26 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// user can tap a recipient, and repaint to show the share banner.
   void _onSharePending() {
     if (!mounted) return;
+    // A money SMS shared into Aluta → My Wallet Diary, which reads it (its
+    // review sheet opens). Other text isn't something Aluta takes yet.
+    if (ShareInbox.instance.pendingText != null && WalletForward.ready) {
+      // At a cold start the account may still be loading: try again shortly.
+      if (_myUserId == null) {
+        if (_sharedTextTries++ < 10) {
+          Future.delayed(const Duration(milliseconds: 400), _onSharePending);
+        }
+        return;
+      }
+      final text = ShareInbox.instance.takeText()!;
+      if (WalletForward.looksLikeMoney(text)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => WalletForward.text(text));
+      } else {
+        showToast(context,
+            'Share a money SMS here and it goes into your Wallet Diary',
+            type: ToastType.info);
+      }
+      if (!ShareInbox.instance.hasPending) return;
+    }
     if (ShareInbox.instance.hasPending) {
       _activeFriendId = null;
       _activeFriendName = null;
@@ -3734,6 +3755,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   }
 
   bool _shareAsked = false;
+  int _sharedTextTries = 0;
 
   static bool _isImagePath(String p) => const {
         'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'bmp'

@@ -76,6 +76,13 @@ void _listenForSharedMedia() {
   if (!_shareIntakeSupported) return;
   try {
     ReceiveSharingIntent.instance.getMediaStream().listen((files) {
+      // An SMS shared from the Messages app arrives as text.
+      for (final f in files) {
+        if (f.type == SharedMediaType.text && f.path.trim().isNotEmpty) {
+          ShareInbox.instance.addText(f.path);
+          navigatorKey.currentState?.popUntil((r) => r.isFirst);
+        }
+      }
       final media = files
           .where((f) =>
               f.type == SharedMediaType.image ||
@@ -99,6 +106,11 @@ Future<void> consumeInitialSharedMedia() async {
   if (!_shareIntakeSupported) return;
   try {
     final files = await ReceiveSharingIntent.instance.getInitialMedia();
+    for (final f in files) {
+      if (f.type == SharedMediaType.text && f.path.trim().isNotEmpty) {
+        ShareInbox.instance.addText(f.path);
+      }
+    }
     final media = files
         .where((f) =>
             f.type == SharedMediaType.image ||

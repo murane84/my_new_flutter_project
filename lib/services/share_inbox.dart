@@ -22,6 +22,25 @@ class ShareInbox extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Text shared into Aluta (e.g. an M-Pesa / bank SMS shared from the
+  /// Messages app): Home sends a money message to the Wallet Diary.
+  String? _text;
+  String? get pendingText => _text;
+
+  void addText(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _text = t;
+    notifyListeners();
+  }
+
+  /// Takes the shared text (once).
+  String? takeText() {
+    final t = _text;
+    _text = null;
+    return t;
+  }
+
   void clear() {
     if (_pending.isEmpty) return;
     _pending.clear();

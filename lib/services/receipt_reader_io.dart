@@ -322,6 +322,31 @@ class _WindowsReader extends _Reader {
   Future<List<OcrWord>> words(String path) async =>
       _wordsOf((await _run({'op': 'image', 'path': path}))['words']);
 
+  /// Paste: files copied in File Explorer, or a copied screenshot.
+  @override
+  Future<int> pasteFiles() async {
+    final sep = Platform.pathSeparator;
+    final dir = Directory('${Directory.systemTemp.path}${sep}aluta_wallet');
+    await dir.create(recursive: true);
+    final out = '${dir.path}${sep}pasted_${DateTime.now().microsecondsSinceEpoch}.png';
+    try {
+      final j = await _run({'op': 'clip', 'out': out});
+      final files = [
+        for (final f in (j['files'] as List? ?? const []))
+          if (canReadAsReceipts(['$f'])) '$f',
+      ];
+      _picked
+        ..clear()
+        ..addAll([
+          for (final p in files)
+            PlatformFile(name: p.split(RegExp(r'[\\/]')).last, path: p, size: 0),
+        ]);
+      return _picked.length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   @override
   Future<List<pochi.PdfPageWords>> pages(String path, String password) async =>
       _pagesOf(await _run({'op': 'pdf', 'path': path, 'password': password}));
@@ -338,6 +363,26 @@ function Write-Out($obj) {
 }
 try {
   $req = Get-Content -Raw -Encoding UTF8 -LiteralPath $InFile | ConvertFrom-Json
+
+  # Paste: files copied in File Explorer, or a copied picture (a screenshot,
+  # Win+Shift+S) saved as a PNG.
+  if ($req.op -eq 'clip') {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    $list = [System.Windows.Forms.Clipboard]::GetFileDropList()
+    if ($list -and $list.Count -gt 0) {
+      $files = New-Object System.Collections.ArrayList
+      foreach ($f in $list) { [void]$files.Add([string]$f) }
+      Write-Out @{ files = $files }
+      exit 0
+    }
+    $img = [System.Windows.Forms.Clipboard]::GetImage()
+    if ($null -eq $img) { Write-Out @{ files = @() }; exit 0 }
+    $img.Save([string]$req.out, [System.Drawing.Imaging.ImageFormat]::Png)
+    $img.Dispose()
+    Write-Out @{ files = @([string]$req.out) }
+    exit 0
+  }
   Add-Type -AssemblyName System.Runtime.WindowsRuntime
   $ext = [System.WindowsRuntimeSystemExtensions].GetMethods()
   $asTaskOp = ($ext | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]

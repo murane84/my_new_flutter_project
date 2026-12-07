@@ -25,8 +25,18 @@ class WalletEntryPrefill {
   final int amountCents;
   final String note;
   final DateTime? at;
+
+  /// Who paid / was paid, and the transaction reference, as on the receipt
+  /// (to pick the member, and to notice a receipt already recorded).
+  final String who;
+  final String ref;
   const WalletEntryPrefill(
-      {required this.purpose, required this.amountCents, this.note = '', this.at});
+      {required this.purpose,
+      required this.amountCents,
+      this.note = '',
+      this.at,
+      this.who = '',
+      this.ref = ''});
 
   /// Money received is a contribution to the pot; money paid out, an expense.
   factory WalletEntryPrefill.fromParsed(ParsedMessage p) {
@@ -42,6 +52,8 @@ class WalletEntryPrefill {
       amountCents: p.amountCents ?? 0,
       note: note.length > 200 ? note.substring(0, 200) : note,
       at: p.occurredAt,
+      who: who,
+      ref: (p.ref ?? '').trim(),
     );
   }
 }
@@ -1157,6 +1169,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         me: _me,
         members: _membersIn,
         nameOf: _name,
+        alreadyIn: _alreadyIn,
         spaceMembers: widget.spaceMembers,
         correcting: correcting,
         prefill: correcting == null ? prefill : null,
@@ -1470,6 +1483,25 @@ class _OurWalletViewState extends State<OurWalletView> {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
+  /// A receipt already recorded here: its reference is in an entry still
+  /// in force (or the same amount on the same day, when it has none).
+  /// The day it was recorded, or null.
+  String? _alreadyIn(WalletEntryPrefill p) {
+    for (final e in WalletTotals.effective(_entries)) {
+      if (!e.opened || e.isVoid) continue;
+      final sameRef = p.ref.isNotEmpty &&
+          e.note.toLowerCase().contains(p.ref.toLowerCase());
+      final at = p.at;
+      final sameDay = at != null &&
+          e.amountCents == p.amountCents &&
+          e.occurredAt.year == at.year &&
+          e.occurredAt.month == at.month &&
+          e.occurredAt.day == at.day;
+      if (sameRef || (p.ref.isEmpty && sameDay)) return _dateLabel(e.occurredAt);
+    }
+    return null;
+  }
+
   String _dateLabel(DateTime d) {
     final now = DateTime.now();
     final day = DateTime(d.year, d.month, d.day);
@@ -1487,6 +1519,7 @@ class _EntrySheet extends StatefulWidget {
   final int? me;
   final List<int> members;
   final String Function(int?) nameOf;
+  final String? Function(WalletEntryPrefill p) alreadyIn;
   final List<int>? spaceMembers;
   final WalletEntry? correcting;
   final WalletEntryPrefill? prefill;
@@ -1495,6 +1528,7 @@ class _EntrySheet extends StatefulWidget {
 
   const _EntrySheet({
     required this.draftKey,
+    required this.alreadyIn,
     this.prefill,
     required this.kind,
     required this.ref,
@@ -1518,7 +1552,38 @@ class _EntrySheetState extends State<_EntrySheet> {
   late final WalletPurpose _purpose0 = widget.correcting?.purpose ??
       widget.prefill?.purpose ??
       WalletPurpose.contribution;
-  late final int? _member0 = widget.correcting?.member ?? widget.me;
+  late final int? _member0 = widget.correcting?.member ??
+      _memberNamed(widget.prefill?.who) ??
+      widget.me;
+
+  /// "Recorded on …": this receipt looks already in the wallet.
+  late String? _dupOn =
+      widget.prefill == null ? null : widget.alreadyIn(widget.prefill!);
+
+  /// The member a receipt names ("From JOHN M DOE" → John Doe), when exactly
+  /// one member's name matches.
+  int? _memberNamed(String? who) {
+    if (who == null || who.trim().isEmpty) return null;
+    Set<String> words(String s) => {
+          for (final w in s.toLowerCase().split(RegExp(r'[^a-z0-9]+')))
+            if (w.length >= 3) w,
+        };
+    final said = words(who);
+    if (said.isEmpty) return null;
+    int? best;
+    var bestScore = 0, ties = 0;
+    for (final m in widget.members) {
+      final score = words(widget.nameOf(m)).intersection(said).length;
+      if (score > bestScore) {
+        best = m;
+        bestScore = score;
+        ties = 0;
+      } else if (score == bestScore && score > 0) {
+        ties++;
+      }
+    }
+    return bestScore > 0 && ties == 0 ? best : null;
+  }
   late final DateTime _at0 =
       widget.correcting?.occurredAt ?? widget.prefill?.at ?? DateTime.now();
 
@@ -1595,14 +1660,45 @@ class _EntrySheetState extends State<_EntrySheet> {
       setState(() => _error = "Couldn't find an amount on it — fill it in by hand");
       return;
     }
-    final p = WalletEntryPrefill.fromParsed(money);
+    _apply(WalletEntryPrefill.fromParsed(money));
+  }
+
+  /// Fill the sheet from a receipt / SMS: what it was for, amount, who /
+  /// reference, date, and the member it names; warn if it's already in.
+  void _apply(WalletEntryPrefill p) {
     _pickPurpose(p.purpose);
     if (p.amountCents > 0) {
       _amount.text = _group((p.amountCents / 100).round().toString());
     }
     if (p.note.isNotEmpty) _note.text = p.note;
     if (p.at != null) _pickDate(p.at!);
-    setState(() => _error = null);
+    final m = _memberNamed(p.who);
+    if (m != null && p.purpose.hasMember) _pickMember(m);
+    setState(() {
+      _error = null;
+      _dupOn = widget.alreadyIn(p);
+    });
+  }
+
+  /// An M-Pesa / bank SMS copied from the Messages app: filled in.
+  Future<void> _fillFromCopied() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      setState(() => _error = 'Nothing copied yet — copy the SMS first');
+      return;
+    }
+    ParsedMessage? money;
+    try {
+      money = await WalletForward.moneyFrom(text: text);
+    } catch (_) {}
+    if (!mounted) return;
+    if (money == null) {
+      setState(() => _error = "That isn't a money message — fill it in by hand");
+      return;
+    }
+    _apply(WalletEntryPrefill.fromParsed(money));
   }
 
   void _startOver() {
@@ -1696,10 +1792,9 @@ class _EntrySheetState extends State<_EntrySheet> {
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             // A paper receipt in hand: photograph it (or pick the file) and
             // the entry fills itself in.
+            Wrap(spacing: 4, children: [
             if (receiptReaderAvailable || kIsWeb)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+              TextButton.icon(
                   onPressed: _reading || _saving ? null : _fillFromReceipt,
                   icon: _reading
                       ? const SizedBox(
@@ -1711,6 +1806,30 @@ class _EntrySheetState extends State<_EntrySheet> {
                           : Icons.receipt_long_outlined),
                   label: Text(_reading ? 'Reading the receipt…' : 'Scan a receipt'),
                 ),
+              // A money SMS that was copied: one tap.
+              TextButton.icon(
+                onPressed: _reading || _saving ? null : _fillFromCopied,
+                icon: const Icon(Icons.content_paste_rounded),
+                label: const Text('Paste SMS'),
+              ),
+            ]),
+            if (_dupOn != null)
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFB300).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(Radii.md),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.content_copy_rounded, size: 18, color: Color(0xFFB26A00)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        'This receipt looks already recorded ($_dupOn) — check before saving it again',
+                        style: const TextStyle(fontSize: 13)),
+                  ),
+                ]),
               ),
             if (widget.prefill != null && !_restored)
               Padding(

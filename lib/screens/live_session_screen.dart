@@ -519,6 +519,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
             startPositionMs: widget.startPositionMs,
           );
         }
+        if (!mounted) return;
         setState(() {
           _ready = true;
           _status = widget.isRoom
@@ -534,6 +535,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
           myUserId: widget.myUserId,
           token: widget.token,
         );
+        if (!mounted) return;
         setState(() {
           _ready = true;
           _status = 'Buffering the song…';

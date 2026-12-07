@@ -3505,6 +3505,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _welcomeBack(friends));
       }
+      if (!mounted) return;
       setState(() {
         _allFriends = friends;
         // Respect an active search query — mirrors _fetchGroups so a background
@@ -3570,6 +3571,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       await _hydratePreviewsFromCache(groups, group: true);
       // Persist so the group list survives offline / a cold restart.
       await _saveGroupsCache(groups);
+      if (!mounted) return;
       setState(() {
         _groups = groups;
         _filteredGroups = _applyGroupQuery(groups, _searchQuery);
@@ -3768,6 +3770,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         await prefs.setString(_kStoriesCache, jsonEncode(raw));
       } catch (_) {}
       final groups = _activeStoryGroups(raw.map(StoryGroup.fromJson).toList());
+      if (!mounted) return;
       setState(() => _storyGroups = groups);
       _prefetchStories(groups);
     } catch (_) {
@@ -6335,6 +6338,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       ContactNames.instance.rememberAll(s['members'] as List?);
     }
     learnSpaceBackgroundKeys(spaces);
+    if (!mounted) return;
     setState(() => _spaces = spaces);
     try {
       final prefs = await SharedPreferences.getInstance();

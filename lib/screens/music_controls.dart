@@ -650,6 +650,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
 
   Future<void> _loadFavorites() async {
     final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() =>
         _favorites = (p.getStringList('music_favorites') ?? []).toSet());
   }
@@ -2504,6 +2505,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
         result.files.map((f) => f.path).whereType<String>().toList();
     if (paths.isEmpty) return;
     final newPaths = paths.where((p) => !_playlist.contains(p)).toList();
+    if (!mounted) return;
     setState(() => _playlist = [..._playlist, ...newPaths]);
     _publishPlaylist();
     if (!mounted) return;
@@ -2685,6 +2687,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       await SongFilter.instance.load(); // your "Not a song" choices first
       added = SongFilter.instance.keepSongs(added, infos: infos);
       if (added.isEmpty) return;
+      if (!mounted) return;
       setState(() => _playlist = [..._playlist, ...added]);
       _publishPlaylist();
       _announceFresh(added);
@@ -2813,6 +2816,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       return;
     }
     // Android first-open: show the drawer with a loading animation, then scan.
+    if (!mounted) return;
     setState(() => _scanning = true);
     _openPlaylistDrawer();
     try {

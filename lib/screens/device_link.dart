@@ -99,6 +99,7 @@ class _DesktopQrLoginScreenState extends State<DesktopQrLoginScreen> {
       await _finish(r);
     } else if (status == 'expired') {
       _poll?.cancel();
+      if (!mounted) return;
       setState(() => _state = _QrState.expired);
     }
   }
@@ -514,6 +515,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
       ),
     );
     if (yes != true) return;
+    if (!mounted) return;
     setState(() => _busy.add(id));
     final ok = await ApiService().revokeDevice(id);
     if (!mounted) return;

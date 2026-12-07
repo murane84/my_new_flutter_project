@@ -219,6 +219,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ToastType.error);
       return;
     }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final n = await LocalBackupService.instance.cloudRestore(key);
@@ -250,6 +251,7 @@ class _BackupScreenState extends State<BackupScreen> {
       ),
     );
     if (yes != true) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     await LocalBackupService.instance.cloudDelete();
     if (mounted) setState(() => _busy = false);
@@ -419,6 +421,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _toast('Could not read that file', ToastType.error);
       return;
     }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final n = await LocalBackupService.instance.restoreBackup(content, pass);

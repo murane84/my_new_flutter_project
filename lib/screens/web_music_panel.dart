@@ -429,6 +429,7 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
     // multi-selects. Bytes load lazily per track.
     final picked = await pickMusicFiles();
     if (picked.isEmpty) return;
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final startEmpty = _queue.isEmpty;
@@ -463,6 +464,7 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
     }
     final entries = await pickMusicFolder();
     if (entries.isEmpty) return;
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       for (final e in entries) {

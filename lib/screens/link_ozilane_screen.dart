@@ -152,6 +152,7 @@ class _LinkOzilaneScreenState extends State<LinkOzilaneScreen> {
       ),
     );
     if (yes != true) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final ok = await _api.ozilaneUnlink();
     if (!mounted) return;
@@ -204,6 +205,7 @@ class _LinkOzilaneScreenState extends State<LinkOzilaneScreen> {
   Future<void> _toggleTwoStep(bool enable) async {
     final code = await _askCode(enable);
     if (code == null) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final res = await _api.ozTwoStepSet(enable: enable, code: code);
     if (!mounted) return;

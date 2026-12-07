@@ -597,6 +597,7 @@ class _MediaComposePageState extends State<_MediaComposePage> {
       }
       await ctrl.setLooping(true);
       await ctrl.play();
+      if (!mounted) return;
       setState(() {});
     } catch (_) {
       if (!mounted) return;

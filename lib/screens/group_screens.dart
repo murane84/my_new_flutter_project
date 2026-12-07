@@ -508,6 +508,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         await prefs.setString(_infoCacheKey, jsonEncode(c));
       } catch (_) {}
     } else if (_loading) {
+      if (!mounted) return;
       setState(() => _loading = false);
     }
   }
@@ -524,6 +525,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       final x = await ImagePicker()
           .pickImage(source: ImageSource.gallery, imageQuality: 80);
       if (x == null) return;
+      if (!mounted) return;
       setState(() => _busy = true);
       final bytes = await x.readAsBytes();
       // 🔒 Locked for the members when their Aluta can open it.
@@ -575,6 +577,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       ),
     );
     if (newName == null || newName.isEmpty) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final ok = await ApiService()
         .updateGroup(widget.conversationId, title: newName);
@@ -606,6 +609,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           type: ToastType.success);
       await _load();
     } else {
+      if (!mounted) return;
       setState(() => _conv?['admins_only'] = !v);
       showToast(context, 'Could not change that — try again.',
           type: ToastType.error);
@@ -632,6 +636,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           type: ToastType.success);
       await _load();
     } else {
+      if (!mounted) return;
       setState(() => _conv?['share_history'] = !v);
       showToast(context, 'Could not change that — try again.',
           type: ToastType.error);
@@ -680,6 +685,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       _AddMembersPicker(exclude: existing),
     );
     if (picked == null || picked.isEmpty) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final ok = await ApiService().addGroupMembers(widget.conversationId, picked);
     if (!mounted) return;

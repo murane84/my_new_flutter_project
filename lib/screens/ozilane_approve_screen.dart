@@ -120,6 +120,7 @@ class _OzilaneApproveScreenState extends State<OzilaneApproveScreen> {
         if (_isSignIn) {
           await _completeSignIn();
         } else {
+          if (!mounted) return;
           setState(() => _phase = 'approved');
         }
       } else if (st == 'DENIED' || st == 'EXPIRED') {

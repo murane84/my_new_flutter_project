@@ -530,6 +530,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     confirmCtrl.dispose();
     if (ok != true) return;
 
+    if (!mounted) return;
     setState(() => _saving = true);
     final res = await ApiService().deleteAccount();
     if (!mounted) return;

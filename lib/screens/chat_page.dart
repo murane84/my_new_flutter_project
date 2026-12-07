@@ -3468,6 +3468,7 @@ class _ChatPageState extends State<ChatPage>
       _recordMsVN.value = 0;
       // Recording over music → remember the song for the note's caption.
       _recordSong = _nowPlayingTitle();
+      if (!mounted) return;
       setState(() => _isRecording = true);
       // Tell peers I'm recording (refreshed so their indicator stays alive).
       _iTyping = false;
@@ -3887,8 +3888,11 @@ class _ChatPageState extends State<ChatPage>
         _captionCtrl = null;
         _captionCompleter = null;
       });
+      // The caption bar is still on screen until this frame is built.
+      WidgetsBinding.instance.addPostFrameCallback((_) => ctrl.dispose());
+    } else {
+      ctrl.dispose();
     }
-    ctrl.dispose();
     return result;
   }
 

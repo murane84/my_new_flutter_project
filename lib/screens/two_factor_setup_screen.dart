@@ -97,6 +97,7 @@ class _TwoFactorSetupScreenState extends State<TwoFactorSetupScreen> {
   Future<void> _disable() async {
     final proof = await _askDisableProof();
     if (proof == null) return; // cancelled
+    if (!mounted) return;
     setState(() => _busy = true);
     final res = await ApiService().twoFactorDisable(
       code: proof['code'],

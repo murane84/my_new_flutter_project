@@ -340,6 +340,7 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
       await _playWithSound();
       return;
     }
+    if (!mounted) return;
     setState(() => _downloading = true);
     try {
       final f = await MediaStore.instance.getFile(widget.url, widget.headers);

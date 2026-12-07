@@ -127,6 +127,7 @@ class _FreeMusicPanelState extends State<FreeMusicPanel> {
     final id = t['id'].toString();
     if (_previewId == id) {
       await _player.pause();
+      if (!mounted) return;
       setState(() => _previewId = null);
       return;
     }

@@ -29,7 +29,7 @@ Future<String?> dictate(String lang) {
   r.onEnd.listen((_) => finish());
   r.onError.listen((e) {
     // The microphone refused: say so, not "didn't catch that".
-    final why = e is html.SpeechRecognitionError ? (e.error ?? '') : '';
+    final why = e.error ?? '';
     if ((why == 'not-allowed' || why == 'service-not-allowed' || why == 'audio-capture') &&
         !done.isCompleted) {
       done.completeError(UnsupportedError('Microphone not allowed'));

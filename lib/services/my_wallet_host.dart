@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pochi/pochi.dart' as pochi;
 
+import '../screens/api_service.dart';
 import '../screens/wallet_report_sheet.dart';
 import '../screens/stories/camera_capture.dart' show capturePhoto;
+import 'device_report.dart';
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
 import 'receipt_reader.dart';
@@ -30,6 +32,10 @@ pochi.PochiHost myWalletHost(int uid,
       tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
       // "Report a problem" → the admin panel's Feedback, tagged Wallet Diary.
       reportProblem: (context, where) => showWalletReport(context, where: where),
+      // A message / receipt the Wallet Diary can't read: its format (every
+      // name, number, amount and date replaced on the phone, then checked by
+      // the person) → Feedback, grouped by its fingerprint.
+      reportFormat: _reportFormat,
       // Signed out earlier on this phone? Its Wallet Diary was locked away
       // then — open it and put it back before it loads.
       beforeOpen: () => WalletVault.restore(uid),
@@ -40,6 +46,18 @@ pochi.PochiHost myWalletHost(int uid,
       // (webcams too) and read in the browser.
       camera: kIsWeb ? _webCamera : null,
     );
+
+Future<String?> _reportFormat(String shape, String source, String fingerprint) async {
+  final info = await DeviceReport.info();
+  return ApiService().sendFeedback(
+    message: 'Format the Wallet Diary can’t read yet ($source):\n$shape',
+    kind: 'problem',
+    area: 'wallet',
+    platform: info.os == null ? info.platform : '${info.platform} · ${info.os}',
+    appVersion: info.version,
+    context: 'unread format · $source · $fingerprint',
+  );
+}
 
 Future<({List<int> bytes, String name})?> _webCamera() async {
   final ctx = receiptPickerContext();

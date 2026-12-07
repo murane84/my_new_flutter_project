@@ -22,6 +22,22 @@ bool get receiptReaderAvailable => _reader != null;
 
 BuildContext? Function()? _pickerContext;
 
+/// One receipt for a shared wallet's entry sheet: on Android, a photo of a
+/// paper receipt or a file on the phone; on Windows, a file. Null when
+/// cancelled or this device can't read receipts.
+Future<File?> chooseOneReceipt({bool camera = false}) async {
+  final r = _reader;
+  if (r == null) return null;
+  final n = camera && r.canTakePhoto ? await r.takePhoto() : await r.pickReceipts();
+  if (n == 0 || r._picked.isEmpty) return null;
+  final path = r._picked.first.path;
+  r._picked.clear();
+  return path == null ? null : File(path);
+}
+
+/// The camera is here (Android).
+bool get receiptCameraAvailable => _reader?.canTakePhoto ?? false;
+
 /// Where the Android "Take a photo / Choose files" question is shown (Home).
 void setReceiptPickerContext(BuildContext? Function()? find) => _pickerContext = find;
 
@@ -195,6 +211,15 @@ class _AndroidReader extends _Reader {
     );
     if (how == null) return 0;
     if (how == 'files') return super.pickReceipts();
+    return takePhoto();
+  }
+
+  @override
+  bool get canTakePhoto => true;
+
+  /// The camera: a paper receipt, sharp enough to read (not shrunk).
+  @override
+  Future<int> takePhoto() async {
     final x = await ImagePicker()
         .pickImage(source: ImageSource.camera, imageQuality: 95, maxWidth: 3000);
     if (x == null) return 0;

@@ -51,6 +51,25 @@
     });
   };
 
+  // The camera, for a paper receipt (phones; a computer's browser shows its
+  // file chooser instead). Resolves '1' when a photo was taken, '' if not.
+  window.coinDiaryTakePhoto = function () {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.setAttribute('capture', 'environment');
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; resolve(v); } };
+      input.addEventListener('change', () => {
+        picked = input.files && input.files[0] ? [input.files[0]] : [];
+        finish(picked.length ? '1' : '');
+      });
+      input.addEventListener('cancel', () => finish(''));
+      input.click();
+    });
+  };
+
   async function prepare(file) {
     const bmp = await createImageBitmap(file);
     const scale = bmp.width < 1400 ? 2 : 1;

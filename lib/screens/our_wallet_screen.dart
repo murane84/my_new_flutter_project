@@ -7,6 +7,8 @@ import '../e2ee/seal_ingress.dart';
 import '../services/contact_names.dart';
 import '../services/my_wallet_host.dart';
 import '../services/our_wallet_service.dart';
+import '../services/receipt_reader.dart';
+import '../services/wallet_forward.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
@@ -1560,6 +1562,35 @@ class _EntrySheetState extends State<_EntrySheet> {
     setState(() => _at = d);
   }
 
+  bool _reading = false;
+
+  /// A paper receipt (camera, on a phone) or a receipt file: read here and
+  /// filled in — amount, who / reference, date, and paid vs received.
+  Future<void> _fillFromReceipt() async {
+    if (_reading) return;
+    final f = await chooseOneReceipt();
+    if (f == null || !mounted) return;
+    setState(() => _reading = true);
+    ParsedMessage? money;
+    try {
+      money = await WalletForward.moneyFrom(file: f);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _reading = false);
+    if (money == null) {
+      setState(() => _error = "Couldn't find an amount on it — fill it in by hand");
+      return;
+    }
+    final p = WalletEntryPrefill.fromParsed(money);
+    _pickPurpose(p.purpose);
+    if (p.amountCents > 0) {
+      _amount.text = _group((p.amountCents / 100).round().toString());
+    }
+    if (p.note.isNotEmpty) _note.text = p.note;
+    if (p.at != null) _pickDate(p.at!);
+    setState(() => _error = null);
+  }
+
   void _startOver() {
     pochi.drafts.clear(_k);
     setState(() {
@@ -1649,6 +1680,24 @@ class _EntrySheetState extends State<_EntrySheet> {
           children: [
             Text(widget.correcting == null ? 'Add to Our Wallet Diary' : 'Correct entry',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            // A paper receipt in hand: photograph it (or pick the file) and
+            // the entry fills itself in.
+            if (receiptReaderAvailable)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _reading || _saving ? null : _fillFromReceipt,
+                  icon: _reading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(receiptCameraAvailable
+                          ? Icons.photo_camera_outlined
+                          : Icons.receipt_long_outlined),
+                  label: Text(_reading ? 'Reading the receipt…' : 'Scan a receipt'),
+                ),
+              ),
             if (widget.prefill != null && !_restored)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:pochi/pochi.dart' as pochi;
 
@@ -13,3 +15,7 @@ bool get receiptReaderAvailable => false;
 Future<String?> readMoneyText(String path) async => null;
 
 void setReceiptPickerContext(BuildContext? Function()? find) {}
+
+Future<File?> chooseOneReceipt({bool camera = false}) async => null;
+
+bool get receiptCameraAvailable => false;

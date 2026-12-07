@@ -76,7 +76,14 @@
         if (res && res.length) heard = (res[res.length - 1][0] || {}).transcript || '';
       };
       r.onend = finish;
-      r.onerror = finish;
+      r.onerror = (e) => {
+        // The microphone refused: a mark the app turns into "allow it".
+        const why = (e && e.error) || '';
+        if (why === 'not-allowed' || why === 'service-not-allowed' || why === 'audio-capture') {
+          heard = '\u0000unavailable';
+        }
+        finish();
+      };
       // Never wait forever.
       setTimeout(() => { try { r.stop(); } catch (_) {} finish(); }, 15000);
       try { r.start(); } catch (_) { finish(); }

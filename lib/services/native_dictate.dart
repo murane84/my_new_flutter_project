@@ -25,7 +25,8 @@ void _finish() {
 
 /// Listens once in [lang] ('sw-TZ', 'en-US') — the closest language the
 /// device has — and gives what was said, or null (nothing heard, no
-/// microphone permission, no recognition on this device).
+/// Throws [UnsupportedError] when it can't listen at all (microphone
+/// refused, no recognition on this device).
 Future<String?> nativeDictate(String lang) async {
   if (!nativeDictation) return null;
   try {
@@ -40,7 +41,7 @@ Future<String?> nativeDictate(String lang) async {
   }
   if (_ready != true) {
     _ready = null; // ask again next time (permission may be given later)
-    return null;
+    throw UnsupportedError('No microphone permission or speech recognition');
   }
   // The language: exactly, else the same language anywhere, else default.
   String? localeId;
@@ -62,10 +63,13 @@ Future<String?> nativeDictate(String lang) async {
         _heard = r.recognizedWords;
         if (r.finalResult) _finish();
       },
-      localeId: localeId,
-      listenFor: const Duration(seconds: 15),
-      pauseFor: const Duration(seconds: 3),
-      listenOptions: SpeechListenOptions(partialResults: false, cancelOnError: true),
+      listenOptions: SpeechListenOptions(
+        localeId: localeId,
+        listenFor: const Duration(seconds: 15),
+        pauseFor: const Duration(seconds: 3),
+        partialResults: false,
+        cancelOnError: true,
+      ),
     );
   } catch (_) {
     _finish();

@@ -27,7 +27,16 @@ Future<String?> dictate(String lang) {
     if (!done.isCompleted) done.complete(heard);
   }
   r.onEnd.listen((_) => finish());
-  r.onError.listen((_) => finish());
+  r.onError.listen((e) {
+    // The microphone refused: say so, not "didn't catch that".
+    final why = e is html.SpeechRecognitionError ? (e.error ?? '') : '';
+    if ((why == 'not-allowed' || why == 'service-not-allowed' || why == 'audio-capture') &&
+        !done.isCompleted) {
+      done.completeError(UnsupportedError('Microphone not allowed'));
+      return;
+    }
+    finish();
+  });
   // Never wait forever.
   Timer(const Duration(seconds: 15), () {
     try {

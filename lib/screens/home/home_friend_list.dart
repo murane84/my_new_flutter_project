@@ -1520,6 +1520,16 @@ extension _HomeFriendListView on HomePageState {
               ],
             ),
           ),
+          // Not a chat after all: Harmony or the Wallet Diary.
+          TextButton(
+            onPressed: _askShareDestination,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onPrimaryContainer,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+            ),
+            child: const Text('Elsewhere'),
+          ),
           TextButton(
             onPressed: _cancelShare,
             style: TextButton.styleFrom(

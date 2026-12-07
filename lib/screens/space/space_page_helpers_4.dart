@@ -604,6 +604,36 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
   }
 
   // ── moments ───────────────────────────────────────────────────────────────
+
+  /// "Send to Wallet Diary" for a moment, or null when it isn't one the
+  /// Wallet Diary reads: a photo or file (read here, where photos and PDFs
+  /// can be) or a note's words (e.g. an M-Pesa message).
+  VoidCallback? _momentToWallet(
+      String kind, Map<String, dynamic> m, String caption) {
+    if (!WalletForward.ready) return null;
+    final url = _full(m['ref']);
+    if ((kind == 'photo' || kind == 'file') &&
+        url != null &&
+        WalletForward.readsFiles) {
+      return () async {
+        showToast(context, 'Opening it in your Wallet Diary…');
+        try {
+          // 🔒 A sealed file comes locked and is opened on this phone.
+          final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+          if (f != null && await WalletForward.file(f)) return;
+        } catch (_) {}
+        if (mounted) {
+          showToast(context, 'Only photos, screenshots and PDFs go to the Wallet Diary',
+              type: ToastType.info);
+        }
+      };
+    }
+    if (kind == 'note' && caption.trim().isNotEmpty) {
+      return () => WalletForward.text(caption);
+    }
+    return null;
+  }
+
   Widget _momentsEmpty(ColorScheme scheme) {
     return Container(
       width: double.infinity,
@@ -651,6 +681,8 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
     final commentCount = (m['comment_count'] as num?)?.toInt() ??
         ((m['comments'] as List?)?.length ?? 0);
     final displayName = authorName.isEmpty ? _momentLabel(kind) : authorName;
+    // A receipt photo, a PDF or a money note → My Wallet Diary.
+    final toWallet = _momentToWallet(kind, m, caption);
 
     return GestureDetector(
       key: _momentKeys.putIfAbsent(id, () => GlobalKey()),
@@ -743,7 +775,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                     size: 15, color: _accent.withValues(alpha: 0.55)),
                 // Visible options menu so the owner can delete on desktop
                 // (mouse) too — long-press still works on touch.
-                if (mine) ...[
+                if (mine || toWallet != null) ...[
                   const SizedBox(width: 2),
                   SizedBox(
                     width: 32,
@@ -757,8 +789,21 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                           borderRadius: BorderRadius.circular(Radii.md)),
                       onSelected: (v) {
                         if (v == 'delete') _confirmDeleteMoment(id);
+                        if (v == 'wallet') toWallet?.call();
                       },
                       itemBuilder: (ctx) => [
+                        if (toWallet != null)
+                          const PopupMenuItem<String>(
+                            value: 'wallet',
+                            child: Row(
+                              children: [
+                                Icon(Icons.account_balance_wallet_rounded, size: 18),
+                                SizedBox(width: 10),
+                                Text('Send to Wallet Diary'),
+                              ],
+                            ),
+                          ),
+                        if (mine)
                         PopupMenuItem<String>(
                           value: 'delete',
                           child: Row(

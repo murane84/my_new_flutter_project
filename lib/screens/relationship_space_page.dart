@@ -35,6 +35,7 @@ import '../utils/net_image.dart';
 import '../widgets/glimpse_video.dart';
 import '../utils/app_config.dart';
 import '../services/media_store.dart';
+import '../services/wallet_forward.dart';
 import '../e2ee/seal_media.dart';
 import '../utils/romantic_pattern.dart';
 import '../services/wallpapers_service.dart';
@@ -543,6 +544,10 @@ class RelationshipSpacePage extends StatefulWidget {
   /// Open straight on this section (e.g. 'wallet' from a notification).
   final String? startSection;
 
+  /// Files shared into Aluta from another app: the moment composer opens
+  /// with them, to pin.
+  final List<String>? sharedFiles;
+
   const RelationshipSpacePage({
     super.key,
     required this.space,
@@ -554,6 +559,7 @@ class RelationshipSpacePage extends StatefulWidget {
     this.mainMenuBuilder,
     this.startWithSong = false,
     this.startSection,
+    this.sharedFiles,
   });
 
   @override
@@ -796,6 +802,10 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     _paintCachedSync();
     _load().then((_) {
       if (widget.startWithSong && mounted) _addToPlaylist();
+      final shared = widget.sharedFiles;
+      if (shared != null && shared.isNotEmpty && mounted) {
+        _sendMoment(initialFiles: shared);
+      }
       final start = widget.startSection;
       if (start != null &&
           mounted &&
@@ -1218,7 +1228,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     );
   }
 
-  Future<void> _sendMoment() async {
+  Future<void> _sendMoment({List<String> initialFiles = const []}) async {
     final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -1226,7 +1236,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
       ),
-      builder: (_) => _MomentComposer(accent: _accent),
+      builder: (_) => _MomentComposer(accent: _accent, initialFiles: initialFiles),
     );
     if (result == null) return;
     if (!mounted) return;

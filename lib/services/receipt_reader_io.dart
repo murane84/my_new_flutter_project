@@ -12,17 +12,58 @@ import 'package:pochi/pochi.dart' as pochi;
 /// read where they are, on this device, by the system's own text
 /// recognition — nothing is uploaded — and only the words and their boxes go
 /// back to the Wallet Diary, which rebuilds the lines (coin_core).
-pochi.ReceiptReader? alutaReceiptReader() {
-  if (Platform.isWindows) return _WindowsReader();
-  if (Platform.isAndroid) return _AndroidReader();
-  return null;
+pochi.ReceiptReader? alutaReceiptReader() => _reader;
+
+/// Photos and PDFs can be read on this device.
+bool get receiptReaderAvailable => _reader != null;
+
+// One per app run: files shared in are handed to the same reader the Wallet
+// Diary reads from.
+final _Reader? _reader = Platform.isWindows
+    ? _WindowsReader()
+    : Platform.isAndroid
+        ? _AndroidReader()
+        : null;
+
+/// Whether the Wallet Diary can read [paths] as receipts here (photos,
+/// screenshots and PDFs only).
+bool canReadAsReceipts(List<String> paths) =>
+    _reader != null &&
+    paths.isNotEmpty &&
+    paths.every((p) {
+      final ext = p.split('.').last.toLowerCase();
+      return ext == 'pdf' || _imageTypes.contains(ext);
+    });
+
+/// Hand files shared into Aluta to the Wallet Diary's reader; the Diary
+/// reads them next (pochi.Pochi.scanShared). False when it can't read them.
+bool offerSharedReceipts(List<String> paths) {
+  final r = _reader;
+  if (r == null || !canReadAsReceipts(paths)) return false;
+  r._shared
+    ..clear()
+    ..addAll(paths);
+  return true;
 }
 
 const _imageTypes = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'heic', 'heif', 'tif', 'tiff'];
 
 abstract class _Reader implements pochi.ReceiptReader {
   final List<PlatformFile> _picked = [];
+  final List<String> _shared = [];
   String? _pdf;
+
+  @override
+  int takeShared() {
+    _picked
+      ..clear()
+      ..addAll([
+        for (final p in _shared)
+          PlatformFile(name: p.split(RegExp(r'[\\/]')).last, path: p, size: 0),
+      ]);
+    _shared.clear();
+    return _picked.length;
+  }
 
   /// The words on an image file (any unit, y down).
   Future<List<OcrWord>> words(String path);

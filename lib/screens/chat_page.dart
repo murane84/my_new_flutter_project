@@ -68,6 +68,7 @@ import '../utils/chat_background.dart';
 import '../utils/bubble_theme.dart';
 import '../utils/romantic_pattern.dart';
 import '../services/media_store.dart';
+import '../services/wallet_forward.dart';
 import 'package:photo_manager/photo_manager.dart';
 import '../widgets/chat_wallpaper_sheet.dart';
 import 'package:photo_view/photo_view.dart';
@@ -3316,6 +3317,45 @@ class _ChatPageState extends State<ChatPage>
     }
   }
 
+  // ── Send to Wallet Diary ─────────────────────────────────────────────────
+
+  /// A text (a money SMS someone sent), a photo, or a PDF — the kinds My
+  /// Wallet Diary reads. Photos and PDFs only where they can be read here.
+  bool _walletCanTake(Map<String, dynamic> msg) {
+    if (!WalletForward.ready) return false;
+    final type = (msg['message_type'] ?? 'text').toString();
+    if (type == 'text') {
+      return _stripQuote((msg['content'] as String?) ?? '').trim().isNotEmpty;
+    }
+    if (!WalletForward.readsFiles) return false;
+    if (type == 'image') return true;
+    if (type != 'file') return false;
+    final mime = (msg['media_mime'] ?? '').toString().toLowerCase();
+    final name = (msg['media_name'] ?? '').toString().toLowerCase();
+    return mime == 'application/pdf' || name.endsWith('.pdf');
+  }
+
+  Future<void> _sendToWalletDiary(Map<String, dynamic> msg) async {
+    final type = (msg['message_type'] ?? 'text').toString();
+    if (type == 'text') {
+      WalletForward.text(_stripQuote((msg['content'] as String?) ?? ''));
+      return;
+    }
+    final rel = (msg['media_url'] as String?) ?? '';
+    if (rel.isEmpty) return;
+    showToast(context, 'Opening it in your Wallet Diary…');
+    try {
+      // 🔒 A sealed file comes locked and is opened on this phone.
+      final url = fullMediaUrl(rel);
+      final f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
+      if (f != null && await WalletForward.file(f)) return;
+    } catch (_) {}
+    if (mounted) {
+      showToast(context, "Couldn't open that for the Wallet Diary — try again",
+          type: ToastType.error);
+    }
+  }
+
   Future<void> _pickDocument() async {
     try {
       final res = await FilePicker.pickFiles(
@@ -4476,6 +4516,13 @@ class _ChatPageState extends State<ChatPage>
             Navigator.pop(ctx);
             _showForwardPicker(msg);
           }),
+        // A money message, a receipt photo or a PDF → My Wallet Diary.
+        if (!deleted && !isHeart && _walletCanTake(msg))
+          _MenuAction('wallet', Icons.account_balance_wallet_rounded,
+              'Send to Wallet Diary', () {
+            Navigator.pop(ctx);
+            _sendToWalletDiary(msg);
+          }, short: 'Wallet'),
         // Make it my status (text, photo/video/GIF, song — never a heart).
         if (_canShareAsStatus(msg))
           _MenuAction('status', Icons.amp_stories_rounded, 'Share as status',

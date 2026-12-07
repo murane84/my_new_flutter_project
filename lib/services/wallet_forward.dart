@@ -1,0 +1,89 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:pochi/pochi.dart' as pochi;
+
+import 'receipt_reader.dart';
+
+/// "Send to Wallet Diary" from a chat message (DM or group) or an Our Space
+/// moment, and anything else that hands money paperwork to My Wallet Diary.
+///
+/// A text (say an M-Pesa SMS someone sent you) is read like pasted text; a
+/// photo, screenshot or PDF like "Scan receipt". Home shows the Wallet Diary
+/// layer ([showWallet]) and the Diary takes it from there — nothing is
+/// uploaded, and the same receipt is never recorded twice.
+class WalletForward {
+  WalletForward._();
+
+  /// Set by Home: close whatever is open and show the Wallet Diary.
+  static void Function()? showWallet;
+
+  static bool get ready => showWallet != null;
+
+  /// Photos and PDFs can be read on this device (Windows, Android).
+  static bool get readsFiles => ready && !kIsWeb && receiptReaderAvailable;
+
+  static void text(String text) {
+    final t = text.trim();
+    if (t.isEmpty || !ready) return;
+    pochi.Pochi.readSharedText(t);
+    showWallet?.call();
+  }
+
+  /// [f]: a photo, screenshot or PDF on this device (its kind is read from
+  /// its first bytes — chat and Space files don't always carry a name).
+  /// False when it isn't one the Wallet Diary can read.
+  static Future<bool> file(File f) async {
+    if (!readsFiles) return false;
+    final head = <int>[];
+    await for (final chunk in f.openRead(0, 16)) {
+      head.addAll(chunk);
+    }
+    final ext = _kind(head);
+    if (ext == null) return false;
+    final sep = Platform.pathSeparator;
+    final dir = Directory('${Directory.systemTemp.path}${sep}aluta_wallet');
+    await dir.create(recursive: true);
+    _tidy(dir);
+    final out = File(
+        '${dir.path}${sep}forwarded_${DateTime.now().microsecondsSinceEpoch}.$ext');
+    await f.copy(out.path);
+    if (!offerSharedReceipts([out.path])) return false;
+    pochi.Pochi.scanShared();
+    showWallet?.call();
+    return true;
+  }
+
+  static String? _kind(List<int> h) {
+    bool starts(List<int> sig, [int at = 0]) =>
+        h.length >= at + sig.length &&
+        List.generate(sig.length, (i) => h[at + i] == sig[i]).every((x) => x);
+    if (starts(const [0x25, 0x50, 0x44, 0x46])) return 'pdf'; // %PDF
+    if (starts(const [0xFF, 0xD8, 0xFF])) return 'jpg';
+    if (starts(const [0x89, 0x50, 0x4E, 0x47])) return 'png';
+    if (starts(const [0x47, 0x49, 0x46, 0x38])) return 'gif';
+    if (starts(const [0x42, 0x4D])) return 'bmp';
+    if (starts(const [0x52, 0x49, 0x46, 0x46]) && starts(const [0x57, 0x45, 0x42, 0x50], 8)) {
+      return 'webp';
+    }
+    // HEIC photos (iPhone): an "ftyp" box whose brand is a HEIF one — not
+    // an MP4 video, which also starts with "ftyp".
+    if (starts(const [0x66, 0x74, 0x79, 0x70], 4) && h.length >= 12) {
+      final brand = String.fromCharCodes(h.sublist(8, 12));
+      if (const {'heic', 'heix', 'hevc', 'heim', 'heis', 'mif1', 'msf1'}.contains(brand)) {
+        return 'heic';
+      }
+    }
+    return null;
+  }
+
+  /// Copies from earlier days go: they were only needed while being read.
+  static void _tidy(Directory dir) {
+    try {
+      final old = DateTime.now().subtract(const Duration(days: 1));
+      for (final e in dir.listSync()) {
+        if (e is File && e.statSync().modified.isBefore(old)) e.deleteSync();
+      }
+    } catch (_) {}
+  }
+}

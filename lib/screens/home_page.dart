@@ -78,7 +78,9 @@ import '../services/notif_service.dart';
 import '../services/fcm_service.dart';
 import '../widgets/reply_banner.dart';
 import '../services/download_manager.dart';
+import '../services/receipt_reader.dart';
 import '../services/share_inbox.dart';
+import '../services/wallet_forward.dart';
 import '../services/contact_names.dart';
 import '../widgets/heart_toast.dart';
 import '../services/metadata_overrides.dart';
@@ -888,6 +890,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Screenshot / photo shared into Aluta → surface the "pick a chat to send"
     // banner and react if one arrives while Home is already open.
     ShareInbox.instance.addListener(_onSharePending);
+    // "Send to Wallet Diary" from a chat or Our Space: close what's open and
+    // show the Wallet Diary layer, which reads it.
+    WalletForward.showWallet = () {
+      if (!mounted || _myUserId == null) return;
+      navigatorKey.currentState?.popUntil((r) => r.isFirst);
+      _openLayerFresh('pochi');
+    };
+    // Shared while Aluta was closed: ask where it goes once Home is up.
+    if (ShareInbox.instance.hasPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onSharePending());
+    }
     // Repaint the friend list when the phone-book name map finishes a
     // (re)read, so saved names appear the moment they load.
     ContactNames.instance.revision.addListener(_onContactsChanged);
@@ -1104,6 +1117,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     ConnectionStatus.instance.online.removeListener(_onGlobalConnChanged);
     SessionEvents.instance.expired.removeListener(_onSessionExpired);
     ShareInbox.instance.removeListener(_onSharePending);
+    WalletForward.showWallet = null;
     ContactNames.instance.revision.removeListener(_onContactsChanged);
     Drafts.revision.removeListener(_onContactsChanged);
     playlistDrawerBus.isOpen.removeListener(_onPlaylistDrawerToggled);
@@ -3694,8 +3708,138 @@ class HomePageState extends rp.ConsumerState<HomePage>
       _activeFriendName = null;
       _activeGroup = null;
       _playerExpanded = false;
+      // Ask once per share where it should go.
+      if (!_shareAsked) {
+        _shareAsked = true;
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _askShareDestination());
+      }
+    } else {
+      _shareAsked = false;
     }
     setState(() {});
+  }
+
+  bool _shareAsked = false;
+
+  static bool _isImagePath(String p) => const {
+        'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'bmp'
+      }.contains(p.split('.').last.toLowerCase());
+
+  /// Something was shared into Aluta: Circle (send in a chat), Harmony (pin
+  /// to Our Space) or Wallet Diary (read as receipts / a statement).
+  /// Dismissing it keeps the Circle banner, so nothing is lost.
+  Future<void> _askShareDestination() async {
+    final paths = List<String>.from(ShareInbox.instance.pending);
+    if (paths.isEmpty || !mounted) return;
+    final n = paths.length;
+    final photosOnly = paths.every(_isImagePath);
+    final harmonyOk = _spaces.isNotEmpty && (photosOnly || n == 1);
+    final walletOk = _myUserId != null && canReadAsReceipts(paths);
+    final scheme = Theme.of(context).colorScheme;
+    Widget option(BuildContext ctx, String value, IconData icon, String title,
+            String sub, bool on) =>
+        ListTile(
+          enabled: on,
+          leading: CircleAvatar(
+            backgroundColor:
+                on ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+            child: Icon(icon,
+                color: on ? scheme.onPrimaryContainer : scheme.outline),
+          ),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(sub),
+          onTap: on ? () => Navigator.pop(ctx, value) : null,
+        );
+    final choice = await showAdaptiveSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                  n == 1 ? 'Where should this go?' : 'Where should these $n files go?',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            option(ctx, 'circle', Icons.forum_rounded, 'Circle',
+                'Send in a chat or a group', true),
+            option(
+                ctx,
+                'harmony',
+                Icons.favorite_rounded,
+                'Harmony',
+                harmonyOk
+                    ? 'Pin to Our Space as a moment'
+                    : _spaces.isEmpty
+                        ? 'No Our Space yet'
+                        : 'Photos go together; other files one at a time',
+                harmonyOk),
+            option(
+                ctx,
+                'wallet',
+                Icons.account_balance_wallet_rounded,
+                'Wallet Diary',
+                walletOk
+                    ? 'Read as receipts or a bank statement'
+                    : 'Only photos, screenshots and PDFs',
+                walletOk),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'harmony':
+        await _shareToHarmony(paths);
+      case 'wallet':
+        _shareToWallet(paths);
+      default: // Circle, or dismissed: the banner — tap a chat to send.
+        setState(() {});
+    }
+  }
+
+  Future<void> _shareToHarmony(List<String> paths) async {
+    var space = _spaces.length == 1 ? _spaces.first : null;
+    if (space == null) {
+      space = await showAdaptiveSheet<Map<String, dynamic>>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Which Our Space?',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            for (final s in _spaces)
+              ListTile(
+                leading: const Icon(Icons.favorite_rounded),
+                title: Text(deriveSpaceName(s, _myUserId)),
+                onTap: () => Navigator.pop(ctx, s),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+    }
+    if (space == null || !mounted) return; // the banner stays
+    ShareInbox.instance.clear();
+    _setFriendLayer('harmony');
+    await _openSpace(space, sharedFiles: paths);
+  }
+
+  /// Read shared photos / PDFs in My Wallet Diary, like "Scan receipt".
+  void _shareToWallet(List<String> paths) {
+    if (!offerSharedReceipts(paths)) return;
+    ShareInbox.instance.clear();
+    _openLayerFresh('pochi');
+    pochi.Pochi.scanShared();
   }
 
   void _onContactsChanged() {

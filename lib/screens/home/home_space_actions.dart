@@ -58,7 +58,10 @@ extension _HomeSpaceActions on HomePageState {
   /// [origin] (a tap point on the bond hero/chip) makes the page genie out of
   /// and back into that exact spot; falls back to the last recorded space tap.
   Future<void> _openSpace(Map<String, dynamic> space,
-      {Offset? origin, bool startWithSong = false, String? startSection}) async {
+      {Offset? origin,
+      bool startWithSong = false,
+      String? startSection,
+      List<String>? sharedFiles}) async {
     // Extra privacy: a fingerprint / PIN check before a Space opens (no-op
     // unless the user enabled biometric quick-unlock). A failed/cancelled
     // check simply doesn't open it.
@@ -87,6 +90,7 @@ extension _HomeSpaceActions on HomePageState {
         onChanged: _loadSpaces,
         startWithSong: startWithSong,
         startSection: startSection,
+        sharedFiles: sharedFiles,
         // Hand Our Space the SAME app-wide ⋮ menu the home header uses, so the
         // user can navigate the platform (Together, Groups, Friends, Profile,
         // Sign out…) without minimising the Space first. Built here because

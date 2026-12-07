@@ -7,7 +7,11 @@ part of '../relationship_space_page.dart';
 // ── moment composer sheet ─────────────────────────────────────────────────
 class _MomentComposer extends StatefulWidget {
   final Color accent;
-  const _MomentComposer({required this.accent});
+
+  /// Files shared into Aluta from another app, to pin: photos come in
+  /// together; otherwise the first file is pinned as a video / voice / file.
+  final List<String> initialFiles;
+  const _MomentComposer({required this.accent, this.initialFiles = const []});
 
   @override
   State<_MomentComposer> createState() => _MomentComposerState();
@@ -40,6 +44,66 @@ class _MomentComposerState extends State<_MomentComposer> {
   String? _voicePath;
   int _voiceMs = 0;
   Timer? _voiceTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialFiles.isNotEmpty && !kIsWeb) _takeShared(widget.initialFiles);
+  }
+
+  /// Fill the composer with files shared into Aluta (same limits as picking).
+  Future<void> _takeShared(List<String> paths) async {
+    final photos = <Map<String, dynamic>>[];
+    Map<String, dynamic>? other;
+    var skipped = 0;
+    for (final p in paths) {
+      try {
+        final bytes = await File(p).readAsBytes();
+        final name = p.split(RegExp(r'[\\/]')).last;
+        final e = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+        final mime = _mimeForExt(e);
+        final kind = _kindFromMedia(mime, e);
+        final cap = kind == 'video' ? 200 * 1024 * 1024 : 15 * 1024 * 1024;
+        if (bytes.isEmpty || kind.isEmpty || bytes.length > cap) {
+          skipped++;
+          continue;
+        }
+        if (kind == 'photo' || kind == 'gif') {
+          photos.add({'bytes': bytes, 'filename': name, 'mime': mime});
+        } else {
+          other ??= {'bytes': bytes, 'filename': name, 'mime': mime, 'kind': kind};
+          if (other['filename'] != name) skipped++;
+        }
+      } catch (_) {
+        skipped++;
+      }
+    }
+    if (!mounted) return;
+    final one = other;
+    if (photos.isNotEmpty && one != null) skipped++;
+    setState(() {
+      _clearPicked();
+      if (photos.isNotEmpty) {
+        _mode = 'photo';
+        _photos.addAll(photos);
+      } else if (one != null) {
+        final kind = one['kind'] as String;
+        _mode = kind == 'video' ? 'video' : 'file';
+        _bytes = one['bytes'] as Uint8List;
+        _filename = one['filename'] as String;
+        _mime = one['mime'] as String;
+        _mediaKind = kind;
+      }
+    });
+    if (skipped > 0) {
+      showToast(
+          context,
+          photos.isEmpty && one == null
+              ? "Those files can't be pinned here (too large or unsupported)."
+              : '$skipped not added — photos go in together, other files one at a time.',
+          type: ToastType.info);
+    }
+  }
 
   @override
   void dispose() {

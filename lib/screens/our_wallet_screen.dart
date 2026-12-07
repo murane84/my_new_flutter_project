@@ -1248,7 +1248,9 @@ class _OurWalletViewState extends State<OurWalletView> {
   /// A month's statement: what the pot held at the start, what came in and
   /// went out (by kind and line by line), and what it held at the end —
   /// copied as text to share in the group or keep.
-  String _statementText(DateTime month) {
+  /// [real]: the figures themselves (what is copied); otherwise as the
+  /// screen shows them (hidden with the 👁).
+  String _statementText(DateTime month, {bool real = false}) {
     final from = DateTime(month.year, month.month);
     final to = DateTime(month.year, month.month + 1);
     var opening = 0;
@@ -1271,7 +1273,7 @@ class _OurWalletViewState extends State<OurWalletView> {
     const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
       'August', 'September', 'October', 'November', 'December'];
     String d(DateTime t) => '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}';
-    String m(int c) => pochi.money(c);
+    String m(int c) => real ? pochi.money(c) : _money(c);
     final b = StringBuffer()
       ..writeln('${widget.placeTitle ?? 'Our Wallet'} — ${months[month.month - 1]} ${month.year}')
       ..writeln('Opening: ${m(opening)}');
@@ -1330,7 +1332,7 @@ class _OurWalletViewState extends State<OurWalletView> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: () {
-                      Clipboard.setData(ClipboardData(text: text));
+                      Clipboard.setData(ClipboardData(text: _statementText(pick, real: true)));
                       Navigator.pop(ctx);
                       showToast(context, 'Statement copied — paste it in the group',
                           type: ToastType.success);

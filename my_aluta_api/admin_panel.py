@@ -30,6 +30,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -1608,6 +1609,118 @@ def admin_wallet_format_action(fp: str, payload: WalletFormatActionIn,
     db.commit()
     return {"ok": True}
 
+
+
+# ── Unread-format reports: one format's reports, ready to hand to Claude ────
+# A report is the person's own redacted copy (every name, number, amount and
+# date replaced on their phone, the amount / fee / balance they tapped kept
+# as <AMT role=…>). The detail groups them by shape and builds a plain text
+# to paste into the Claude conversation that maintains the Wallet Diary's
+# readers; "Mark fixed" then answers every person who sent it.
+
+def _format_reports(db: Session, fp: str) -> list:
+    from models import Feedback
+    fp = (fp or "").strip()
+    if not fp or not re.fullmatch(r"[0-9a-z]{1,16}", fp):
+        raise HTTPException(400, "Not a format fingerprint")
+    return (db.query(Feedback)
+            .filter(Feedback.context.like("unread format · %"),
+                    Feedback.context.like(f"% · {fp}"))
+            .order_by(Feedback.created_at.desc())
+            .limit(200).all())
+
+
+def _report_shape(message: str) -> str:
+    # "Format the Wallet Diary can’t read yet (sms):\n<shape>"
+    m = message or ""
+    return m.split("\n", 1)[1].strip() if "\n" in m else m.strip()
+
+
+def _claude_text(fp: str, source: str, groups: list, rows: list) -> str:
+    apps = {}
+    for r in rows:
+        k = f"{r.platform or '?'} · {r.app_version or '?'}"
+        apps[k] = apps.get(k, 0) + 1
+    last = max((_aware(r.created_at) for r in rows), default=None)
+    first = min((_aware(r.created_at) for r in rows), default=None)
+    kind = "receipt (photo / PDF, read by on-device text recognition)" \
+        if source == "receipt" else "money SMS"
+    out = [
+        "Aluta Wallet Diary — a format it can't read yet",
+        f"Fingerprint: {fp} · Source: {kind}",
+        f"Reports: {len(rows)} from the app, {len(groups)} different shape(s)"
+        + (f" · first {first:%Y-%m-%d} · last {last:%Y-%m-%d %H:%M} UTC" if last else ""),
+        "Apps: " + ", ".join(f"{k} ({n})" for k, n in sorted(apps.items())),
+        "",
+        "Each shape is the person's own redacted copy: every name, number,",
+        "amount and date was replaced on their phone. <AMT role=paid|fee|balance>",
+        "is the amount they tapped as that; a plain <AMT> wasn't marked.",
+    ]
+    for i, g in enumerate(groups, 1):
+        out += ["", f"--- shape {i} ({g['count']} report{'s' if g['count'] != 1 else ''}) ---",
+                g["shape"]]
+    out += [
+        "",
+        "Please teach coin_core to read this format (D:\\CoinDiary: sms_patterns /",
+        "sms_parser for SMS, receipt_parser for receipts), with a test fixture",
+        "made from the shape (invent realistic values), keeping the rule that an",
+        "unknown format is never guessed. Then audit, and tell me what to release.",
+    ]
+    return "\n".join(out)
+
+
+@router.get("/wallet-formats/reports/{fp}")
+def admin_wallet_format_reports(fp: str, ctx: AdminCtx = Depends(admin_ctx),
+                                db: Session = Depends(get_db)):
+    rows = _format_reports(db, fp)
+    if not rows:
+        raise HTTPException(404, "No reports for this format")
+    parts = [p.strip() for p in (rows[0].context or "").split("·")]
+    source = parts[1] if len(parts) > 1 else "sms"
+    groups = {}
+    for r in rows:
+        sh = _report_shape(r.message)
+        g = groups.setdefault(sh, {"shape": sh, "count": 0})
+        g["count"] += 1
+    ordered = sorted(groups.values(), key=lambda g: -g["count"])
+    open_ = sum(1 for r in rows if r.status in ("new", "seen", "planned"))
+    return {
+        "fp": fp, "source": source, "reports": len(rows), "open": open_,
+        "shapes": ordered,
+        "statuses": {s: sum(1 for r in rows if r.status == s)
+                     for s in {r.status for r in rows}},
+        "claude_text": _claude_text(fp, source, ordered, rows),
+    }
+
+
+class FormatResolveIn(BaseModel):
+    status: str = "done"          # done | planned | wontfix
+    note: Optional[str] = None    # shown to each person as "Our reply"
+
+
+@router.post("/wallet-formats/reports/{fp}/resolve")
+def admin_wallet_format_resolve(fp: str, payload: FormatResolveIn,
+                                ctx: AdminCtx = Depends(admin_ctx),
+                                db: Session = Depends(get_db)):
+    require_full(ctx)
+    if payload.status not in ("done", "planned", "wontfix"):
+        raise HTTPException(400, "done, planned or wontfix")
+    note = (payload.note or "").strip()[:500] or None
+    now = datetime.now(timezone.utc)
+    n = 0
+    for r in _format_reports(db, fp):
+        if r.status == payload.status and (note is None or r.admin_note == note):
+            continue
+        r.status = payload.status
+        if note is not None:
+            r.admin_note = note
+        r.updated_at = now
+        n += 1
+    _audit(db, "wallet_format_reports_resolve", user_id=ctx.user.id,
+           device_id=ctx.device.id, ip=ctx.ip,
+           detail={"fp": fp, "status": payload.status, "count": n})
+    db.commit()
+    return {"ok": True, "updated": n}
 
 # ── Phase 2: user management ────────────────────────────────────────────────
 # Search → a person's card (profile, devices, last seen, storage, plan) and

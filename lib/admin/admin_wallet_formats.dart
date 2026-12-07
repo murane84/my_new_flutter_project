@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'admin_api.dart';
 import 'admin_widgets.dart';
@@ -66,26 +67,159 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
           ]),
           if (top.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text('Most reported', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+            Text('Most reported — tap one to see it and hand it to Claude',
+                style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             for (final t in top)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(children: [
-                  Icon(t['source'] == 'receipt' ? Icons.receipt_long_rounded : Icons.sms_rounded,
-                      size: 16, color: p.muted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: SelectableText('${t['fp']}',
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
-                  Text('${t['reports']} · last ${t['last_at'] ?? '—'}',
-                      style: TextStyle(color: p.muted, fontSize: 12)),
-                ]),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _openReports('${t['fp']}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                  child: Row(children: [
+                    Icon(t['source'] == 'receipt' ? Icons.receipt_long_rounded : Icons.sms_rounded,
+                        size: 16, color: p.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text('${t['fp']}',
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
+                    Text('${t['reports']} · last ${_short(t['last_at'])}',
+                        style: TextStyle(color: p.muted, fontSize: 12)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
+                  ]),
+                ),
               ),
           ],
         ]),
       ),
     );
+  }
+
+  static String _short(Object? iso) {
+    final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+    if (d == null) return '—';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  /// One reported format: the redacted shapes people sent, a "Copy for
+  /// Claude" text to paste into the Claude conversation that keeps the
+  /// Wallet Diary's readers, and "Mark fixed" to answer everyone who sent
+  /// it (their Help & feedback shows the reply).
+  Future<void> _openReports(String fp) async {
+    Map<String, dynamic> d;
+    try {
+      d = await _api.get('/admin/api/wallet-formats/reports/$fp');
+    } on AdminApiException catch (e) {
+      if (mounted) adminToast(context, e.message, error: true);
+      return;
+    }
+    if (!mounted) return;
+    final shapes = ((d['shapes'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final text = '${d['claude_text'] ?? ''}';
+    final open = (d['open'] as num?)?.toInt() ?? 0;
+    final total = (d['reports'] as num?)?.toInt() ?? 0;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final p = ctx.adm;
+        return AlertDialog(
+          title: Text('Format $fp · ${d['source'] == 'receipt' ? 'receipt' : 'SMS'}'),
+          content: SizedBox(
+            width: 640,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$total report${total == 1 ? '' : 's'} · $open still open · '
+                      'redacted on the person’s phone — no names, numbers or amounts',
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                  const SizedBox(height: 10),
+                  for (final g in shapes) ...[
+                    Text('${g['count']} × ', style: TextStyle(color: p.muted, fontSize: 12)),
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 2, bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.muted.withAlpha(60)),
+                      ),
+                      child: SelectableText('${g['shape']}',
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                    ),
+                  ],
+                  Text('1. Copy for Claude → paste it in the Claude conversation; it adds '
+                      'the reader and a test.\n2. After the release with the fix, Mark fixed: '
+                      'everyone who sent it gets the reply in Help & feedback.',
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            OutlinedButton.icon(
+              onPressed: open == 0 ? null : () => Navigator.pop(ctx, 'fixed'),
+              icon: const Icon(Icons.task_alt_rounded, size: 18),
+              label: const Text('Mark fixed…'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, 'copy'),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copy for Claude'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) adminToast(context, 'Copied — paste it in the Claude conversation');
+      return;
+    }
+    // Mark fixed: one reply to everyone who sent this format.
+    final note = TextEditingController(
+        text: 'Thank you! Your Wallet Diary now reads this format — update '
+            'Aluta and it records it for you.');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark fixed'),
+        content: SizedBox(
+          width: 480,
+          child: TextField(
+            controller: note,
+            maxLines: 4,
+            maxLength: 500,
+            decoration: const InputDecoration(
+                labelText: 'Reply each person sees in Help & feedback'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mark fixed')),
+        ],
+      ),
+    );
+    final reply = note.text.trim();
+    note.dispose();
+    if (ok != true || !mounted) return;
+    try {
+      final r = await _api.post('/admin/api/wallet-formats/reports/$fp/resolve',
+          {'status': 'done', 'note': reply});
+      if (!mounted) return;
+      adminToast(context, 'Marked fixed · ${r['updated'] ?? 0} answered');
+      await _load();
+    } on AdminApiException catch (e) {
+      if (mounted) adminToast(context, e.message, error: true);
+    }
   }
 
   @override

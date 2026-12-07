@@ -33,12 +33,15 @@
 
   // Resolves the number of images chosen ('3'), or '' when cancelled.
   // Several receipts can be chosen at once.
-  window.coinDiaryPickImage = function () {
+  // [only]: 'images' (Gallery), 'pdf' (Document), or anything (both).
+  window.coinDiaryPickImage = function (only) {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
       // Photos and screenshots of receipts, PDF receipts and statements.
-      input.accept = 'image/*,application/pdf,.pdf';
+      input.accept = only === 'images' ? 'image/*'
+        : only === 'pdf' ? 'application/pdf,.pdf'
+        : 'image/*,application/pdf,.pdf';
       input.multiple = true;
       let done = false;
       const finish = (v) => { if (!done) { done = true; resolve(v); } };
@@ -49,6 +52,31 @@
       input.addEventListener('cancel', () => finish(''));
       input.click();
     });
+  };
+
+  // The camera, for a paper receipt (phones; a computer's browser shows its
+  // file chooser instead). Resolves '1' when a photo was taken, '' if not.
+  window.coinDiaryTakePhoto = function () {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.setAttribute('capture', 'environment');
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; resolve(v); } };
+      input.addEventListener('change', () => {
+        picked = input.files && input.files[0] ? [input.files[0]] : [];
+        finish(picked.length ? '1' : '');
+      });
+      input.addEventListener('cancel', () => finish(''));
+      input.click();
+    });
+  };
+
+  // A photo taken by the app hosting Coin Diary (Aluta's own camera):
+  // it becomes the chosen image, read next by coinDiaryReadPicked.
+  window.coinDiaryUsePhoto = function (bytes, name) {
+    picked = [new File([bytes], name || 'receipt.jpg', { type: 'image/jpeg' })];
   };
 
   async function prepare(file) {

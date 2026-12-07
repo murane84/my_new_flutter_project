@@ -1662,9 +1662,12 @@ def _claude_text(fp: str, source: str, groups: list, rows: list) -> str:
     out += [
         "",
         "Please teach coin_core to read this format (D:\\CoinDiary: sms_patterns /",
-        "sms_parser for SMS, receipt_parser for receipts), with a test fixture",
-        "made from the shape (invent realistic values), keeping the rule that an",
-        "unknown format is never guessed. Then audit, and tell me what to release.",
+        "sms_parser for SMS, receipt_parser for receipts). Add a sample made from",
+        "the shape with realistic made-up values to test/fixtures (samples.json for",
+        "SMS, receipts.json for receipts), keep the JS mirrors in tool/ passing",
+        "(check_patterns.js / check_receipts.js / check_format_shape.js), and keep",
+        "the general-rule reading marked 'check every line' for formats still",
+        "unknown. Then audit, and tell me what to release (Coin Diary and Aluta).",
     ]
     return "\n".join(out)
 
@@ -1700,6 +1703,7 @@ class FormatResolveIn(BaseModel):
 
 @router.post("/wallet-formats/reports/{fp}/resolve")
 def admin_wallet_format_resolve(fp: str, payload: FormatResolveIn,
+                                bg: BackgroundTasks,
                                 ctx: AdminCtx = Depends(admin_ctx),
                                 db: Session = Depends(get_db)):
     require_full(ctx)
@@ -1708,6 +1712,7 @@ def admin_wallet_format_resolve(fp: str, payload: FormatResolveIn,
     note = (payload.note or "").strip()[:500] or None
     now = datetime.now(timezone.utc)
     n = 0
+    people = set()
     for r in _format_reports(db, fp):
         if r.status == payload.status and (note is None or r.admin_note == note):
             continue
@@ -1716,6 +1721,24 @@ def admin_wallet_format_resolve(fp: str, payload: FormatResolveIn,
             r.admin_note = note
         r.updated_at = now
         n += 1
+        people.add(r.user_id)
+    # As a single feedback's reply does: tell each person once (a push),
+    # so nobody has to open Help & feedback to find out.
+    if payload.status in ("done", "planned") and people:
+        title = ("✅ Your Wallet Diary can read the format you sent"
+                 if payload.status == "done"
+                 else "🛠️ The format you sent is being taught to your Wallet Diary")
+        body = (note or "Tap to see it")[:140]
+
+        def _push(uids=tuple(people), title=title, body=body):
+            try:
+                from push import send_push_to_user
+                for uid in uids:
+                    send_push_to_user(uid, {"type": "feedback_update",
+                                            "title": title, "body": body})
+            except Exception as e:  # noqa: BLE001
+                print(f"[wallet formats] push failed: {e}")
+        bg.add_task(_push)
     _audit(db, "wallet_format_reports_resolve", user_id=ctx.user.id,
            device_id=ctx.device.id, ip=ctx.ip,
            detail={"fp": fp, "status": payload.status, "count": n})

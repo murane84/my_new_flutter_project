@@ -181,7 +181,17 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
     if (!mounted || action == null) return;
     if (action == 'copy') {
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) adminToast(context, 'Copied — paste it in the Claude conversation');
+      // Copied for Claude = the fix has started: everyone who sent this
+      // format sees "Being fixed" (and one quiet notification).
+      var started = 0;
+      try {
+        final r = await _api.post('/admin/api/wallet-formats/reports/$fp/working', {});
+        started = (r['updated'] as num?)?.toInt() ?? 0;
+      } on AdminApiException catch (_) {}
+      if (mounted) {
+        adminToast(context,
+            'Copied — paste it in the Claude conversation${started > 0 ? ' · $started marked Being fixed' : ''}');
+      }
       return;
     }
     // Mark fixed: one reply to everyone who sent this format.

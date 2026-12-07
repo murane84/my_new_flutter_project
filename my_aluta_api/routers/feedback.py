@@ -29,6 +29,7 @@ AREAS = {"chat", "music", "spaces", "calls", "stories", "glow", "account",
 DAILY_LIMIT = 10
 STATUS_LABEL = {
     "new": "Received", "seen": "Read by the team", "planned": "Planned",
+    "working": "Being fixed",
     "done": "Done", "wontfix": "Not planned",
 }
 

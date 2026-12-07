@@ -32,6 +32,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   int? _rating;
   bool _sending = false;
   List<Map<String, dynamic>> _mine = const [];
+  // Which of what you've sent shows: all | waiting | working | resolved.
+  String _show = 'all';
+
+  static String _stage(String status) => switch (status) {
+        'planned' || 'working' => 'working',
+        'done' || 'wontfix' => 'resolved',
+        _ => 'waiting',
+      };
   bool _loadingMine = true;
 
   static const _kinds = [
@@ -399,8 +407,37 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 child: Text('Nothing yet — your first note starts here.',
                     style: TextStyle(color: scheme.onSurfaceVariant)),
               )
-            else
-              for (final f in _mine) _mineTile(scheme, f),
+            else ...[
+              // Waiting (sent / seen) · Being fixed (the team started) ·
+              // Resolved — with how many in each.
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (id, label, icon) in const [
+                    ('all', 'All', Icons.all_inbox_rounded),
+                    ('waiting', 'Waiting', Icons.schedule_rounded),
+                    ('working', 'Being fixed', Icons.build_circle_rounded),
+                    ('resolved', 'Resolved', Icons.check_circle_rounded),
+                  ])
+                    ChoiceChip(
+                      avatar: Icon(icon, size: 16),
+                      label: Text('$label · ${id == 'all' ? _mine.length : _mine.where((f) => _stage('${f['status'] ?? 'new'}') == id).length}'),
+                      selected: _show == id,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _show = id),
+                    ),
+                ]),
+              ),
+              for (final f in _mine)
+                if (_show == 'all' || _stage('${f['status'] ?? 'new'}') == _show) _mineTile(scheme, f),
+              if (_show != 'all' && !_mine.any((f) => _stage('${f['status'] ?? 'new'}') == _show))
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('Nothing here right now.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                ),
+            ],
           ],
         ),
       ),
@@ -503,6 +540,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     final status = (f['status'] ?? 'new').toString();
     final (Color c, IconData i) = switch (status) {
       'planned' => (const Color(0xFF2979FF), Icons.construction_rounded),
+      'working' => (const Color(0xFFFF9100), Icons.build_circle_rounded),
       'done' => (const Color(0xFF00C853), Icons.check_circle_rounded),
       'wontfix' => (scheme.outline, Icons.do_not_disturb_on_rounded),
       'seen' => (const Color(0xFF7C4DFF), Icons.visibility_rounded),
@@ -578,12 +616,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     );
   }
 
-  /// Sent → Seen → Planned → Done, the reached steps lit in [c].
+  /// Sent → Seen → Being fixed (or Planned) → Done, the reached steps lit
+  /// in [c]. "Being fixed" lights up as soon as the team starts on it.
   Widget _steps(ColorScheme scheme, String status, Color c) {
     if (status == 'wontfix') return const SizedBox.shrink();
-    const order = ['new', 'seen', 'planned', 'done'];
-    const names = ['Sent', 'Seen', 'Planned', 'Done'];
-    final at = order.indexOf(status).clamp(0, 3);
+    const order = ['new', 'seen', 'working', 'done'];
+    final names = ['Sent', 'Seen', status == 'planned' ? 'Planned' : 'Being fixed', 'Done'];
+    final at = (status == 'planned' ? 2 : order.indexOf(status)).clamp(0, 3);
     return Row(
       children: [
         for (var i = 0; i < 4; i++) ...[

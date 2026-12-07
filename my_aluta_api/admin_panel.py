@@ -1143,7 +1143,7 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
     W = db.query(Feedback).filter(Feedback.area == "wallet")
     reports = {
         "new": W.filter(Feedback.status == "new").count(),
-        "open": W.filter(Feedback.status.in_(("new", "seen", "planned"))).count(),
+        "open": W.filter(Feedback.status.in_(("new", "seen", "planned", "working"))).count(),
         "done": W.filter(Feedback.status == "done").count(),
         "d30": W.filter(Feedback.created_at >= now - timedelta(days=30)).count(),
         "total": W.count(),
@@ -1328,7 +1328,9 @@ class FeedbackUpdateIn(BaseModel):
     reply: Optional[str] = None      # shown to the person in the app
 
 
-_FB_STATUSES = {"new", "seen", "planned", "done", "wontfix"}
+# working: the team has started on it ("Being fixed") — set when an admin
+# copies the report for Claude.
+_FB_STATUSES = {"new", "seen", "planned", "working", "done", "wontfix"}
 
 
 @router.get("/feedback")
@@ -1372,6 +1374,58 @@ def admin_feedback(status: Optional[str] = None, kind: Optional[str] = None,
         entries.append(e)
     return {"entries": entries, "counts": counts,
             "average_rating": round(float(avg), 2) if avg is not None else None}
+
+
+class FeedbackWorkingIn(BaseModel):
+    ids: list[int] = []
+
+
+def _tell_working(bg: BackgroundTasks, rows: list) -> None:
+    """One quiet push per person: the team has started fixing it."""
+    people = {}
+    for r in rows:
+        people.setdefault(r.user_id, r)
+    if not people:
+        return
+
+    def _push(items=tuple((u, r.id, r.kind or "") for u, r in people.items())):
+        try:
+            from push import send_push_to_user
+            for uid, fid, kind in items:
+                what = {"idea": "idea", "problem": "problem report",
+                        "help": "help request"}.get(kind, "feedback")
+                send_push_to_user(uid, {"type": "feedback_update",
+                                        "title": f"🛠️ We're working on your {what}",
+                                        "body": "You'll hear from us when it's fixed",
+                                        "feedback_id": str(fid)})
+        except Exception as e:  # noqa: BLE001
+            print(f"[feedback] working push failed: {e}")
+    bg.add_task(_push)
+
+
+@router.post("/feedback/working")
+def admin_feedback_working(payload: FeedbackWorkingIn, bg: BackgroundTasks,
+                           ctx: AdminCtx = Depends(admin_ctx),
+                           db: Session = Depends(get_db)):
+    """Copied for Claude: these reports are now being fixed. Only ones not
+    yet started move (new / seen / planned); the person is told once."""
+    from models import Feedback
+    ids = [int(i) for i in (payload.ids or [])][:200]
+    if not ids:
+        return {"ok": True, "updated": 0}
+    rows = (db.query(Feedback)
+            .filter(Feedback.id.in_(ids),
+                    Feedback.status.in_(("new", "seen", "planned")))
+            .all())
+    now = _now()
+    for r in rows:
+        r.status = "working"
+        r.updated_at = now
+    _audit(db, "feedback_working", user_id=ctx.user.id, device_id=ctx.device.id,
+           ip=ctx.ip, detail={"ids": [r.id for r in rows]})
+    db.commit()
+    _tell_working(bg, rows)
+    return {"ok": True, "updated": len(rows)}
 
 
 @router.post("/feedback/{feedback_id}")
@@ -1692,7 +1746,7 @@ def admin_wallet_format_reports(fp: str, ctx: AdminCtx = Depends(admin_ctx),
         g = groups.setdefault(sh, {"shape": sh, "count": 0})
         g["count"] += 1
     ordered = sorted(groups.values(), key=lambda g: -g["count"])
-    open_ = sum(1 for r in rows if r.status in ("new", "seen", "planned"))
+    open_ = sum(1 for r in rows if r.status in ("new", "seen", "planned", "working"))
     return {
         "fp": fp, "source": source, "reports": len(rows), "open": open_,
         "shapes": ordered,
@@ -1700,6 +1754,23 @@ def admin_wallet_format_reports(fp: str, ctx: AdminCtx = Depends(admin_ctx),
                      for s in {r.status for r in rows}},
         "claude_text": _claude_text(fp, source, ordered, rows),
     }
+
+
+@router.post("/wallet-formats/reports/{fp}/working")
+def admin_wallet_format_working(fp: str, bg: BackgroundTasks,
+                                ctx: AdminCtx = Depends(admin_ctx),
+                                db: Session = Depends(get_db)):
+    """Copied for Claude: everyone who sent this format sees "Being fixed"."""
+    rows = [r for r in _format_reports(db, fp) if r.status in ("new", "seen", "planned")]
+    now = _now()
+    for r in rows:
+        r.status = "working"
+        r.updated_at = now
+    _audit(db, "wallet_format_reports_working", user_id=ctx.user.id,
+           device_id=ctx.device.id, ip=ctx.ip, detail={"fp": fp, "count": len(rows)})
+    db.commit()
+    _tell_working(bg, rows)
+    return {"ok": True, "updated": len(rows)}
 
 
 class FormatResolveIn(BaseModel):

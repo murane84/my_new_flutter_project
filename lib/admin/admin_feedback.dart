@@ -39,6 +39,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     ('new', 'New', Icons.fiber_new_rounded),
     ('seen', 'Seen', Icons.visibility_rounded),
     ('planned', 'Planned', Icons.construction_rounded),
+    ('working', 'Being fixed', Icons.build_circle_rounded),
     ('done', 'Done', Icons.check_circle_rounded),
     ('wontfix', 'Not planned', Icons.do_not_disturb_on_rounded),
   ];
@@ -58,6 +59,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         'new' => kAdminRed,
         'seen' => const Color(0xFF7C4DFF),
         'planned' => const Color(0xFF2979FF),
+        'working' => const Color(0xFFFF9100),
         'done' => const Color(0xFF00C853),
         _ => const Color(0xFF9E9E9E),
       };
@@ -172,18 +174,35 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     }
     await Clipboard.setData(ClipboardData(text: _claudeText(list)));
     if (!mounted) return;
+    // Copied for Claude = the fix has started: each person sees "Being
+    // fixed" in Help & feedback (and one quiet notification).
+    final start = [
+      for (final f in list)
+        if (const {'new', 'seen', 'planned'}.contains(f['status'] ?? 'new')) f['id'],
+    ];
+    var started = 0;
+    if (start.isNotEmpty) {
+      try {
+        final r = await _api.post('/admin/api/feedback/working', {'ids': start});
+        started = (r['updated'] as num?)?.toInt() ?? 0;
+      } on AdminApiException catch (_) {}
+    }
+    if (!mounted) return;
     adminToast(
         context,
-        list.length == 1
-            ? 'Copied — paste it in the Claude conversation'
-            : 'Copied ${list.length} reports — paste them in the Claude conversation');
+        '${list.length == 1 ? 'Copied — paste it in the Claude conversation' : 'Copied ${list.length} reports — paste them in the Claude conversation'}'
+        '${started > 0 ? ' · $started marked Being fixed' : ''}');
+    if (started > 0) {
+      widget.onChanged();
+      _load(reset: true);
+    }
   }
 
   /// The open problems and help requests now listed (with the filters on).
   List<Map<String, dynamic>> get _openProblems => [
         for (final f in _rows)
           if (const {'problem', 'help'}.contains(f['kind']) &&
-              const {'new', 'seen', 'planned'}.contains(f['status'] ?? 'new'))
+              const {'new', 'seen', 'planned', 'working'}.contains(f['status'] ?? 'new'))
             f,
       ];
 
@@ -685,6 +704,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                         for (final s in const [
                           ('seen', 'Seen', Icons.visibility_rounded),
                           ('planned', 'Planned', Icons.construction_rounded),
+                          ('working', 'Being fixed', Icons.build_circle_rounded),
                           ('done', 'Done', Icons.check_circle_rounded),
                           ('wontfix', 'Not planned',
                               Icons.do_not_disturb_on_rounded),

@@ -519,6 +519,10 @@ class _OurWalletViewState extends State<OurWalletView> {
         const SizedBox(height: 12),
         _balancesCard(scheme),
       ],
+      if (_amIn && _enabled && _membersIn.length > 1 && _anyContribution) ...[
+        const SizedBox(height: 12),
+        _duesCard(scheme),
+      ],
     ], main: [
       ..._entriesSection(scheme),
     ]);
@@ -1160,6 +1164,186 @@ class _OurWalletViewState extends State<OurWalletView> {
         const SizedBox(height: 6),
         ...rows,
       ]),
+    );
+  }
+
+  bool get _anyContribution => _entries.any((e) =>
+      e.counts && e.purpose == WalletPurpose.contribution);
+
+  /// This month's contributions, member by member (worked out here from the
+  /// entries this device can read), with a gentle reminder for who hasn't.
+  Widget _duesCard(ColorScheme scheme) {
+    final now = DateTime.now();
+    final paid = <int, int>{};
+    for (final e in WalletTotals.effective(_entries)) {
+      if (!e.counts || e.purpose != WalletPurpose.contribution) continue;
+      if (e.occurredAt.year != now.year || e.occurredAt.month != now.month) continue;
+      final m = e.member ?? e.authorId;
+      if (m != null) paid[m] = (paid[m] ?? 0) + e.amountCents;
+    }
+    final notYet = [for (final m in _membersIn) if (!paid.containsKey(m)) m];
+    final others = [for (final m in notYet) if (m != _me) m];
+    return _card(
+      scheme,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: _sectionTitle(scheme, 'This month')),
+          TextButton.icon(
+            onPressed: _statement,
+            icon: const Icon(Icons.receipt_long_rounded, size: 18),
+            label: const Text('Statement'),
+          ),
+        ]),
+        Text('${paid.length} of ${_membersIn.length} have contributed',
+            style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        for (final m in _membersIn)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Icon(paid.containsKey(m) ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                  size: 18,
+                  color: paid.containsKey(m) ? _accent(scheme) : scheme.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(child: Text(_name(m), overflow: TextOverflow.ellipsis)),
+              Text(paid.containsKey(m) ? _money(paid[m]!) : 'Not yet',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: paid.containsKey(m) ? null : scheme.onSurfaceVariant)),
+            ]),
+          ),
+        if (others.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _remind(others),
+            icon: const Icon(Icons.notifications_active_outlined, size: 18),
+            label: Text(others.length == 1
+                ? 'Remind ${_name(others.first)}'
+                : 'Remind ${others.length} members'),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Future<void> _remind(List<int> who) async {
+    setState(() => _busy = true);
+    try {
+      final n = await OurWalletService.remind(widget.kind, widget.ref, who);
+      if (mounted) {
+        showToast(
+            context,
+            n == 0
+                ? 'Already reminded recently — try again later'
+                : 'Reminded $n — only a gentle note, no amounts',
+            type: n == 0 ? ToastType.info : ToastType.success);
+      }
+    } on WalletApiError catch (e) {
+      if (mounted) showToast(context, e.message, type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A month's statement: what the pot held at the start, what came in and
+  /// went out (by kind and line by line), and what it held at the end —
+  /// copied as text to share in the group or keep.
+  String _statementText(DateTime month) {
+    final from = DateTime(month.year, month.month);
+    final to = DateTime(month.year, month.month + 1);
+    var opening = 0;
+    final inMonth = <WalletEntry>[];
+    for (final e in WalletTotals.effective(_entries)) {
+      if (!e.counts || e.purpose == null) continue;
+      if (e.occurredAt.isBefore(from)) {
+        opening += e.purpose!.cashSign * e.amountCents;
+      } else if (e.occurredAt.isBefore(to)) {
+        inMonth.add(e);
+      }
+    }
+    inMonth.sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    final byKind = <WalletPurpose, int>{};
+    var closing = opening;
+    for (final e in inMonth) {
+      byKind[e.purpose!] = (byKind[e.purpose!] ?? 0) + e.amountCents;
+      closing += e.purpose!.cashSign * e.amountCents;
+    }
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December'];
+    String d(DateTime t) => '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}';
+    String m(int c) => pochi.money(c);
+    final b = StringBuffer()
+      ..writeln('${widget.placeTitle ?? 'Our Wallet'} — ${months[month.month - 1]} ${month.year}')
+      ..writeln('Opening: ${m(opening)}');
+    for (final p in WalletPurpose.values) {
+      if (byKind[p] != null) b.writeln('${p.label}: ${m(byKind[p]!)}');
+    }
+    b
+      ..writeln('Closing: ${m(closing)}')
+      ..writeln();
+    for (final e in inMonth) {
+      final who = e.purpose!.hasMember ? ' · ${_name(e.member ?? e.authorId)}' : '';
+      final note = e.note.trim().isEmpty ? '' : ' · ${e.note.trim()}';
+      b.writeln('${d(e.occurredAt)} ${e.purpose!.label}$who — '
+          '${e.purpose!.cashSign < 0 ? '−' : ''}${m(e.amountCents)}$note');
+    }
+    if (inMonth.isEmpty) b.writeln('No entries this month.');
+    return b.toString().trimRight();
+  }
+
+  void _statement() {
+    final now = DateTime.now();
+    final months = [for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i)];
+    var pick = months.first;
+    showAdaptiveSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final text = _statementText(pick);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Monthly statement',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final mo in months)
+                    ChoiceChip(
+                      label: Text('${mo.month}/${mo.year}'),
+                      selected: mo == pick,
+                      onSelected: (_) => set(() => pick = mo),
+                    ),
+                ]),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.45),
+                  child: SingleChildScrollView(
+                    child: SelectableText(text,
+                        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: text));
+                      Navigator.pop(ctx);
+                      showToast(context, 'Statement copied — paste it in the group',
+                          type: ToastType.success);
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const Text('Copy statement'),
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
     );
   }
 

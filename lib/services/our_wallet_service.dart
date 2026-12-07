@@ -457,6 +457,13 @@ class OurWalletService {
     return WalletEntry.fromJson(Map<String, dynamic>.from(j as Map))..data = data;
   }
 
+  /// A gentle nudge to members who haven't contributed this month (the
+  /// server only learns who to nudge, never amounts). How many were told.
+  static Future<int> remind(String kind, int ref, List<int> userIds) async {
+    final r = await _post('/$kind/$ref/remind', {'user_ids': userIds});
+    return ((r is Map ? r['reminded'] : 0) as num?)?.toInt() ?? 0;
+  }
+
   static Future<void> confirm(int entryId, bool ok) =>
       _post('/entries/$entryId/confirm', {'ok': ok});
 }

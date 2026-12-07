@@ -34,6 +34,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+import time
 from sqlalchemy.orm import Session
 
 import compat
@@ -400,6 +401,43 @@ def get_state(kind: str, ref: int, db: Session = Depends(get_db),
     place = _place(db, kind, ref, me.id)
     db.commit()
     return _state(db, place, me.id)
+
+
+class RemindIn(BaseModel):
+    user_ids: list[int] = []
+
+
+# (wallet, member) → when they were last reminded: at most once in 12 hours.
+_reminded: dict = {}
+
+
+@router.post("/{kind}/{ref}/remind")
+def remind(kind: str, ref: int, body: RemindIn, db: Session = Depends(get_db),
+           me: User = Depends(get_current_user)):
+    """A gentle nudge about this month's contribution to members who
+    haven't added one yet (the app works that out from the entries it can
+    read; the server never sees amounts). Only members who are in, at most
+    once in 12 hours each."""
+    place = _place(db, kind, ref, me.id)
+    w = place.wallet
+    if not w.enabled or not ow.is_in(db, w, me.id):
+        raise HTTPException(status_code=403, detail="Only members can remind")
+    members = ow.members_in(db, w)
+    now = time.time()
+    sent = []
+    for uid in set(body.user_ids or []):
+        if uid == me.id or uid not in members:
+            continue
+        key = (w.id, uid)
+        if now - _reminded.get(key, 0) < 12 * 3600:
+            continue
+        _reminded[key] = now
+        sent.append(uid)
+    if sent:
+        _tell(db, place, me, "remind",
+              f"{me.username or 'A member'} reminds you about this month's "
+              f"contribution to {TITLE}", to=set(sent))
+    return {"reminded": len(sent)}
 
 
 @router.post("/group/{cid}/enable")

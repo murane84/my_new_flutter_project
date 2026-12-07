@@ -902,6 +902,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     ShareInbox.instance.addListener(_onSharePending);
     // "Send to Wallet Diary" from a chat or Our Space: close what's open and
     // show the Wallet Diary layer, which reads it.
+    // Android "Scan receipt": "Take a photo / Choose files" is asked here.
+    setReceiptPickerContext(() => mounted ? context : null);
     WalletForward.showWallet = () {
       if (!mounted || _myUserId == null) return;
       navigatorKey.currentState?.popUntil((r) => r.isFirst);
@@ -1128,6 +1130,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     SessionEvents.instance.expired.removeListener(_onSessionExpired);
     ShareInbox.instance.removeListener(_onSharePending);
     WalletForward.showWallet = null;
+    setReceiptPickerContext(null);
     ContactNames.instance.revision.removeListener(_onContactsChanged);
     Drafts.revision.removeListener(_onContactsChanged);
     playlistDrawerBus.isOpen.removeListener(_onPlaylistDrawerToggled);

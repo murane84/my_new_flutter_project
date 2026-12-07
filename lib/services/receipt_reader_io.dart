@@ -5,7 +5,9 @@ import 'package:coin_core/parsing/ocr_layout.dart';
 import 'package:coin_core/parsing/statement_items.dart' show statementText;
 import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pochi/pochi.dart' as pochi;
 
 /// "Scan receipt" and statement PDFs in the Wallet Diary on Windows and
@@ -17,6 +19,11 @@ pochi.ReceiptReader? alutaReceiptReader() => _reader;
 
 /// Photos and PDFs can be read on this device.
 bool get receiptReaderAvailable => _reader != null;
+
+BuildContext? Function()? _pickerContext;
+
+/// Where the Android "Take a photo / Choose files" question is shown (Home).
+void setReceiptPickerContext(BuildContext? Function()? find) => _pickerContext = find;
 
 /// The text of a receipt photo or PDF at [path], read on this device (null
 /// when it can't be read here, or the PDF has a password).
@@ -155,6 +162,47 @@ List<pochi.PdfPageWords> _pagesOf(Map<String, dynamic> j) => [
 
 class _AndroidReader extends _Reader {
   static const _ch = MethodChannel('aluta/receipts');
+
+  /// On a phone the receipt is often paper: take a photo of it, or choose
+  /// screenshots / PDFs already on the phone.
+  @override
+  Future<int> pickReceipts() async {
+    final ctx = _pickerContext?.call();
+    if (ctx == null || !ctx.mounted) return super.pickReceipts();
+    final sw = pochi.store.lang == 'sw';
+    final how = await showModalBottomSheet<String>(
+      context: ctx,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_rounded),
+            title: Text(sw ? 'Piga picha' : 'Take a photo'),
+            subtitle: Text(sw ? 'Risiti ya karatasi' : 'A paper receipt'),
+            onTap: () => Navigator.pop(c, 'camera'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_open_rounded),
+            title: Text(sw ? 'Chagua picha au PDF' : 'Choose photos or PDFs'),
+            subtitle: Text(sw
+                ? 'Picha za skrini, vilivyopakuliwa, PDF za benki'
+                : 'Screenshots, downloads, bank PDFs'),
+            onTap: () => Navigator.pop(c, 'files'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (how == null) return 0;
+    if (how == 'files') return super.pickReceipts();
+    final x = await ImagePicker()
+        .pickImage(source: ImageSource.camera, imageQuality: 95, maxWidth: 3000);
+    if (x == null) return 0;
+    _picked
+      ..clear()
+      ..add(PlatformFile(name: x.name, path: x.path, size: 0));
+    return 1;
+  }
 
   Future<Map<String, dynamic>> _call(String method, Map<String, Object?> args) async {
     final s = await _ch.invokeMethod<String>(method, args);

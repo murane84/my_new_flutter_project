@@ -92,6 +92,13 @@
     return canvas;
   }
 
+  // A scanned PDF page drawn by web/statement.js: its text.
+  window.coinDiaryOcrCanvas = async function (canvas) {
+    const worker = await getWorker();
+    const { data } = await worker.recognize(canvas);
+    return data.text || '';
+  };
+
   // Resolves JSON {text, hash} for the next chosen image, or '' when
   // none are left.
   window.coinDiaryReadPicked = async function () {

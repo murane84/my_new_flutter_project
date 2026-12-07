@@ -218,11 +218,29 @@
           s: i.str, x: i.transform[4], y: i.transform[5], w: i.width,
         })));
       }
+      // A scanned PDF (pictures of pages, no text in it): draw each page
+      // and read it like a photo (web/ocr.js), up to 4 pages.
+      let scanned = '';
+      if (pages.every((p) => p.length < 3) && window.coinDiaryOcrCanvas) {
+        const parts = [];
+        for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
+          const page = await doc.getPage(n);
+          const vp = page.getViewport({ scale: 2.5 });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width;
+          canvas.height = vp.height;
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          parts.push(await window.coinDiaryOcrCanvas(canvas));
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        scanned = parts.join('\n');
+      }
       await doc.destroy();
       const result = readStatement(pages);
       // The plain text too, line by line: a PDF that is not a statement
       // (a PDF receipt) is read from it like a scanned receipt.
-      result.text = pages
+      result.text = scanned || pages
         .map((p) => lines(p).map((l) => l.items.map((i) => i.s).join(' ')).join('\n'))
         .join('\n');
       return JSON.stringify(result);

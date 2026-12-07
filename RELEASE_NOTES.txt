@@ -1,18 +1,17 @@
-📸 Android: Scan receipt works in the app — take a photo of a paper receipt, or choose screenshots and PDFs.
-🪟 Windows: Scan receipt works in the app too — photos, screenshots, PDF receipts and bank statements.
-🔒 Receipts are read on your device by your phone or computer — nothing is uploaded.
-📤 Share a receipt from your bank or mobile-money app into Aluta and tick where it goes: chats, groups, Our Space and your Wallet Diary — all at once.
-🪟 Windows: drag files onto Aluta, or right-click a file → Send to → Aluta.
-👛 "Send to Wallet Diary" on chat messages and Our Space moments with an amount — receipts, PDFs and money SMS go straight into your diary.
-🧾 "Add to the group's wallet": a receipt in a group chat becomes an Our Wallet Diary entry, filled in for you to check.
-📄 Our Space now keeps PDFs, like bank receipts.
-📷 Photograph a paper receipt with Aluta's camera — from your Wallet Diary, or "Scan a receipt" in a shared wallet — on Android, Windows and the web. It fills itself in.
-➕ Tap + in your Wallet Diary: Gallery, Camera, Document or Paste SMS — every way to bring a receipt in, in one place.
-🧾 Scan receipt now asks where your receipt is — on paper (camera), in your gallery, a PDF, or a copied SMS — and takes you straight there.
-💬 Share an M-Pesa or bank SMS from your Messages app into Aluta — it goes straight to your Wallet Diary.
-📋 Copied an SMS? One tap on "Paste what you copied" records it.
-🪟 Windows: paste a screenshot (Win+Shift+S) or copied files into your Wallet Diary.
-👥 Shared wallets: Paste SMS, the member picked for you, and a warning if a receipt is already recorded.
-🏦 More money messages read exactly: HaloPesa (Lipa Number, M-Pesa senders), Mixx by Yas (dividends, money from your other wallets) and CRDB transfers and LUKU.
-🔁 Money moved between your own wallets is recorded once, as a transfer.
-🛠️ Steadier: closing a screen while it's still loading no longer causes errors, and signing out never leaves a waiting receipt for the next account.
+🧾 Printed till receipts (TRA EFD — fuel stations, shops) are read from a photo, with the items as the note.
+✅ TRA verification pages and food and drink receipts are read too; "Verify with TRA" opens the check in your browser.
+💵 Online receipts (Railway, Namecheap and more) are read in dollars and matched to your card's wallet.
+✏️ Correct a wrong amount on a receipt and your Wallet Diary learns that business's receipts.
+🧮 Receipts are checked against their own totals, with one-tap amounts when it isn't sure.
+📋 Paste many SMS at once: one review, and each goes to its own wallet.
+🤝 New formats are learned together: when 5 people confirm the same reading, everyone's diary reads it. Only the format is shared, never your money, names or numbers.
+📨 A message or receipt it can't read? Tap "Send format" and tap which number is the amount. Only the format is sent.
+🎙️ Say an entry instead of typing ("chai elfu mbili"), in Swahili or English, on the web.
+🗂️ Categories are remembered for each payee and Lipa number, monthly payments are suggested, and fees are tracked per wallet.
+💼 Work expense claims and projects, for receipts made out to an organisation.
+📱 On phones: a side menu, a smaller header and a Today banner. The composer looks like Aluta's chat.
+👥 Our Wallet Diary: this month's dues, gentle reminders to members who haven't paid, and a monthly statement to share.
+🖥️ Our Wallet Diary on big screens uses two columns, shows entries day by day with a filter, and uses Aluta's own menu.
+📷 Your computer's webcam can photograph receipts, and the photo is deleted once it's read.
+💧 Water-drop motion on Language and Light / Dark, and smoother look switches.
+🔒 Signing out right after a look change can no longer leave your Wallet Diary unlocked. Our Privacy Policy now explains web voice entry.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'admin_api.dart';
 import 'admin_widgets.dart';
@@ -118,6 +119,74 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     }
   }
 
+  // ── Copy for Claude ──────────────────────────────────────────────────
+  // A report, or every open problem listed, as one paste-ready request for
+  // the Claude conversation that maintains Aluta and the Wallet Diary:
+  // what, where in the app, which app and device, the person's own words.
+  // Who sent it is left out (a report is "#id").
+
+  static bool _isFormatReport(Map<String, dynamic> f) =>
+      '${f['context'] ?? ''}'.startsWith('unread format');
+
+  static String _claudeEntry(Map<String, dynamic> f) {
+    final (_, _, kind) = _kind(f['kind'] as String?);
+    final where = '${f['context'] ?? ''}'.trim();
+    final lines = [
+      '#${f['id']} · $kind'
+          '${f['area'] == null ? '' : ' · ${f['area'] == 'wallet' ? 'Wallet Diary' : f['area']}'}'
+          ' · status ${f['status'] ?? 'new'}',
+      if (where.isNotEmpty) 'Where: $where',
+      'App: ${f['platform'] ?? '?'} · v${f['app_version'] ?? '?'} · sent ${fmtDateTime(f['created_at'] as String?)}',
+      if (f['rating'] != null) 'Rating: ${f['rating']}/5',
+      'What they wrote:',
+      ...'${f['message'] ?? ''}'.trim().split('\n').map((l) => '  $l'),
+      if ('${f['reply'] ?? ''}'.trim().isNotEmpty) 'Our reply so far: ${'${f['reply']}'.trim()}',
+    ];
+    return lines.join('\n');
+  }
+
+  static String _claudeText(List<Map<String, dynamic>> list) {
+    final formats = list.where(_isFormatReport).length;
+    return [
+      list.length == 1
+          ? 'Aluta — a report from a user to resolve'
+          : 'Aluta — ${list.length} reports from users to resolve',
+      '',
+      for (final f in list) ...[_claudeEntry(f), ''],
+      'Code: Aluta at D:\\new_flutter_project_fixed (Flutter app in lib/, admin in',
+      'lib/admin, server in my_aluta_api); the Wallet Diary at D:\\CoinDiary',
+      '(packages/pochi for its screens, packages/coin_core for reading messages',
+      'and receipts).',
+      if (formats > 0)
+        'Reports whose "Where" starts with "unread format" are formats the Wallet '
+            'Diary can\'t read: their redacted shapes are under Admin → Wallet formats.',
+      'Please find the cause of each, fix it (with a test where it fits), audit,',
+      'and tell me what to release and a short reply I can send each person.',
+    ].join('\n');
+  }
+
+  Future<void> _copyForClaude(List<Map<String, dynamic>> list) async {
+    if (list.isEmpty) {
+      adminToast(context, 'No open problems in this list');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: _claudeText(list)));
+    if (!mounted) return;
+    adminToast(
+        context,
+        list.length == 1
+            ? 'Copied — paste it in the Claude conversation'
+            : 'Copied ${list.length} reports — paste them in the Claude conversation');
+  }
+
+  /// The open problems and help requests now listed (with the filters on).
+  List<Map<String, dynamic>> get _openProblems => [
+        for (final f in _rows)
+          if (const {'problem', 'help'}.contains(f['kind']) &&
+              const {'new', 'seen', 'planned'}.contains(f['status'] ?? 'new'))
+            f,
+      ];
+
   Future<void> _reply(Map<String, dynamic> f) async {
     final ctl = TextEditingController(text: (f['reply'] ?? '').toString());
     final text = await showDialog<String>(
@@ -177,11 +246,20 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                 title: 'Feedback',
                 subtitle: '$total received · $newCount new'
                     '${_avg == null ? '' : ' · average ${_avg!.toStringAsFixed(1)} / 5'}',
-                trailing: IconButton.filledTonal(
-                  tooltip: 'Refresh',
-                  onPressed: _loading ? null : () => _load(reset: true),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  // Every open problem listed, as one request for Claude.
+                  IconButton.filledTonal(
+                    tooltip: 'Copy open problems for Claude',
+                    onPressed: _rows.isEmpty ? null : () => _copyForClaude(_openProblems),
+                    icon: const Icon(Icons.content_copy_rounded),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filledTonal(
+                    tooltip: 'Refresh',
+                    onPressed: _loading ? null : () => _load(reset: true),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                ]),
               ),
               // At a glance: 3D tiles for what needs you and how it feels.
               Padding(
@@ -546,6 +624,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                         _action(p, reply.isEmpty ? 'Reply' : 'Edit reply',
                             Icons.reply_rounded, kAdminRed,
                             primary: true, onTap: () => _reply(f)),
+                        _action(p, 'Copy for Claude', Icons.content_copy_rounded,
+                            const Color(0xFF7C4DFF),
+                            onTap: () => _copyForClaude([f])),
                         for (final s in const [
                           ('seen', 'Seen', Icons.visibility_rounded),
                           ('planned', 'Planned', Icons.construction_rounded),

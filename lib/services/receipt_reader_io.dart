@@ -21,6 +21,16 @@ pochi.ReceiptReader? alutaReceiptReader() => _reader;
 /// Photos and PDFs can be read on this device.
 bool get receiptReaderAvailable => _reader != null;
 
+/// Signing out: files shared or forwarded in for the Wallet Diary and not
+/// read yet are dropped, so the next account never reads them.
+void forgetSharedReceipts() {
+  final r = _reader;
+  if (r == null) return;
+  r._shared.clear();
+  r._picked.clear();
+  r._pdf = null;
+}
+
 BuildContext? Function()? _pickerContext;
 
 /// One receipt for a shared wallet's entry sheet: on Android, a photo of a

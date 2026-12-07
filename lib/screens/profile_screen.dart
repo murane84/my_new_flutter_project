@@ -14,6 +14,8 @@ import 'link_ozilane_screen.dart';
 import '../services/biometric_service.dart';
 import '../services/wallet_vault.dart';
 import '../services/account_vault.dart';
+import '../services/receipt_reader.dart';
+import 'package:pochi/pochi.dart' as pochi;
 import '../utils/toast_helper.dart';
 import '../utils/popup_shell.dart';
 import '../utils/app_config.dart';
@@ -546,6 +548,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       try {
         await SealIngress.signOut();
       } catch (_) {}
+      // Nothing of this account's money or waiting receipts stays in memory.
+      pochi.Pochi.close();
+      forgetSharedReceipts();
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.clear();

@@ -624,6 +624,13 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
             if (f == null) throw StateError('unavailable');
             final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}aluta_open');
             await dir.create(recursive: true);
+            // Copies opened on earlier days were only needed while open.
+            try {
+              final old = DateTime.now().subtract(const Duration(days: 1));
+              for (final e in dir.listSync()) {
+                if (e is File && e.statSync().modified.isBefore(old)) e.deleteSync();
+              }
+            } catch (_) {}
             // A name Windows / Android accept (a caption may hold : / ? …).
             final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|\n\r]'), '_');
             final name = safe.toLowerCase().endsWith('.pdf') ? safe : 'file.pdf';
@@ -685,6 +692,10 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
   /// note's money message, filled into an entry of our shared wallet.
   VoidCallback? _momentToOurWallet(
       String kind, Map<String, dynamic> m, String caption) {
+    // Only where Our Wallet Diary is: a Space of the two of you (as the
+    // section and its ⋯ entry) — like the chat menu, which offers it only
+    // when that wallet is on.
+    if (_partnerId == null) return null;
     final url = _full(m['ref']);
     final file = url != null &&
         ((kind == 'photo' && (WalletForward.readsFiles || kIsWeb)) ||

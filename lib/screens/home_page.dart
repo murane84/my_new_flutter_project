@@ -3958,7 +3958,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
         done.value++;
       }
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
-      done.dispose();
+      // The box is still closing for a moment: let it go first.
+      Future.delayed(const Duration(seconds: 1), done.dispose);
       if (t.spaces.isNotEmpty) _loadSpaces();
     }
     if (!mounted) return;
@@ -4430,6 +4431,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     NowPlayingPresence.instance.stop();
     LiveInbox.instance.clearAll(); // no messages carried into another account
     pochi.Pochi.close(); // …nor this account's money in My Wallet Diary
+    forgetSharedReceipts(); // …nor receipts shared in and not read yet
     OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
     BlockList.instance.clear(); // …nor whom this account blocked
     await ConnectedContactsService.instance.clear();
@@ -5244,6 +5246,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     NowPlayingPresence.instance.stop();
     LiveInbox.instance.clearAll(); // no messages carried into another account
     pochi.Pochi.close(); // …nor this account's money in My Wallet Diary
+    forgetSharedReceipts(); // …nor receipts shared in and not read yet
     OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
     BlockList.instance.clear(); // …nor whom this account blocked
     // Remove Aluta's "Connected apps" contact rows for the account we're leaving.

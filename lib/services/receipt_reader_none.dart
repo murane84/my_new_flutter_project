@@ -12,6 +12,8 @@ bool offerSharedReceipts(List<String> paths) => false;
 
 bool get receiptReaderAvailable => false;
 
+void forgetSharedReceipts() {}
+
 Future<String?> readMoneyText(String path) async => null;
 
 BuildContext? Function()? _pickerContext;

@@ -333,6 +333,13 @@ class _WindowsReader extends _Reader {
     final sep = Platform.pathSeparator;
     final dir = Directory('${Directory.systemTemp.path}${sep}aluta_wallet');
     await dir.create(recursive: true);
+    // Screenshots pasted on earlier days were only needed while being read.
+    try {
+      final old = DateTime.now().subtract(const Duration(days: 1));
+      for (final e in dir.listSync()) {
+        if (e is File && e.statSync().modified.isBefore(old)) e.deleteSync();
+      }
+    } catch (_) {}
     final out = '${dir.path}${sep}pasted_${DateTime.now().microsecondsSinceEpoch}.png';
     try {
       final j = await _run({'op': 'clip', 'out': out});

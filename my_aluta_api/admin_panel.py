@@ -1401,7 +1401,13 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
     what = {"idea": "idea", "problem": "problem report", "praise": "note",
             "help": "help request"}.get(f.kind or "", "feedback")
     snippet = ""
-    if payload.reply and payload.reply.strip():
+    if payload.reply and payload.reply.strip() and payload.status in ("planned", "done"):
+        # Resolved (or planned) with a reply: one notification saying so,
+        # the reply as its text — not "replied" and "done" one after another.
+        tell = (f"✅ Fixed — your {what}" if payload.status == "done"
+                else f"🛠️ Your {what} is planned")
+        snippet = payload.reply.strip()[:140]
+    elif payload.reply and payload.reply.strip():
         tell = f"💬 The Aluta team replied to your {what}"
         snippet = payload.reply.strip()[:140]
     elif payload.status in ("planned", "done"):

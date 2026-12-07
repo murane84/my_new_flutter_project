@@ -161,7 +161,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         'Reports whose "Where" starts with "unread format" are formats the Wallet '
             'Diary can\'t read: their redacted shapes are under Admin → Wallet formats.',
       'Please find the cause of each, fix it (with a test where it fits), audit,',
-      'and tell me what to release and a short reply I can send each person.',
+      'and tell me what to release and a short reply for each person (I send it with Resolved…).',
     ].join('\n');
   }
 
@@ -186,6 +186,55 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
               const {'new', 'seen', 'planned'}.contains(f['status'] ?? 'new'))
             f,
       ];
+
+  /// Resolved: the reply and Done in one step, so the person gets one
+  /// notification — "✅ Fixed — your problem report" with the reply as its
+  /// text (paste the reply Claude suggested, or keep the one offered).
+  Future<void> _resolve(Map<String, dynamic> f) async {
+    final what = switch (f['kind']) {
+      'help' => 'Thanks for asking! ',
+      'idea' => 'Thanks for the idea — it\'s in the app now. ',
+      _ => 'Thanks for telling us! ',
+    };
+    final ctl = TextEditingController(
+        text: '${f['reply'] ?? ''}'.trim().isNotEmpty
+            ? '${f['reply']}'.trim()
+            : '${what}This is fixed — update Aluta to the latest version and it works.');
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark resolved'),
+        content: SizedBox(
+          width: 460,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 2000,
+              decoration: const InputDecoration(
+                labelText: 'What they\'ll be told',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            Text('They get one notification — "✅ Fixed" with this text — and see it in Help & feedback.',
+                style: TextStyle(color: ctx.adm.muted, fontSize: 12)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, ctl.text),
+              icon: const Icon(Icons.task_alt_rounded, size: 18),
+              label: const Text('Resolved — tell them')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (text == null || text.trim().isEmpty) return;
+    await _update(f, status: 'done', reply: text.trim());
+  }
 
   Future<void> _reply(Map<String, dynamic> f) async {
     final ctl = TextEditingController(text: (f['reply'] ?? '').toString());
@@ -627,6 +676,11 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                         _action(p, 'Copy for Claude', Icons.content_copy_rounded,
                             const Color(0xFF7C4DFF),
                             onTap: () => _copyForClaude([f])),
+                        // Fixed: the reply and Done together, one notification.
+                        if (status != 'done')
+                          _action(p, 'Resolved…', Icons.task_alt_rounded,
+                              const Color(0xFF00C853),
+                              onTap: () => _resolve(f)),
                         for (final s in const [
                           ('seen', 'Seen', Icons.visibility_rounded),
                           ('planned', 'Planned', Icons.construction_rounded),

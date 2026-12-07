@@ -6,6 +6,7 @@ import '../utils/popup_shell.dart';
 import '../utils/toast_helper.dart';
 import '../utils/text_draft.dart';
 import 'api_service.dart';
+import 'wallet_report_sheet.dart' show showWalletReport;
 import '../utils/motion.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
@@ -14,10 +15,15 @@ import '../utils/depth.dart';
 /// you'd like next. Goes straight to the owner's admin panel; replies and
 /// status ("Planned", "Done") come back here.
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key, this.initialKind = 'idea'});
+  const FeedbackScreen({super.key, this.initialKind = 'idea', this.onlyArea});
 
   /// Open on a kind — 'help' for "Get help" (support), else 'idea'.
   final String initialKind;
+
+  /// Only what was sent from one part of the app ('wallet': the Wallet
+  /// Diary's own "Reports to the team" page) — its history and a way to
+  /// report a new problem there, without the general feedback form.
+  final String? onlyArea;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -79,8 +85,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Future<void> _loadMine() async {
     final l = await ApiService().myFeedback();
     if (!mounted) return;
+    final only = widget.onlyArea;
     setState(() {
-      _mine = l;
+      _mine = only == null ? l : [for (final f in l) if (f['area'] == only) f];
       _loadingMine = false;
     });
   }
@@ -192,7 +199,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     return AppPopupShell(
-      title: 'Help & feedback',
+      title: widget.onlyArea == 'wallet' ? 'Wallet Diary reports' : 'Help & feedback',
       icon: Icons.rate_review_rounded,
       // Same page shape as Profile: a full-width panel card between
       // the header and the footer / now-playing bar.
@@ -203,6 +210,28 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.onlyArea != null) ...[
+              // The Wallet Diary's reports: what you flagged there, how far
+              // each has got, and a new one in a tap.
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: _raised(scheme, on: false, radius: 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('What you reported from your Wallet Diary — messages or receipts it '
+                      'couldn\'t read, and problems — and how far each has got.',
+                      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      await showWalletReport(context, where: 'my wallet · reports page');
+                      if (mounted) _loadMine();
+                    },
+                    icon: const Icon(Icons.bug_report_outlined, size: 18),
+                    label: const Text('Report a problem'),
+                  ),
+                ]),
+              ),
+            ] else ...[
             // ── Hero: a glowing gradient card ─────────────────────────────
             Container(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -388,6 +417,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     style: TextStyle(fontSize: 12)),
               ),
             ),
+            ],
             const SizedBox(height: 16),
             Row(children: [
               Icon(Icons.history_rounded,

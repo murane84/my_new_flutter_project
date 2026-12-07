@@ -4,7 +4,9 @@ import 'package:pochi/pochi.dart' as pochi;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../screens/api_service.dart';
+import '../screens/feedback_screen.dart';
 import '../screens/wallet_report_sheet.dart';
+import '../utils/popup_shell.dart';
 import '../screens/stories/camera_capture.dart' show capturePhoto;
 import 'device_report.dart';
 import 'haptics.dart';
@@ -35,6 +37,10 @@ pochi.PochiHost myWalletHost(int uid,
       tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply
       // "Report a problem" → the admin panel's Feedback, tagged Wallet Diary.
       reportProblem: (context, where) => showWalletReport(context, where: where),
+      // The Wallet Diary's own reports page: what was flagged from here
+      // (problems, unread formats) — Waiting · Being fixed · Resolved.
+      myReports: (context) =>
+          showAppPopup(context, const FeedbackScreen(onlyArea: 'wallet')),
       // A message / receipt the Wallet Diary can't read: its format (every
       // name, number, amount and date replaced on the phone, then checked by
       // the person) → Feedback, grouped by its fingerprint.

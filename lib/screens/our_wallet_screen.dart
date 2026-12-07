@@ -1,4 +1,4 @@
-import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind;
+import 'package:coin_core/coin_core.dart' show ParsedMessage, SmsKind, formatCents;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1273,7 +1273,8 @@ class _OurWalletViewState extends State<OurWalletView> {
     const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
       'August', 'September', 'October', 'November', 'December'];
     String d(DateTime t) => '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}';
-    String m(int c) => real ? pochi.money(c) : _money(c);
+    // pochi.money hides with the 👁 too: the copy uses the plain format.
+    String m(int c) => real ? formatCents(c) : _money(c);
     final b = StringBuffer()
       ..writeln('${widget.placeTitle ?? 'Our Wallet'} — ${months[month.month - 1]} ${month.year}')
       ..writeln('Opening: ${m(opening)}');

@@ -3329,7 +3329,8 @@ class _ChatPageState extends State<ChatPage>
     if (!WalletForward.ready) return false;
     final type = (msg['message_type'] ?? 'text').toString();
     if (type == 'text') {
-      return _stripQuote((msg['content'] as String?) ?? '').trim().isNotEmpty;
+      return WalletForward.looksLikeMoney(
+          _stripQuote((msg['content'] as String?) ?? ''));
     }
     if (!WalletForward.readsFiles) return false;
     if (type == 'image') return true;

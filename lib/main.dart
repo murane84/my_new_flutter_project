@@ -124,8 +124,11 @@ Future<void> _fcmBackgroundHandler(RemoteMessage message) async {
   } catch (_) {/* best-effort */}
 }
 
-/// [args]: on Windows, the files Aluta was started with ("Send to -> Aluta").
+/// On Windows, the files Aluta was started with ("Send to -> Aluta").
+List<String> _launchArgs = const [];
+
 void main(List<String> args) async {
+  _launchArgs = args;
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // A widget that fails to build in a release app shows Flutter's grey
   // error box — a whitish flash mid-transition. Draw nothing instead (the
@@ -271,7 +274,7 @@ Future<void> _bootstrapServices() {
     _listenForSharedMedia();
     // Windows: files dragged onto Aluta or sent to it from File Explorer
     // ("Send to -> Aluta") ask "Where should this go?" like Android shares.
-    WindowsIntake.start(args,
+    WindowsIntake.start(_launchArgs,
         surface: () => navigatorKey.currentState?.popUntil((r) => r.isFirst));
     // Web only: watch for a newer deployed build and offer a "Reload" banner so
     // the open tab doesn't keep running stale assets. No-op off the web.

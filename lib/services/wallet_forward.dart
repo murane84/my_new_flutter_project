@@ -21,6 +21,14 @@ class WalletForward {
 
   static bool get ready => showWallet != null;
 
+  /// Text worth offering to a Wallet Diary: it carries an amount (a money
+  /// SMS, "chips mayai 3500") — not every "habari" in a chat.
+  static bool looksLikeMoney(String text) {
+    final t = text.trim();
+    if (t.isEmpty || t.length > 1500) return false;
+    return RegExp(r'\d[\d,.]{2,}|\d+\s*[kK]\b').hasMatch(t);
+  }
+
   /// Photos and PDFs can be read on this device (Windows, Android).
   static bool get readsFiles => ready && !kIsWeb && receiptReaderAvailable;
 

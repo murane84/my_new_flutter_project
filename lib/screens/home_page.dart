@@ -3743,6 +3743,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Space (Harmony), My Wallet Diary — one place or several at once.
   /// Dismissing keeps the Circle banner, so nothing is lost.
   Future<void> _askShareDestination() async {
+    if (ShareInbox.instance.pending.isEmpty || !mounted) return;
+    await _settleForShare();
     final paths = List<String>.from(ShareInbox.instance.pending);
     if (paths.isEmpty || !mounted) return;
     final me = _myUserId;
@@ -3775,6 +3777,18 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
     ShareInbox.instance.clear();
     await _deliverShare(paths, t);
+  }
+
+  /// Shared while Aluta was closed: the account, chats and Spaces may still
+  /// be loading — wait a moment (at most ~3 s) so the sheet lists them.
+  Future<void> _settleForShare() async {
+    for (var i = 0; i < 20 && mounted; i++) {
+      final ready = _myUserId != null &&
+          !_isLoadingFriends &&
+          (_spaces.isNotEmpty || i >= 10);
+      if (ready) return;
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
   }
 
   /// Sends the shared files to every chat, group and Our Space ticked, in
@@ -3810,6 +3824,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
       } catch (_) {}
     }
     final places = t.friends.length + t.groups.length + t.spaces.length;
+    if (files.isEmpty) {
+      if (mounted) {
+        showToast(context, "Couldn't read the shared files — try sharing them again",
+            type: ToastType.error);
+      }
+      return;
+    }
     var ok = 0, failed = 0;
     String? why;
     if (places > 0 && files.isNotEmpty && mounted) {

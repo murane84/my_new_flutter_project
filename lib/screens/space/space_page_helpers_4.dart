@@ -624,7 +624,9 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
             if (f == null) throw StateError('unavailable');
             final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}aluta_open');
             await dir.create(recursive: true);
-            final name = label.toLowerCase().endsWith('.pdf') ? label : 'file.pdf';
+            // A name Windows / Android accept (a caption may hold : / ? …).
+            final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|\n\r]'), '_');
+            final name = safe.toLowerCase().endsWith('.pdf') ? safe : 'file.pdf';
             final out = await f.copy('${dir.path}${Platform.pathSeparator}$name');
             await OpenFilex.open(out.path, type: 'application/pdf');
           } catch (_) {
@@ -674,7 +676,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
         }
       };
     }
-    if (kind == 'note' && caption.trim().isNotEmpty) {
+    if (kind == 'note' && WalletForward.looksLikeMoney(caption)) {
       return () => WalletForward.text(caption);
     }
     return null;
@@ -686,7 +688,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
       String kind, Map<String, dynamic> m, String caption) {
     final url = _full(m['ref']);
     final file = (kind == 'photo' || kind == 'file') && url != null && WalletForward.readsFiles;
-    final note = kind == 'note' && caption.trim().isNotEmpty;
+    final note = kind == 'note' && WalletForward.looksLikeMoney(caption);
     if (!file && !note) return null;
     return () async {
       ParsedMessage? money;

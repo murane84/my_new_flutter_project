@@ -1125,7 +1125,7 @@ class _OurWalletViewState extends State<OurWalletView> {
   /// Unsaved typing in the entry sheet, per wallet (and per entry being
   /// corrected): kept 14 days in this account's Wallet Diary drafts.
   String _draftKey(WalletEntry? correcting, [WalletEntryPrefill? prefill]) =>
-      'ow:${widget.kind}:${widget.ref}:${correcting?.id ?? (prefill != null ? 'r${prefill.amountCents}_${prefill.note.hashCode}' : 'new')}';
+      'ow:${widget.kind}:${widget.ref}:${correcting?.id ?? (prefill != null ? 'r${prefill.amountCents}_${prefill.at?.millisecondsSinceEpoch ?? 0}' : 'new')}';
 
   bool get _hasDraft {
     final k = _draftKey(null);

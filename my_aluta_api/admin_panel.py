@@ -1521,7 +1521,51 @@ def admin_wallet_formats(ctx: AdminCtx = Depends(admin_ctx),
         })
     order = {"disagree": 0, "waiting": 1, "learned": 2, "revoked": 3}
     items.sort(key=lambda x: (order.get(x["status"], 9), -x["people"]))
-    return {"formats": items, "agree": AGREE, "days": WINDOW_DAYS}
+    return {"formats": items, "agree": AGREE, "days": WINDOW_DAYS,
+            "health": _reading_health(db, items)}
+
+
+def _reading_health(db: Session, items: list) -> dict:
+    """Reading health, counts only: unread-format reports (from the
+    one-tap report — a redacted shape, never a message or a receipt image)
+    this week and this month by source, how many different formats they
+    are, the most reported ones, and how many formats are learned."""
+    from models import Feedback
+    now = datetime.now(timezone.utc)
+    rows = (db.query(Feedback.context, Feedback.created_at)
+            .filter(Feedback.context.like("unread format · %"),
+                    Feedback.created_at >= now - timedelta(days=30))
+            .all())
+    week = now - timedelta(days=7)
+    by_source = {}
+    by_fp = {}
+    for ctx_, at in rows:
+        parts = [p.strip() for p in (ctx_ or "").split("·")]
+        source = parts[1] if len(parts) > 1 else "sms"
+        fp = parts[2] if len(parts) > 2 else ""
+        s = by_source.setdefault(source, {"week": 0, "month": 0})
+        s["month"] += 1
+        if _aware(at) >= week:
+            s["week"] += 1
+        if fp:
+            f = by_fp.setdefault(fp, {"fp": fp, "source": source, "reports": 0, "last_at": at})
+            f["reports"] += 1
+            if _aware(at) > _aware(f["last_at"]):
+                f["last_at"] = at
+    top = sorted(by_fp.values(), key=lambda x: -x["reports"])[:10]
+    for f in top:
+        f["last_at"] = _iso(_aware(f["last_at"]))
+    count = {}
+    for it in items:
+        count[it["status"]] = count.get(it["status"], 0) + 1
+    return {
+        "reports": by_source,
+        "formats_reported": len(by_fp),
+        "top": top,
+        "learned": count.get("learned", 0),
+        "waiting": count.get("waiting", 0),
+        "disagree": count.get("disagree", 0),
+    }
 
 
 @router.post("/wallet-formats/{fp}")

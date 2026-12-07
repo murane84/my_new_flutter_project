@@ -24,6 +24,69 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
   bool _loading = false;
   String? _error;
   final Set<String> _saving = {};
+  Map<String, dynamic>? _health;
+
+  /// Reading health, counts only: what people couldn't read this week and
+  /// month (one-tap reports), how many formats, the most reported, learned.
+  Widget _healthCard() {
+    final h = _health!;
+    final p = context.adm;
+    final reports = (h['reports'] as Map?)?.cast<String, dynamic>() ?? const {};
+    int n(String src, String when) => ((reports[src] as Map?)?[when] as num?)?.toInt() ?? 0;
+    Widget stat(String label, String value) => Container(
+          width: 150,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: p.muted.withAlpha(60)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
+          ]),
+        );
+    final top = ((h['top'] as List?) ?? const []).whereType<Map>().toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AdminSection(
+        title: 'Reading health',
+        subtitle: 'Counts only — from one-tap reports (a redacted shape, never a '
+            'message or a receipt image)',
+        icon: Icons.monitor_heart_outlined,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            stat('Messages not read · 7 days', '${n('sms', 'week')}'),
+            stat('Receipts not read · 7 days', '${n('receipt', 'week')}'),
+            stat('Messages not read · 30 days', '${n('sms', 'month')}'),
+            stat('Receipts not read · 30 days', '${n('receipt', 'month')}'),
+            stat('Different formats · 30 days', '${h['formats_reported'] ?? 0}'),
+            stat('Learned (in everyone’s app)', '${h['learned'] ?? 0}'),
+            stat('Waiting · disagree', '${h['waiting'] ?? 0} · ${h['disagree'] ?? 0}'),
+          ]),
+          if (top.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Most reported', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            for (final t in top)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Icon(t['source'] == 'receipt' ? Icons.receipt_long_rounded : Icons.sms_rounded,
+                      size: 16, color: p.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: SelectableText('${t['fp']}',
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
+                  Text('${t['reports']} · last ${t['last_at'] ?? '—'}',
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                ]),
+              ),
+          ],
+        ]),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -42,6 +105,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
             .whereType<Map>()
             .map((e) => e.cast<String, dynamic>())
             .toList();
+        _health = (r['health'] as Map?)?.cast<String, dynamic>();
         _agree = (r['agree'] as num?)?.toInt() ?? 5;
         _days = (r['days'] as num?)?.toInt() ?? 30;
         _error = null;
@@ -103,6 +167,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
             icon: const Icon(Icons.refresh_rounded),
           ),
         ),
+        if (_error == null && _health != null) _healthCard(),
         if (_error != null)
           Text(_error!, style: const TextStyle(color: kAdminRed))
         else if (_rows.isEmpty && !_loading)

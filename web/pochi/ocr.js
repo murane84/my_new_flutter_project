@@ -33,12 +33,15 @@
 
   // Resolves the number of images chosen ('3'), or '' when cancelled.
   // Several receipts can be chosen at once.
-  window.coinDiaryPickImage = function () {
+  // [only]: 'images' (Gallery), 'pdf' (Document), or anything (both).
+  window.coinDiaryPickImage = function (only) {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
       // Photos and screenshots of receipts, PDF receipts and statements.
-      input.accept = 'image/*,application/pdf,.pdf';
+      input.accept = only === 'images' ? 'image/*'
+        : only === 'pdf' ? 'application/pdf,.pdf'
+        : 'image/*,application/pdf,.pdf';
       input.multiple = true;
       let done = false;
       const finish = (v) => { if (!done) { done = true; resolve(v); } };

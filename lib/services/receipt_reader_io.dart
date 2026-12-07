@@ -166,12 +166,29 @@ abstract class _Reader implements pochi.ReceiptReader {
     return 1;
   }
 
-  Future<int> _pickFiles() async {
+  /// Gallery: photos and screenshots.
+  @override
+  Future<int> pickImages() async {
+    _picked.clear();
+    // The phone's photo gallery (the computer's picture chooser on Windows).
+    final res = await FilePicker.pickFiles(
+      allowMultiple: true, // ignore: deprecated_member_use
+      type: FileType.image,
+    );
+    _picked.addAll([for (final f in res?.files ?? const <PlatformFile>[]) if (f.path != null) f]);
+    return _picked.length;
+  }
+
+  /// Document: PDF receipts and bank statements.
+  @override
+  Future<int> pickDocuments() => _pickFiles(const ['pdf']);
+
+  Future<int> _pickFiles([List<String>? types]) async {
     _picked.clear();
     final res = await FilePicker.pickFiles(
       allowMultiple: true, // ignore: deprecated_member_use
       type: FileType.custom,
-      allowedExtensions: [..._imageTypes, 'pdf'],
+      allowedExtensions: types ?? [..._imageTypes, 'pdf'],
     );
     _picked.addAll([for (final f in res?.files ?? const <PlatformFile>[]) if (f.path != null) f]);
     return _picked.length;

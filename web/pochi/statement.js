@@ -23,6 +23,20 @@
     return out;
   }
 
+  // One line's pieces as text. Some PDFs (TRA receipt verification pages)
+  // store text in tiny pieces — "150" "," "000" "." "00", "14" "/" "10":
+  // pieces that touch are joined as they are, others with a space.
+  function glue(items) {
+    let s = '';
+    let end = null;
+    for (const it of items) {
+      if (end != null) s += it.x - end < 1.5 ? '' : ' ';
+      s += it.s;
+      end = it.x + (it.w || 0);
+    }
+    return s;
+  }
+
   /**
    * pages: [[{s, x, y, w}]] text pieces per page (PDF coordinates, y up).
    * Returns {bank, account, name, period, totalDebit, totalCredit, currency,
@@ -241,7 +255,7 @@
       // The plain text too, line by line: a PDF that is not a statement
       // (a PDF receipt) is read from it like a scanned receipt.
       result.text = scanned || pages
-        .map((p) => lines(p).map((l) => l.items.map((i) => i.s).join(' ')).join('\n'))
+        .map((p) => lines(p).map((l) => glue(l.items)).join('\n'))
         .join('\n');
       return JSON.stringify(result);
     } catch (e) {

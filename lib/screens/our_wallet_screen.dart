@@ -69,7 +69,8 @@ Future<void> openSpaceWallet(BuildContext context, int spaceId,
         title: 'Our Wallet Diary',
         icon: Icons.account_balance_wallet_rounded,
         edgeToEdge: true,
-        desktopMaxWidth: 720,
+        // Wide screens get two columns (totals | entries), not a phone strip.
+        desktopMaxWidth: 1240,
         builder: (context, isWide) => OurWalletView(
           kind: 'space',
           ref: spaceId,
@@ -89,7 +90,8 @@ Future<void> openPairWallet(BuildContext context, int friendId,
         title: 'Our Wallet Diary',
         icon: Icons.account_balance_wallet_rounded,
         edgeToEdge: true,
-        desktopMaxWidth: 720,
+        // Wide screens get two columns (totals | entries), not a phone strip.
+        desktopMaxWidth: 1240,
         builder: (context, isWide) => OurWalletView(
           kind: 'pair',
           ref: friendId,
@@ -109,7 +111,8 @@ Future<void> openGroupWallet(BuildContext context, int cid,
         title: 'Our Wallet Diary',
         icon: Icons.account_balance_wallet_rounded,
         edgeToEdge: true,
-        desktopMaxWidth: 720,
+        // Wide screens get two columns (totals | entries), not a phone strip.
+        desktopMaxWidth: 1240,
         builder: (context, isWide) => OurWalletView(
           kind: 'group',
           ref: cid,
@@ -354,6 +357,37 @@ class _OurWalletViewState extends State<OurWalletView> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (widget.scrollable && _enabled && _amIn && _state != null) {
+      return LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth < 860) return _oneColumn(scheme);
+        // Wide: the pot and what to do on the left, the entries beside it,
+        // each scrolling on its own.
+        final parts = _inParts(scheme);
+        final sideW = (box.maxWidth * 0.38).clamp(340.0, 460.0);
+        return RefreshIndicator(
+          onRefresh: () => _load(quiet: true),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: sideW,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 10, 24),
+                children: [...parts.side, const SizedBox(height: 8), _reportFooter(scheme)],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(10, 16, 20, 24),
+                children: parts.main,
+              ),
+            ),
+          ]),
+        );
+      });
+    }
+    return _oneColumn(scheme);
+  }
+
+  Widget _oneColumn(ColorScheme scheme) {
     final children = _content(scheme);
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -438,6 +472,14 @@ class _OurWalletViewState extends State<OurWalletView> {
     }
     if (!_enabled) return [_offCard(scheme)];
     if (!_amIn) return [_outCard(scheme)];
+    final parts = _inParts(scheme);
+    return [...parts.side, const SizedBox(height: 16), ...parts.main];
+  }
+
+  /// The wallet when I'm in: [side] — what to know and do (notices, the
+  /// pot, add, what waits for me, who owes) — and [main], the entries. On a
+  /// wide screen they stand side by side; on a phone, one after the other.
+  ({List<Widget> side, List<Widget> main}) _inParts(ColorScheme scheme) {
     // Only entries still in force (not corrected or cancelled since).
     final waitingForMe = [
       for (final e in WalletTotals.effective(_entries))
@@ -451,7 +493,7 @@ class _OurWalletViewState extends State<OurWalletView> {
                 .contains(_me))
           Map<String, dynamic>.from(r),
     ];
-    return [
+    return (side: [
       if (_state?['other_can_use'] == false) ...[
         _updateInviteCard(scheme, big: false),
         const SizedBox(height: 12),
@@ -475,7 +517,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         const SizedBox(height: 12),
         _balancesCard(scheme),
       ],
-      const SizedBox(height: 16),
+    ], main: [
       _sectionTitle(scheme, 'Entries'),
       const SizedBox(height: 6),
       if (_entries.isEmpty)
@@ -484,7 +526,7 @@ class _OurWalletViewState extends State<OurWalletView> {
             'everyone in this wallet sees it.')
       else
         for (final e in _entries.reversed) _entryRow(scheme, e),
-    ];
+    ]);
   }
 
   // ── states before you're in ────────────────────────────────────────────

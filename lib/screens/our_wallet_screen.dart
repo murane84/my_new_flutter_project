@@ -163,6 +163,8 @@ class _OurWalletViewState extends State<OurWalletView> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  // Which entries show: all | in | out | wait (waiting for a ✓).
+  String _filter = 'all';
 
   bool get _group => widget.kind == 'group';
   bool get _pair => widget.kind == 'pair';
@@ -518,15 +520,121 @@ class _OurWalletViewState extends State<OurWalletView> {
         _balancesCard(scheme),
       ],
     ], main: [
-      _sectionTitle(scheme, 'Entries'),
-      const SizedBox(height: 6),
-      if (_entries.isEmpty)
-        _notice(scheme, Icons.edit_note_rounded,
-            'Nothing recorded yet. Add the first contribution or expense — '
-            'everyone in this wallet sees it.')
-      else
-        for (final e in _entries.reversed) _entryRow(scheme, e),
+      ..._entriesSection(scheme),
     ]);
+  }
+
+  /// The entries: a heading with how many and a filter, then day by day,
+  /// newest first, each day in its own card.
+  List<Widget> _entriesSection(ColorScheme scheme) {
+    final accent = _accent(scheme);
+    if (_entries.isEmpty) {
+      return [
+        _sectionTitle(scheme, 'Entries'),
+        const SizedBox(height: 8),
+        _card(
+          scheme,
+          child: Column(children: [
+            const SizedBox(height: 8),
+            _heroIcon(accent, Icons.edit_note_rounded),
+            const SizedBox(height: 12),
+            const Text('Nothing recorded yet',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('Add the first contribution or expense — everyone in this wallet sees it.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _busy ? null : _addEntry,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add entry'),
+            ),
+            const SizedBox(height: 4),
+          ]),
+        ),
+      ];
+    }
+    bool keep(WalletEntry e) {
+      final sign = e.purpose?.cashSign ?? 0;
+      return switch (_filter) {
+        'in' => e.opened && sign > 0,
+        'out' => e.opened && sign < 0,
+        'wait' => e.confirm == 'waiting' && !e.isVoid,
+        _ => true,
+      };
+    }
+
+    final shown = [for (final e in _entries.reversed) if (keep(e)) e];
+    // Day by day, newest first.
+    final days = <DateTime, List<WalletEntry>>{};
+    for (final e in shown) {
+      final d = DateTime(e.occurredAt.year, e.occurredAt.month, e.occurredAt.day);
+      days.putIfAbsent(d, () => []).add(e);
+    }
+    final waiting = _entries.where((e) => e.confirm == 'waiting' && !e.isVoid).length;
+    final chips = <(String, String)>[
+      ('all', 'All'),
+      ('in', 'Money in'),
+      ('out', 'Money out'),
+      if (waiting > 0) ('wait', 'Waiting ✓ · $waiting'),
+    ];
+    return [
+      Row(children: [
+        _sectionTitle(scheme, 'Entries'),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text('${_entries.length}',
+              style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 12)),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final (id, label) in chips)
+          ChoiceChip(
+            label: Text(label),
+            selected: _filter == id,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => setState(() => _filter = id),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      if (shown.isEmpty)
+        _notice(scheme, Icons.filter_alt_off_rounded, 'Nothing here with this filter.',
+            action: ('Show all', () => setState(() => _filter = 'all')))
+      else
+        for (final day in days.entries) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Text(_dateLabel(day.key),
+                style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5)),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(Radii.lg),
+              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+            ),
+            child: Column(children: [
+              for (var i = 0; i < day.value.length; i++) ...[
+                if (i > 0) Divider(height: 1, indent: 54, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                _entryRow(scheme, day.value[i], showDate: false),
+              ],
+            ]),
+          ),
+          const SizedBox(height: 6),
+        ],
+    ];
   }
 
   // ── states before you're in ────────────────────────────────────────────
@@ -896,7 +1004,7 @@ class _OurWalletViewState extends State<OurWalletView> {
       OutlinedButton.icon(
         onPressed: _showMembers,
         icon: const Icon(Icons.group_rounded, size: 18),
-        label: Text('$inCount'),
+        label: Text('$inCount', semanticsLabel: '$inCount members'),
       ),
       if (_pair && !_bonded) ...[
         const SizedBox(width: 4),
@@ -1066,7 +1174,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         ]),
       );
 
-  Widget _entryRow(ColorScheme scheme, WalletEntry e) {
+  Widget _entryRow(ColorScheme scheme, WalletEntry e, {bool showDate = true}) {
     final replaced = _entries.any((x) => x.corrects == e.id);
     final p = e.purpose;
     final sign = p?.cashSign ?? 0;
@@ -1127,7 +1235,7 @@ class _OurWalletViewState extends State<OurWalletView> {
                       style: TextStyle(color: scheme.onSurfaceVariant)),
                 Text(
                   [
-                    _dateLabel(e.occurredAt),
+                    if (showDate) _dateLabel(e.occurredAt) else ?_timeLabel(e.occurredAt),
                     'by ${_name(e.authorId)}',
                     ?status,
                   ].join(' · '),
@@ -1528,6 +1636,11 @@ class _OurWalletViewState extends State<OurWalletView> {
     }
     return null;
   }
+
+  /// The time of day, or null for an entry dated to the day only.
+  String? _timeLabel(DateTime d) => d.hour == 0 && d.minute == 0
+      ? null
+      : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   String _dateLabel(DateTime d) {
     final now = DateTime.now();

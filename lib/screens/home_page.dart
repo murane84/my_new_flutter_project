@@ -3778,6 +3778,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final t = await showShareDestinations(
       context,
       fileCount: paths.length,
+      fileNames: paths,
       friends: [for (final f in _allFriends) if ('${f['id']}' != '$me') f],
       groups: _groups,
       spaces: _spaces,

@@ -54,6 +54,42 @@
     });
   };
 
+  // Speech to text for the quick entry ("chai elfu mbili"): the browser's
+  // own recognition (Chrome, Edge, Safari). No audio is kept.
+  window.coinDiaryCanDictate = function () {
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  };
+  window.coinDiaryDictate = function (lang) {
+    return new Promise((resolve) => {
+      const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!R) { resolve(''); return; }
+      const r = new R();
+      r.lang = lang || 'en-US';
+      r.continuous = false;
+      r.interimResults = false;
+      r.maxAlternatives = 1;
+      let heard = '';
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(heard); } };
+      r.onresult = (e) => {
+        const res = e.results;
+        if (res && res.length) heard = (res[res.length - 1][0] || {}).transcript || '';
+      };
+      r.onend = finish;
+      r.onerror = (e) => {
+        // The microphone refused: a mark the app turns into "allow it".
+        const why = (e && e.error) || '';
+        if (why === 'not-allowed' || why === 'service-not-allowed' || why === 'audio-capture') {
+          heard = '\u0000unavailable';
+        }
+        finish();
+      };
+      // Never wait forever.
+      setTimeout(() => { try { r.stop(); } catch (_) {} finish(); }, 15000);
+      try { r.start(); } catch (_) { finish(); }
+    });
+  };
+
   // A phone or tablet: its browser opens the camera app itself.
   function isPhone() {
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||

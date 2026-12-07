@@ -109,7 +109,11 @@ def settle(db: Session, fp: str) -> Optional[WalletFormat]:
     people = {v.user_id for v in votes}
     if len(people) < AGREE:
         return f
-    latest = max(votes, key=lambda v: v.created_at)
+    # Compared as UTC wall-clock: a row just written carries its zone, rows
+    # read back may not (SQLite) — never compare the two kinds.
+    latest = max(votes, key=lambda v: (
+        v.created_at.astimezone(timezone.utc).replace(tzinfo=None)
+        if v.created_at.tzinfo else v.created_at))
     now = datetime.now(timezone.utc)
     if f is None:
         f = WalletFormat(fp=fp)

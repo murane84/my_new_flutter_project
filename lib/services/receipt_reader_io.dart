@@ -43,7 +43,21 @@ Future<File?> chooseOneReceipt({bool camera = false}) async {
   if (n == 0 || r._picked.isEmpty) return null;
   final path = r._picked.first.path;
   r._picked.clear();
-  return path == null ? null : File(path);
+  if (path == null) return null;
+  // A photo the camera made just for this goes with the day's copies
+  // (tidied after a day), not left behind in the camera's folder.
+  if (r._cameraShots.remove(path)) {
+    try {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${Directory.systemTemp.path}${sep}aluta_wallet');
+      await dir.create(recursive: true);
+      final kept = await File(path)
+          .copy('${dir.path}${sep}camera_${DateTime.now().microsecondsSinceEpoch}.jpg');
+      await File(path).delete();
+      return kept;
+    } catch (_) {}
+  }
+  return File(path);
 }
 
 /// Aluta's camera can photograph a receipt here.

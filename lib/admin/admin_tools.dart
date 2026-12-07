@@ -105,6 +105,7 @@ class _AdminToolsSectionState extends State<AdminToolsSection> {
           action: t.runLabel);
       if (pw == null) return;
     }
+    if (!mounted) return;
     setState(() => _busy.add(t.path));
     try {
       final r = await _api.post('/admin/api/tools/${t.path}',

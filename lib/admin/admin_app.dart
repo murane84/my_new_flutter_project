@@ -258,6 +258,7 @@ class _AdminRootState extends State<_AdminRoot> {
       } else if (st == 'denied' || st == 'revoked') {
         _poll?.cancel();
         _password.clear();
+        if (!mounted) return;
         setState(() {
           _stage = _Stage.signIn;
           _error = 'This device was not approved.';

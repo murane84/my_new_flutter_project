@@ -96,6 +96,11 @@ abstract class _Reader implements pochi.ReceiptReader {
   final List<String> _shared = [];
   String? _pdf;
 
+  /// Paste with no copied text: nothing to read here (Windows overrides
+  /// it: copied files / a copied screenshot).
+  @override
+  Future<int> pasteFiles() async => 0;
+
   @override
   int takeShared() {
     _picked

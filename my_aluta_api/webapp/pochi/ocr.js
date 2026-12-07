@@ -54,9 +54,102 @@
     });
   };
 
-  // The camera, for a paper receipt (phones; a computer's browser shows its
-  // file chooser instead). Resolves '1' when a photo was taken, '' if not.
+  // A phone or tablet: its browser opens the camera app itself.
+  function isPhone() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  }
+
+  // Whether a camera can be offered here: phones always; computers when the
+  // browser can show the webcam (secure page, camera API present).
+  window.coinDiaryHasCamera = function () {
+    return isPhone() || !!(window.isSecureContext && navigator.mediaDevices &&
+      navigator.mediaDevices.getUserMedia);
+  };
+
+  // A computer's webcam: a live view over the page with Take photo /
+  // Cancel. The photo becomes the chosen image (read like a picked one).
+  function webcam() {
+    return new Promise(async (resolve) => {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+      } catch (e) {
+        resolve('');
+        return;
+      }
+      const accent = getComputedStyle(document.documentElement)
+        .getPropertyValue('--cd-accent').trim() || '#0F766E';
+      const back = document.createElement('div');
+      back.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);' +
+        'display:flex;align-items:center;justify-content:center;padding:16px;' +
+        'font-family:system-ui,Segoe UI,Roboto,sans-serif';
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#111;border-radius:22px;overflow:hidden;width:min(760px,100%);' +
+        'box-shadow:0 18px 48px rgba(0,0,0,.5);display:flex;flex-direction:column';
+      const video = document.createElement('video');
+      video.autoplay = true; video.playsInline = true; video.muted = true;
+      video.srcObject = stream;
+      video.style.cssText = 'width:100%;max-height:70vh;background:#000;object-fit:contain';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:10px;justify-content:space-between;align-items:center;padding:12px 14px';
+      const hint = document.createElement('div');
+      hint.textContent = 'Hold the receipt flat and close';
+      hint.style.cssText = 'color:#ddd;font-size:14px';
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:8px';
+      const btn = (label, primary) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.style.cssText = 'border:0;border-radius:999px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer;' +
+          (primary ? 'background:' + accent + ';color:#fff' : 'background:#2a2a2a;color:#eee');
+        return b;
+      };
+      const cancel = btn('Cancel', false);
+      const take = btn('Take photo', true);
+      btns.append(cancel, take);
+      bar.append(hint, btns);
+      card.append(video, bar);
+      back.append(card);
+      document.body.append(back);
+      let done = false;
+      const close = (v) => {
+        if (done) return;
+        done = true;
+        stream.getTracks().forEach((t) => t.stop());
+        back.remove();
+        document.removeEventListener('keydown', onKey, true);
+        resolve(v);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); close(''); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take.click(); }
+      };
+      document.addEventListener('keydown', onKey, true);
+      cancel.onclick = () => close('');
+      back.onclick = (e) => { if (e.target === back) close(''); };
+      take.onclick = () => {
+        const w = video.videoWidth, h = video.videoHeight;
+        if (!w || !h) return;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(video, 0, 0, w, h);
+        c.toBlob((blob) => {
+          if (!blob) { close(''); return; }
+          picked = [new File([blob], 'receipt.jpg', { type: 'image/jpeg' })];
+          close('1');
+        }, 'image/jpeg', 0.92);
+      };
+    });
+  }
+
+  // The camera, for a paper receipt: the phone's camera app, or the
+  // computer's webcam in a live view. Resolves '1' when a photo was taken.
   window.coinDiaryTakePhoto = function () {
+    if (!isPhone() && window.coinDiaryHasCamera()) return webcam();
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -91,6 +184,13 @@
     if (bmp.close) bmp.close();
     return canvas;
   }
+
+  // A scanned PDF page drawn by web/statement.js: its text.
+  window.coinDiaryOcrCanvas = async function (canvas) {
+    const worker = await getWorker();
+    const { data } = await worker.recognize(canvas);
+    return data.text || '';
+  };
 
   // Resolves JSON {text, hash} for the next chosen image, or '' when
   // none are left.

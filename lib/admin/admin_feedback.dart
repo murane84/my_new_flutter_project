@@ -352,6 +352,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                     ? what.trim()
                     : '${what}This is fixed — update Aluta to the latest version and it works.')
                 : '${what}It isn\'t planned for now — we\'ll tell you if that changes.');
+    // All selected: a reply pasted from Claude replaces the offered text
+    // instead of landing after it (two replies in one).
+    ctl.selection = TextSelection(baseOffset: 0, extentOffset: ctl.text.length);
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -393,6 +396,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
 
   Future<void> _reply(Map<String, dynamic> f) async {
     final ctl = TextEditingController(text: (f['reply'] ?? '').toString());
+    ctl.selection = TextSelection(baseOffset: 0, extentOffset: ctl.text.length);
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -852,67 +856,125 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     );
   }
 
-  /// Where the report stands, always in the same order: Seen → Planned →
-  /// Being fixed → Done, then Not planned apart. The current step is
-  /// filled, the ones it has passed are tinted; tap any step to move there.
+  /// Where the report stands, drawn like the person sees it in Help &
+  /// feedback: dots joined by lines, Sent → Seen → Planned → Being fixed →
+  /// Done, the reached ones lit in the status colour and the current one
+  /// glowing. Tap a dot to move there; Not planned stands apart.
   Widget _statusTrack(AdminPalette p, Map<String, dynamic> f, String status) {
-    final at = _track.indexWhere((s) => s.$1 == status);
-    Widget step((String, String, IconData) s, {bool passed = false}) {
-      final c = _statusColor(s.$1);
-      final on = s.$1 == status;
-      final last = s.$1 == 'done' || s.$1 == 'wontfix';
+    final steps = [('new', 'Sent'), for (final s in _track) (s.$1, s.$2)];
+    final at = status == 'wontfix' ? -1 : steps.indexWhere((s) => s.$1 == status);
+    final c = _statusColor(status);
+    final off = p.dark ? Colors.white.withValues(alpha: 0.18) : const Color(0xFFD9CDD0);
+
+    Widget dot(int i, {required bool labelled}) {
+      final (id, name) = steps[i];
+      final reached = i <= at;
+      final now = i == at;
+      final last = id == 'done';
+      final label = Text(name,
+          maxLines: 1,
+          overflow: TextOverflow.fade,
+          softWrap: false,
+          style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: now ? FontWeight.w800 : FontWeight.w600,
+              color: reached ? c : p.muted));
+      final body = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: now ? 12 : 10,
+            height: now ? 12 : 10,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: reached ? c : Colors.transparent,
+              border: Border.all(color: reached ? c : off, width: 2),
+              boxShadow: now ? [BoxShadow(color: c.withValues(alpha: 0.55), blurRadius: 8)] : null,
+            ),
+          ),
+          if (labelled || now) ...[const SizedBox(width: 6), label],
+        ]),
+      );
+      if (id == 'new') return Tooltip(message: 'Sent by them', child: body);
       return Tooltip(
-        message: on
-            ? 'Now: ${s.$2}'
+        message: now
+            ? 'Now: $name'
             : last
-                ? '${s.$2} — with a reply, one notification'
-                : 'Move to ${s.$2} (${_undoFor.inSeconds} s to undo)',
+                ? 'Done — with a reply, one notification'
+                : 'Move to $name (${_undoFor.inSeconds} s to undo)',
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: on ? null : () => _step(f, s.$1),
-            child: Ink(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                color: on
-                    ? c
-                    : passed
-                        ? c.withValues(alpha: p.dark ? 0.22 : 0.12)
-                        : Colors.transparent,
-                border: Border.all(color: on ? c : c.withValues(alpha: 0.45)),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(on ? Icons.check_rounded : s.$3, size: 15, color: on ? Colors.white : c),
-                const SizedBox(width: 5),
-                Text(last && !on ? '${s.$2}…' : s.$2,
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: on ? FontWeight.w800 : FontWeight.w700,
-                        color: on ? Colors.white : p.text)),
-              ]),
-            ),
+            borderRadius: BorderRadius.circular(12),
+            onTap: now ? null : () => _step(f, id),
+            child: body,
           ),
         ),
       );
     }
 
-    Widget arrow() => Icon(Icons.chevron_right_rounded, size: 16, color: p.faint);
-    return Wrap(
-      spacing: 4,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text('Status', style: TextStyle(color: p.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
-        const SizedBox(width: 4),
-        for (var i = 0; i < _track.length; i++) ...[
-          if (i > 0) arrow(),
-          step(_track[i], passed: at >= 0 && i < at),
-        ],
-        const SizedBox(width: 10),
-        step(('wontfix', 'Not planned', Icons.do_not_disturb_on_rounded)),
-      ],
+    Widget line(int i) => Expanded(
+          child: Container(
+            height: 2,
+            constraints: const BoxConstraints(minWidth: 8),
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: i <= at ? c : off,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+        );
+
+    final wontfix = status == 'wontfix';
+    final nc = _statusColor('wontfix');
+    final notPlanned = Tooltip(
+      message: wontfix ? 'Now: Not planned' : 'Not planned — with a reply',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: wontfix ? null : () => _step(f, 'wontfix'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: wontfix ? nc : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: wontfix ? nc : off),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.do_not_disturb_on_rounded, size: 13, color: wontfix ? Colors.white : p.muted),
+              const SizedBox(width: 4),
+              Text(wontfix ? 'Not planned' : 'Not planned…',
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: wontfix ? Colors.white : p.muted)),
+            ]),
+          ),
+        ),
+      ),
     );
+
+    return LayoutBuilder(builder: (context, cons) {
+      // Narrow (a phone): names only on the current step; the rest are
+      // dots with their name on hover / long press.
+      final labelled = cons.maxWidth >= 560;
+      return Row(children: [
+        Expanded(
+          child: Opacity(
+            opacity: wontfix ? 0.6 : 1,
+            child: Row(children: [
+              for (var i = 0; i < steps.length; i++) ...[
+                if (i > 0) line(i),
+                dot(i, labelled: labelled),
+              ],
+            ]),
+          ),
+        ),
+        const SizedBox(width: 12),
+        notPlanned,
+      ]);
+    });
   }
 }

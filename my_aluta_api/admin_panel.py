@@ -1440,13 +1440,17 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
     if not f:
         raise HTTPException(404, "No such feedback")
     changes = {}
+    moved = False      # the status really changed
+    new_reply = False  # a reply they haven't seen yet
     if payload.status is not None:
         if payload.status not in _FB_STATUSES:
             raise HTTPException(400, "Unknown status")
+        moved = payload.status != f.status
         changes["status"] = [f.status, payload.status]
         f.status = payload.status
     if payload.reply is not None:
         reply = payload.reply.strip()[:2000]
+        new_reply = bool(reply) and reply != (f.admin_note or "").strip()
         changes["reply"] = bool(reply)
         f.admin_note = reply or None
     f.updated_at = _now()
@@ -1455,16 +1459,18 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
     what = {"idea": "idea", "problem": "problem report", "praise": "note",
             "help": "help request"}.get(f.kind or "", "feedback")
     snippet = ""
-    if payload.reply and payload.reply.strip() and payload.status in ("planned", "done"):
+    # Only what changed is told: the same status or reply sent again (a
+    # double tap, a reply saved unedited) sends nothing.
+    if moved and f.admin_note and payload.status in ("planned", "done"):
         # Resolved (or planned) with a reply: one notification saying so,
         # the reply as its text — not "replied" and "done" one after another.
         tell = (f"✅ Fixed — your {what}" if payload.status == "done"
                 else f"🛠️ Your {what} is planned")
-        snippet = payload.reply.strip()[:140]
-    elif payload.reply and payload.reply.strip():
+        snippet = f.admin_note[:140]
+    elif new_reply:
         tell = f"💬 The Aluta team replied to your {what}"
         snippet = payload.reply.strip()[:140]
-    elif payload.status in ("planned", "done"):
+    elif moved and payload.status in ("planned", "done"):
         tell = (f"🛠️ Your {what} is planned" if payload.status == "planned"
                 else f"✅ Your {what} is done")
         snippet = (f.message or "")[:100]

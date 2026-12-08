@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -37,6 +39,33 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
   /// Reports whose long message is shown in full.
   final _open = <Object?>{};
 
+  /// Status steps taken but not yet sent (Seen / Planned / Being fixed):
+  /// shown at once, sent after [_undoFor] so a mis-tap or a change of mind
+  /// never reaches the person. Id → (status before, timer).
+  final _pending = <Object?, (String, Timer)>{};
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoBar;
+  Object? _undoId; // whose step the Undo bar is for
+  static const _undoFor = Duration(seconds: 5);
+
+  /// The order a report moves through; Not planned stands apart.
+  static const _track = [
+    ('seen', 'Seen', Icons.visibility_rounded),
+    ('planned', 'Planned', Icons.construction_rounded),
+    ('working', 'Being fixed', Icons.build_circle_rounded),
+    ('done', 'Done', Icons.check_circle_rounded),
+  ];
+  static const _closed = {'done', 'wontfix'};
+
+  static String _label(String s) => switch (s) {
+        'new' => 'New',
+        'seen' => 'Seen',
+        'planned' => 'Planned',
+        'working' => 'Being fixed',
+        'done' => 'Done',
+        'wontfix' => 'Not planned',
+        _ => s,
+      };
+
   static const _statuses = [
     (null, 'All', Icons.all_inbox_rounded),
     ('new', 'New', Icons.fiber_new_rounded),
@@ -73,6 +102,89 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     _load(reset: true);
   }
 
+  @override
+  void dispose() {
+    // Leaving the page sends what was waiting (it was meant).
+    for (final e in _pending.entries.toList()) {
+      e.value.$2.cancel();
+      final f = _rows.firstWhere((x) => x['id'] == e.key, orElse: () => const {});
+      if (f.isNotEmpty) {
+        _api.post('/admin/api/feedback/${e.key}', {'status': f['status']})
+            .then((_) => widget.onChanged(), onError: (_) {});
+      }
+    }
+    _pending.clear();
+    super.dispose();
+  }
+
+  /// A step on the track. Seen / Planned / Being fixed wait [_undoFor]
+  /// before they're sent (only the last one is); Done and Not planned ask
+  /// for the reply the person gets with it; reopening a closed one asks.
+  Future<void> _step(Map<String, dynamic> f, String to) async {
+    final now = (f['status'] ?? 'new').toString();
+    if (to == now) return;
+    if (to == 'done' || to == 'wontfix') {
+      // A step still waiting is dropped: the reply says where it stands.
+      _cancelPending(f['id']);
+      return _close(f, to);
+    }
+    if (_closed.contains(now) && !_pending.containsKey(f['id'])) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Reopen this report?'),
+          content: Text('It\'s ${_label(now)}. Moving it to ${_label(to)} shows the '
+              'person it\'s open again.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to ${_label(to)}')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    final id = f['id'];
+    final was = _pending[id]?.$1 ?? now;
+    _pending.remove(id)?.$2.cancel();
+    _setLocal(id, to);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (to == was) return; // back where it started: nothing to send
+    _pending[id] = (was, Timer(_undoFor, () => _send(id)));
+    // Closed by hand when the time is up: a SnackBar with an action may
+    // otherwise stay until it's dismissed.
+    _undoId = id;
+    _undoBar = messenger.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: _undoFor,
+      content: Text('${_label(to)} — sent to them in ${_undoFor.inSeconds} s'),
+      action: SnackBarAction(label: 'Undo', onPressed: () => _cancelPending(id)),
+    ));
+  }
+
+  void _setLocal(Object? id, String status) {
+    final i = _rows.indexWhere((x) => x['id'] == id);
+    if (i >= 0) setState(() => _rows[i] = {..._rows[i], 'status': status});
+  }
+
+  void _cancelPending(Object? id, {bool restore = true}) {
+    final p = _pending.remove(id);
+    if (p == null) return;
+    p.$2.cancel();
+    if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (restore && mounted) _setLocal(id, p.$1);
+  }
+
+  Future<void> _send(Object? id) async {
+    if (_pending.remove(id) == null || !mounted) return;
+    if (_undoId == id) {
+      _undoBar?.close();
+      _undoBar = null;
+    }
+    final f = _rows.firstWhere((x) => x['id'] == id, orElse: () => const {});
+    if (f.isEmpty) return;
+    await _update(f, status: f['status'] as String?);
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (_loading) return;
     setState(() => _loading = true);
@@ -89,6 +201,13 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
           .map((e) => e.cast<String, dynamic>())
           .toList();
       if (!mounted) return;
+      // A step still waiting to be sent stays shown as taken.
+      for (final r in got) {
+        if (_pending.containsKey(r['id'])) {
+          r['status'] = _rows.firstWhere((x) => x['id'] == r['id'],
+              orElse: () => r)['status'];
+        }
+      }
       setState(() {
         if (reset) _rows.clear();
         _rows.addAll(got);
@@ -105,7 +224,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
   }
 
   Future<void> _update(Map<String, dynamic> f,
-      {String? status, String? reply}) async {
+      {String? status, String? reply, bool quiet = false}) async {
     try {
       final r = await _api.post('/admin/api/feedback/${f['id']}', {
         'status': ?status,
@@ -117,7 +236,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         if (i >= 0) _rows[i] = {..._rows[i], ...r};
       });
       widget.onChanged();
-      adminToast(context, 'Updated — they\'ll see it in the app');
+      if (!quiet) adminToast(context, 'Updated — they\'ll see it in the app');
       _load(reset: true);
     } on AdminApiException catch (e) {
       if (mounted) adminToast(context, e.message, error: true);
@@ -166,7 +285,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         'Reports whose "Where" starts with "unread format" are formats the Wallet '
             'Diary can\'t read: their redacted shapes are under Admin → Wallet formats.',
       'Please find the cause of each, fix it (with a test where it fits), audit,',
-      'and tell me what to release and a short reply for each person (I send it with Resolved…).',
+      'and tell me what to release and a short reply for each person (I send it when I mark it Done).',
     ].join('\n');
   }
 
@@ -209,23 +328,29 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             f,
       ];
 
-  /// Resolved: the reply and Done in one step, so the person gets one
-  /// notification — "✅ Fixed — your problem report" with the reply as its
-  /// text (paste the reply Claude suggested, or keep the one offered).
-  Future<void> _resolve(Map<String, dynamic> f) async {
+  /// Done (resolved) or Not planned: the reply and the status in one step,
+  /// so the person gets one notification with the reply as its text (paste
+  /// the reply Claude suggested, or keep the one offered).
+  Future<void> _close(Map<String, dynamic> f, String to) async {
+    final done = to == 'done';
     final what = switch (f['kind']) {
       'help' => 'Thanks for asking! ',
-      'idea' => 'Thanks for the idea — it\'s in the app now. ',
+      'idea' => done ? 'Thanks for the idea — it\'s in the app now. ' : 'Thanks for the idea! ',
+      'praise' => 'Thank you — that means a lot! ',
       _ => 'Thanks for telling us! ',
     };
     final ctl = TextEditingController(
         text: '${f['reply'] ?? ''}'.trim().isNotEmpty
             ? '${f['reply']}'.trim()
-            : '${what}This is fixed — update Aluta to the latest version and it works.');
+            : done
+                ? (f['kind'] == 'praise'
+                    ? what.trim()
+                    : '${what}This is fixed — update Aluta to the latest version and it works.')
+                : '${what}It isn\'t planned for now — we\'ll tell you if that changes.');
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Mark resolved'),
+        title: Text(done ? 'Mark done — resolved' : 'Mark not planned'),
         content: SizedBox(
           width: 460,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -240,7 +365,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                 border: OutlineInputBorder(),
               ),
             ),
-            Text('They get one notification — "✅ Fixed" with this text — and see it in Help & feedback.',
+            Text(done
+                    ? 'They get one notification — "✅ Fixed" with this text — and see it in Help & feedback.'
+                    : 'They see this reply with "Not planned" in Help & feedback.',
                 style: TextStyle(color: ctx.adm.muted, fontSize: 12)),
           ]),
         ),
@@ -248,15 +375,15 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton.icon(
               onPressed: () => Navigator.pop(ctx, ctl.text),
-              icon: const Icon(Icons.task_alt_rounded, size: 18),
-              label: const Text('Resolved — tell them')),
+              icon: Icon(done ? Icons.task_alt_rounded : Icons.do_not_disturb_on_rounded, size: 18),
+              label: Text(done ? 'Done — tell them' : 'Not planned — tell them')),
         ],
       ),
     );
     // Not disposed here: the dialog's field is still on screen while it
     // fades out (as in _reply, the controller is simply let go).
     if (text == null || text.trim().isEmpty) return;
-    await _update(f, status: 'done', reply: text.trim());
+    await _update(f, status: to, reply: text.trim());
   }
 
   Future<void> _reply(Map<String, dynamic> f) async {
@@ -586,7 +713,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                               horizontal: 10, vertical: 4),
                           decoration: _raised(p, on: true, c: sc, r: 20),
                           child: Text(
-                              (f['status_label'] ?? status).toString(),
+                              _pending.containsKey(f['id'])
+                                  ? '${_label(status)} · not sent yet'
+                                  : _label(status),
                               style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11.5,
@@ -678,24 +807,10 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                           _action(p, 'Copy for Claude', Icons.content_copy_rounded,
                               const Color(0xFF7C4DFF),
                               onTap: () => _copyForClaude([f])),
-                        // Fixed: the reply and Done together, one notification.
-                        if (status != 'done' && f['kind'] != 'praise')
-                          _action(p, 'Resolved…', Icons.task_alt_rounded,
-                              const Color(0xFF00C853),
-                              onTap: () => _resolve(f)),
-                        for (final s in const [
-                          ('seen', 'Seen', Icons.visibility_rounded),
-                          ('planned', 'Planned', Icons.construction_rounded),
-                          ('working', 'Being fixed', Icons.build_circle_rounded),
-                          ('done', 'Done', Icons.check_circle_rounded),
-                          ('wontfix', 'Not planned',
-                              Icons.do_not_disturb_on_rounded),
-                        ])
-                          if (s.$1 != status)
-                            _action(p, s.$2, s.$3, _statusColor(s.$1),
-                                onTap: () => _update(f, status: s.$1)),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    _statusTrack(p, f, status),
                   ],
                 ),
               ),
@@ -708,22 +823,91 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
 
   Widget _action(AdminPalette p, String label, IconData icon, Color c,
       {bool primary = false, required VoidCallback onTap}) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(Radii.lg),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: _raised(p, on: primary, c: c, r: 14),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 16, color: primary ? Colors.white : c),
-          const SizedBox(width: 6),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: primary ? Colors.white : p.text)),
-        ]),
+    // Its own (clear) Material: an Ink paints on the nearest Material, which
+    // was under the card — a filled button came out white on white.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: _raised(p, on: primary, c: c, r: 14),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 16, color: primary ? Colors.white : c),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: primary ? Colors.white : p.text)),
+          ]),
+        ),
       ),
+    );
+  }
+
+  /// Where the report stands, always in the same order: Seen → Planned →
+  /// Being fixed → Done, then Not planned apart. The current step is
+  /// filled, the ones it has passed are tinted; tap any step to move there.
+  Widget _statusTrack(AdminPalette p, Map<String, dynamic> f, String status) {
+    final at = _track.indexWhere((s) => s.$1 == status);
+    Widget step((String, String, IconData) s, {bool passed = false}) {
+      final c = _statusColor(s.$1);
+      final on = s.$1 == status;
+      final last = s.$1 == 'done' || s.$1 == 'wontfix';
+      return Tooltip(
+        message: on
+            ? 'Now: ${s.$2}'
+            : last
+                ? '${s.$2} — with a reply, one notification'
+                : 'Move to ${s.$2} (${_undoFor.inSeconds} s to undo)',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: on ? null : () => _step(f, s.$1),
+            child: Ink(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: on
+                    ? c
+                    : passed
+                        ? c.withValues(alpha: p.dark ? 0.22 : 0.12)
+                        : Colors.transparent,
+                border: Border.all(color: on ? c : c.withValues(alpha: 0.45)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(on ? Icons.check_rounded : s.$3, size: 15, color: on ? Colors.white : c),
+                const SizedBox(width: 5),
+                Text(last && !on ? '${s.$2}…' : s.$2,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: on ? FontWeight.w800 : FontWeight.w700,
+                        color: on ? Colors.white : p.text)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget arrow() => Icon(Icons.chevron_right_rounded, size: 16, color: p.faint);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Status', style: TextStyle(color: p.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+        const SizedBox(width: 4),
+        for (var i = 0; i < _track.length; i++) ...[
+          if (i > 0) arrow(),
+          step(_track[i], passed: at >= 0 && i < at),
+        ],
+        const SizedBox(width: 10),
+        step(('wontfix', 'Not planned', Icons.do_not_disturb_on_rounded)),
+      ],
     );
   }
 }

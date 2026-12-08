@@ -10,6 +10,7 @@ import '../services/my_wallet_host.dart';
 import '../services/our_wallet_service.dart';
 import '../services/receipt_reader.dart';
 import '../services/wallet_forward.dart';
+import '../services/wallet_lock.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
@@ -85,45 +86,58 @@ Future<void> openSpaceWallet(BuildContext context, int spaceId,
 
 /// The wallet I share with a friend, from our chat's menu: for a bonded
 /// partner it is our Our Space wallet; otherwise it starts when we both agree.
+/// Asks for the wallet lock first (from inside Our Space it isn't asked).
 Future<void> openPairWallet(BuildContext context, int friendId,
-        {String? name, WalletEntryPrefill? prefill}) =>
-    showAppPopup(
-      context,
-      AppPopupShell(
-        title: 'Our Wallet Diary',
-        icon: Icons.account_balance_wallet_rounded,
-        edgeToEdge: true,
-        // Wide screens get two columns (totals | entries), not a phone strip.
-        desktopMaxWidth: 1240,
-        builder: (context, isWide) => OurWalletView(
+    {String? name, WalletEntryPrefill? prefill}) async {
+  if (!await WalletLock.instance.ensureUnlocked('Open Our Wallet Diary')) return;
+  if (!context.mounted) return;
+  await showAppPopup(
+    context,
+    AppPopupShell(
+      title: 'Our Wallet Diary',
+      icon: Icons.account_balance_wallet_rounded,
+      edgeToEdge: true,
+      // Wide screens get two columns (totals | entries), not a phone strip.
+      desktopMaxWidth: 1240,
+      builder: (context, isWide) => WalletGate(
+        reason: 'Open Our Wallet Diary',
+        child: OurWalletView(
           kind: 'pair',
           ref: friendId,
           placeTitle: name,
           prefill: prefill,
         ),
       ),
-    );
+    ),
+  );
+}
 
 /// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
 /// notification). Our Space shows [OurWalletView] inside its section panel.
 Future<void> openGroupWallet(BuildContext context, int cid,
-        {String? groupTitle, WalletEntryPrefill? prefill}) =>
-    showAppPopup(
-      context,
-      AppPopupShell(
-        title: 'Our Wallet Diary',
-        icon: Icons.account_balance_wallet_rounded,
-        edgeToEdge: true,
-        // Wide screens get two columns (totals | entries), not a phone strip.
-        desktopMaxWidth: 1240,
-        builder: (context, isWide) => OurWalletView(
+    {String? groupTitle, WalletEntryPrefill? prefill}) async {
+  if (!await WalletLock.instance.ensureUnlocked('Open Our Wallet Diary')) return;
+  if (!context.mounted) return;
+  await showAppPopup(
+    context,
+    AppPopupShell(
+      title: 'Our Wallet Diary',
+      icon: Icons.account_balance_wallet_rounded,
+      edgeToEdge: true,
+      // Wide screens get two columns (totals | entries), not a phone strip.
+      desktopMaxWidth: 1240,
+      builder: (context, isWide) => WalletGate(
+        reason: 'Open Our Wallet Diary',
+        child: OurWalletView(
           kind: 'group',
           ref: cid,
           placeTitle: groupTitle,
           prefill: prefill,
         ),
       ),
-    );
+    ),
+  );
+}
 
 /// Our Wallet Diary for one group or Our Space bond: the state (off, out,
 /// asking, in), the totals, what waits for me, and the entries. Kept apart

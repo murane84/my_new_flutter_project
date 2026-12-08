@@ -12,6 +12,7 @@ import 'auth_page.dart';
 import 'two_factor_setup_screen.dart';
 import 'link_ozilane_screen.dart';
 import '../services/biometric_service.dart';
+import '../services/wallet_lock.dart';
 import '../services/wallet_vault.dart';
 import '../services/account_vault.dart';
 import '../services/receipt_reader.dart';
@@ -542,6 +543,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // secure storage, which clearing the settings doesn't touch).
       // Another account's locked Wallet Diary on this phone stays; this
       // account's money goes with it.
+      WalletLock.instance.relock();
       final others = await WalletVault.beforeClear(lockMine: false);
       // This account's kept chats go too; another account's stay.
       final otherChats = await AccountVault.beforeClear(lockMine: false);

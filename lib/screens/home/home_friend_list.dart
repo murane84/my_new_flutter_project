@@ -252,7 +252,7 @@ extension _HomeFriendListView on HomePageState {
   Widget _pathPage(String step, List<Map<String, dynamic>> harmonyEntries,
       List<Map<String, dynamic>> circleEntries, ColorScheme scheme,
       Color textColor) {
-    if (step == 'pochi') return _pochiLayer();
+    if (step == 'pochi') return _pochiLayer(preview: true);
     if (step == 'glow') {
       return Center(
         child: ConstrainedBox(

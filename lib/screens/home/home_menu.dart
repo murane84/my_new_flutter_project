@@ -211,15 +211,22 @@ extension _HomeMenu on HomePageState {
     _openLayerFresh('pochi');
   }
 
-  /// The Wallet Diary layer's page (one host per account).
-  Widget _pochiLayer() {
+  /// The Wallet Diary layer's page (one host per account), behind the
+  /// wallet lock (fingerprint / PIN, like Our Space). [preview] is the page
+  /// drawn under a swiping finger: it shows the lock but doesn't ask yet.
+  Widget _pochiLayer({bool preview = false}) {
     final uid = _myUserId;
     if (uid == null) return const SizedBox.shrink();
     final accent = Theme.of(context).colorScheme.primary.toARGB32();
-    return pochi.PochiPage(
-      key: ValueKey('pochi-$uid'),
-      host: myWalletHost(uid,
-          accent: accent, onExit: () => _setFriendLayer('circle')),
+    return WalletGate(
+      key: ValueKey('pochi-gate-$uid'),
+      prompt: !preview,
+      onBack: () => _setFriendLayer('circle'),
+      child: pochi.PochiPage(
+        key: ValueKey('pochi-$uid'),
+        host: myWalletHost(uid,
+            accent: accent, onExit: () => _setFriendLayer('circle')),
+      ),
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/biometric_service.dart';
+import '../services/wallet_lock.dart';
 import 'preload_screen.dart';
 import 'auth_page.dart';
 import '../utils/bounce_tap.dart';
@@ -37,6 +38,7 @@ class _LockScreenState extends State<LockScreen> {
     final ok = await BiometricService.instance.authenticate('Unlock Aluta');
     if (!mounted) return;
     if (ok) {
+      WalletLock.instance.noteAppUnlocked();
       Navigator.pushReplacementNamed(context, PreloadScreen.routeName);
     } else {
       setState(() {

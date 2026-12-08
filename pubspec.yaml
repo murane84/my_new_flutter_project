@@ -23,6 +23,11 @@ dependencies:
 
   # Networking
   http: ^1.5.0
+  # Statement and receipt PDFs on Android and Windows: their own text, read
+  # with PDFium (lib/services/pdf_text.dart) — its build step downloads the
+  # library for the target and bundles it. Text recognition stays for scans.
+  pdfium_dart: ^0.2.5
+  ffi: ^2.1.0
   web_socket_channel: ^3.0.3
 
   # Storage & Security

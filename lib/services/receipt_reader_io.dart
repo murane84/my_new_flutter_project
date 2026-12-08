@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:pochi/pochi.dart' as pochi;
 
 import '../screens/stories/camera_capture.dart' show capturePhoto;
+import 'pdf_text.dart';
 
 /// "Scan receipt" and statement PDFs in the Wallet Diary on Windows and
 /// Android (the web uses its own readers; iOS isn't built yet). Files are
@@ -75,8 +76,8 @@ Future<String?> readMoneyText(String path) async {
   if (r == null) return null;
   try {
     if (path.toLowerCase().endsWith('.pdf')) {
-      final pages = await r.pages(path, '');
-      return statementText([for (final p in pages) ocrPageItems(p.words, p.height)]);
+      final pages = await r.pdfPages(path, '');
+      return statementText([for (final p in pages) p.items ?? ocrPageItems(p.words, p.height)]);
     }
     return ocrText(await r.words(path));
   } catch (_) {
@@ -142,6 +143,23 @@ abstract class _Reader implements pochi.ReceiptReader {
 
   /// The pages of a PDF (points, y down). Throws [pochi.PdfPasswordNeeded].
   Future<List<pochi.PdfPageWords>> pages(String path, String password);
+
+  /// A PDF's pages: its own text when it has some (PDFium — exact, as on
+  /// the web), else the words recognised in pictures of its pages ([pages]:
+  /// a scan, or PDFium not available). Throws [pochi.PdfPasswordNeeded].
+  Future<List<pochi.PdfPageWords>> pdfPages(String path, String password) async {
+    try {
+      final text = await readPdfText(path, password);
+      if (text != null) {
+        return [
+          for (final p in text) pochi.PdfPageWords(p.height, const [], items: p.items),
+        ];
+      }
+    } on PdfTextPassword {
+      throw const pochi.PdfPasswordNeeded();
+    }
+    return pages(path, password);
+  }
 
   /// The receipt is often paper: take a photo of it with Aluta's own
   /// camera, or choose screenshots / PDFs already on this device.
@@ -263,7 +281,7 @@ abstract class _Reader implements pochi.ReceiptReader {
   Future<List<pochi.PdfPageWords>> readPdf(String password) async {
     final p = _pdf;
     if (p == null) return const [];
-    return pages(p, password);
+    return pdfPages(p, password);
   }
 
   @override

@@ -156,7 +156,8 @@ class _BackupScreenState extends State<BackupScreen> {
           content: const Text('There’s already a backup on the server. To '
               'bring those chats back, choose “Restore from the server” '
               'instead. A new recovery key replaces that backup with what’s '
-              'on this phone.'),
+              'on this phone, and a computer linked before keeps My Wallet '
+              'Diary in step again once you link it again by QR.'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(d, false),
@@ -283,10 +284,12 @@ class _BackupScreenState extends State<BackupScreen> {
             exists
                 ? 'Last backup: ${at == null ? '—' : '${at.toLocal()}'.substring(0, 16)}. '
                     'Locked on this phone with your recovery key — the server '
-                    'can’t open it.'
+                    'can’t open it. My Wallet Diary is kept the same on a '
+                    'computer you link by QR, locked the same way.'
                 : 'Keep a copy on the server, locked on this phone with a '
                     'recovery key only you have. After a reinstall, the key '
-                    'brings everything back.',
+                    'brings everything back — and My Wallet Diary stays the '
+                    'same on a computer you link by QR.',
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 10),

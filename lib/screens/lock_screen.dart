@@ -38,7 +38,10 @@ class _LockScreenState extends State<LockScreen> {
     final ok = await BiometricService.instance.authenticate('Unlock Aluta');
     if (!mounted) return;
     if (ok) {
+      // Just checked: opening a wallet or Our Space straight away (a
+      // notification, a shared receipt) doesn't ask a second time.
       WalletLock.instance.noteAppUnlocked();
+      WalletLock.space.noteAppUnlocked();
       Navigator.pushReplacementNamed(context, PreloadScreen.routeName);
     } else {
       setState(() {

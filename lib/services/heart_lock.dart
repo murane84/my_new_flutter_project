@@ -38,8 +38,9 @@ class HeartLock with WidgetsBindingObserver {
   /// Whether the one-time "Hold to open" coach has been shown on this device.
   bool coachSeen = false;
 
-  // How many hearts / letter cards are open right now. While > 0 the app's
-  // window is FLAG_SECURE on Android: no screenshots, no screen recording,
+  // How many hearts / letter cards (and wallets, WalletGate) are open right
+  // now. While > 0 the app's window is FLAG_SECURE on Android (and kept out
+  // of captures on Windows): no screenshots, no screen recording,
   // and the recent-apps thumbnail is blanked — so an open note can't leak
   // through the app switcher.
   int _openCount = 0;
@@ -55,9 +56,17 @@ class HeartLock with WidgetsBindingObserver {
     if (_openCount == 0) _setSecure(false);
   }
 
+  static const MethodChannel _win = MethodChannel('aluta/privacy');
+
+  // Android: FLAG_SECURE. Windows: the window is left out of screenshots,
+  // screen recording and screen sharing (it shows black there).
   void _setSecure(bool on) {
-    if (kIsWeb || !Platform.isAndroid) return;
-    _ch.invokeMethod('setSecure', {'on': on}).catchError((_) => null);
+    if (kIsWeb) return;
+    if (Platform.isAndroid) {
+      _ch.invokeMethod('setSecure', {'on': on}).catchError((_) => null);
+    } else if (Platform.isWindows) {
+      _win.invokeMethod('setSecure', {'on': on}).catchError((_) => null);
+    }
   }
 
   Future<void> setSendReceipts(bool v) async {

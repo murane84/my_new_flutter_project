@@ -52,6 +52,12 @@ class WalletLock with WidgetsBindingObserver {
   static bool? usesDeviceCached;
 
   void _observe() {
+    // An old password (changed elsewhere) opened it while offline-checked:
+    // the server said no, so both locks shut again.
+    PasswordCheck.onRevoked ??= () {
+      instance.relock();
+      space.relock();
+    };
     if (_observing) return;
     _observing = true;
     try {
@@ -139,8 +145,9 @@ class WalletLock with WidgetsBindingObserver {
     }
   }
 
-  /// The launch lock just passed: a wallet opened straight away (a receipt
-  /// shared into Aluta while it was closed) doesn't ask twice.
+  /// The launch lock just passed: a wallet or Our Space opened straight
+  /// away (a receipt shared in, a notification) doesn't ask twice — for 30
+  /// seconds only.
   void noteAppUnlocked() {
     _observe();
     _open = true;
@@ -276,6 +283,12 @@ class WalletGate extends StatefulWidget {
   /// wallet: open while the Space is (no second ask), asked again only
   /// after the Space locked (Aluta went to the background).
   final WalletLock? lock;
+  /// Keep the screen out of screenshots while it shows (wallets: yes; Our
+  /// Space as a whole: no — couples keep their moments).
+  final bool secure;
+  /// The locked page paints its own background (a whole page, like Our
+  /// Space, rather than a panel inside one).
+  final bool opaque;
   const WalletGate({
     super.key,
     required this.child,
@@ -284,6 +297,8 @@ class WalletGate extends StatefulWidget {
     this.title = 'Your Wallet Diary is locked',
     this.onBack,
     this.lock,
+    this.secure = true,
+    this.opaque = false,
   });
 
   @override
@@ -311,7 +326,10 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final r = ModalRoute.of(context);
+    // Only the Wallet Diary's own gates mark their page: Our Space's wallet
+    // section sits on the Space's page, whose other sheets (the diary, a
+    // letter) aren't wallet forms.
+    final r = _lock == WalletLock.instance ? ModalRoute.of(context) : null;
     if (r != _route) {
       if (_route != null) _WalletRoutes.removeGate(_route!);
       _route = r;
@@ -389,8 +407,8 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final locked = !_lock.isOpen;
-    // The page under a swiping finger doesn't count as showing.
-    _setSecure(!locked && widget.prompt);
+    // Any wallet on screen, even the one under a swiping finger.
+    _setSecure(widget.secure && !locked);
     // Not open and not yet sure which check: nothing for a moment.
     if (locked && !_checked && _device == null) return const SizedBox.expand();
     if (!locked) _shown = true;
@@ -412,7 +430,8 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
     final scheme = Theme.of(context).colorScheme;
     final device = _device == true;
     return Material(
-      type: MaterialType.transparency,
+      type: widget.opaque ? MaterialType.canvas : MaterialType.transparency,
+      color: widget.opaque ? scheme.surface : null,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),

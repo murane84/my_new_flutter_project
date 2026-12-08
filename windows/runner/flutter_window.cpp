@@ -99,6 +99,41 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "aluta/incoming",
           &flutter::StandardMethodCodec::GetInstance());
+  // A wallet or a secret heart on screen: keep the window out of
+  // screenshots, screen recording and screen sharing (HeartLock.dart).
+  privacy_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "aluta/privacy",
+          &flutter::StandardMethodCodec::GetInstance());
+  privacy_channel_->SetMethodCallHandler(
+      [hwnd](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "setSecure") {
+          result->NotImplemented();
+          return;
+        }
+        bool on = false;
+        if (const auto* args =
+                std::get_if<flutter::EncodableMap>(call.arguments())) {
+          const auto it = args->find(flutter::EncodableValue("on"));
+          if (it != args->end()) {
+            if (const auto* b = std::get_if<bool>(&it->second)) on = *b;
+          }
+        }
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+        // Windows 10 2004+: left out of captures. Older: shown black.
+        if (on) {
+          if (!::SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)) {
+            ::SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
+          }
+        } else {
+          ::SetWindowDisplayAffinity(hwnd, WDA_NONE);
+        }
+        result->Success();
+      });
   // Files can be dragged onto the window (from File Explorer, a download,
   // an email...): they arrive as WM_DROPFILES below.
   ::DragAcceptFiles(hwnd, TRUE);

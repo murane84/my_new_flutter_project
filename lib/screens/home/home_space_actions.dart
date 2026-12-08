@@ -71,25 +71,34 @@ extension _HomeSpaceActions on HomePageState {
     try {
       await showAppPopup(
         navigatorKey.currentContext ?? context,
-        RelationshipSpacePage(
-          space: space,
-          apiBase: _apiBase,
-          myUserId: _myUserId,
-          myName: _username.isNotEmpty ? _username : 'You',
-          myAvatarUrl: _avatarFull(_myAvatar),
-          onChanged: _loadSpaces,
-          startWithSong: startWithSong,
-          startSection: startSection,
-          sharedFiles: sharedFiles,
-          // Hand Our Space the SAME app-wide ⋮ menu the home header uses, so the
-          // user can navigate the platform (Together, Groups, Friends, Profile,
-          // Sign out…) without minimising the Space first. Built here because
-          // these actions live on HomePageState; anchored to the Space header's
-          // own context so its popups present over the current route.
-          mainMenuBuilder: (menuCtx) => _buildOverflowMenu(
-            menuCtx,
-            Provider.of<ThemeProvider>(menuCtx, listen: false),
-            Theme.of(menuCtx).colorScheme,
+        // Locked again while open (Aluta went to the background): covered
+        // until the same check passes — the Space is kept as it was.
+        WalletGate(
+          lock: WalletLock.space,
+          reason: 'Unlock Our Space',
+          title: 'Our Space is locked',
+          secure: false,
+          opaque: true,
+          child: RelationshipSpacePage(
+            space: space,
+            apiBase: _apiBase,
+            myUserId: _myUserId,
+            myName: _username.isNotEmpty ? _username : 'You',
+            myAvatarUrl: _avatarFull(_myAvatar),
+            onChanged: _loadSpaces,
+            startWithSong: startWithSong,
+            startSection: startSection,
+            sharedFiles: sharedFiles,
+            // Hand Our Space the SAME app-wide ⋮ menu the home header uses, so the
+            // user can navigate the platform (Together, Groups, Friends, Profile,
+            // Sign out…) without minimising the Space first. Built here because
+            // these actions live on HomePageState; anchored to the Space header's
+            // own context so its popups present over the current route.
+            mainMenuBuilder: (menuCtx) => _buildOverflowMenu(
+              menuCtx,
+              Provider.of<ThemeProvider>(menuCtx, listen: false),
+              Theme.of(menuCtx).colorScheme,
+            ),
           ),
         ),
         // Dismiss reads as "minimize" — and when we know where it was opened from,

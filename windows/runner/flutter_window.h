@@ -45,6 +45,8 @@ class FlutterWindow : public Win32Window {
   // File Explorer ("Send to -> Aluta"), for "Where should this go?".
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       incoming_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      privacy_channel_;
 
   void SendIncomingFiles(const std::vector<std::wstring>& paths);
 };

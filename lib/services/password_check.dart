@@ -91,6 +91,22 @@ class PasswordCheck {
     }
   }
 
+  /// Set by the lock: the server says an old password was used here —
+  /// lock everything again.
+  static void Function()? onRevoked;
+
+  static Future<void> _recheckOnline(String password) async {
+    try {
+      final r = await ApiService().confirmPassword(password);
+      if (r['success'] == true || r['offline'] == true) return;
+      // Only a clear "wrong password" (not a busy server, an expired
+      // sign-in or too many tries) takes the device's check away.
+      if ('${r['message'] ?? ''}' != "That password isn't right.") return;
+      await _store.delete(key: _key); // only the current password, online
+      onRevoked?.call();
+    } catch (_) {}
+  }
+
   /// null = right; otherwise what to tell the person.
   ///
   /// This device's own check comes first, so it works the same with or
@@ -106,6 +122,9 @@ class PasswordCheck {
         }
         if (await _matchesLocal(password)) {
           await _store.delete(key: _failsKey);
+          // Online, the server has the last word: a password changed (or
+          // reset) since this device learned it stops working here too.
+          _recheckOnline(password);
           return null;
         }
         final online = await ApiService().confirmPassword(password);

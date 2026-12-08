@@ -325,11 +325,19 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   // Every open problem listed, as one request to paste into
                   // the Claude conversation (and marked Being fixed).
-                  FilledButton.tonalIcon(
-                    onPressed: _openProblems.isEmpty ? null : () => _copyForClaude(_openProblems),
-                    icon: const Icon(Icons.content_copy_rounded, size: 18),
-                    label: Text('Copy open for Claude · ${_openProblems.length}'),
-                  ),
+                  // (On a phone-width admin: the icon, named on long-press.)
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    FilledButton.tonalIcon(
+                      onPressed: _openProblems.isEmpty ? null : () => _copyForClaude(_openProblems),
+                      icon: const Icon(Icons.content_copy_rounded, size: 18),
+                      label: Text('Copy open for Claude · ${_openProblems.length}'),
+                    )
+                  else
+                    IconButton.filledTonal(
+                      tooltip: 'Copy open for Claude · ${_openProblems.length}',
+                      onPressed: _openProblems.isEmpty ? null : () => _copyForClaude(_openProblems),
+                      icon: const Icon(Icons.content_copy_rounded),
+                    ),
                   const SizedBox(width: 6),
                   IconButton.filledTonal(
                     tooltip: 'Refresh',

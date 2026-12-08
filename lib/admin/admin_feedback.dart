@@ -508,7 +508,10 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
           child: RefreshIndicator(
             onRefresh: () => _load(reset: true),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              // A phone: closer to the edges, more room for each report.
+              padding: MediaQuery.sizeOf(context).width < 600
+                  ? const EdgeInsets.fromLTRB(8, 10, 8, 12)
+                  : const EdgeInsets.fromLTRB(16, 14, 16, 16),
               children: [
                 if (_error != null) ...[
                   AdminInline(text: _error!, error: true),
@@ -682,7 +685,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             Padding(
               padding: const EdgeInsets.only(left: 5),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                padding: MediaQuery.sizeOf(context).width < 600
+                    ? const EdgeInsets.fromLTRB(11, 11, 11, 8)
+                    : const EdgeInsets.fromLTRB(14, 14, 14, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -887,7 +892,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     final c = _statusColor(status);
     final off = p.dark ? Colors.white.withValues(alpha: 0.18) : const Color(0xFFD9CDD0);
 
-    Widget dot(int i, {required bool labelled}) {
+    // touch: a phone — a bigger tap area around each dot.
+    Widget dot(int i, {required bool labelled, bool touch = false}) {
       final (id, name) = steps[i];
       final reached = i <= at;
       final now = i == at;
@@ -901,7 +907,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
               fontWeight: now ? FontWeight.w800 : FontWeight.w600,
               color: reached ? c : p.muted));
       final body = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: touch
+            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 11)
+            : const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -949,7 +957,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
 
     final wontfix = status == 'wontfix';
     final nc = _statusColor('wontfix');
-    final notPlanned = Tooltip(
+    // iconOnly: a small phone — the chip is just its icon (named on long press).
+    Widget notPlanned({bool iconOnly = false}) => Tooltip(
       message: wontfix ? 'Now: Not planned' : 'Not planned — with a reply',
       child: Material(
         type: MaterialType.transparency,
@@ -957,20 +966,25 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
           borderRadius: BorderRadius.circular(20),
           onTap: wontfix ? null : () => _step(f, 'wontfix'),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            padding: iconOnly
+                ? const EdgeInsets.all(8)
+                : const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: wontfix ? nc : Colors.transparent,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: wontfix ? nc : off),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.do_not_disturb_on_rounded, size: 13, color: wontfix ? Colors.white : p.muted),
-              const SizedBox(width: 4),
-              Text(wontfix ? 'Not planned' : 'Not planned…',
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: wontfix ? Colors.white : p.muted)),
+              Icon(Icons.do_not_disturb_on_rounded,
+                  size: iconOnly ? 16 : 13, color: wontfix ? Colors.white : p.muted),
+              if (!iconOnly) ...[
+                const SizedBox(width: 4),
+                Text(wontfix ? 'Not planned' : 'Not planned…',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: wontfix ? Colors.white : p.muted)),
+              ],
             ]),
           ),
         ),
@@ -981,6 +995,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
       // Narrow (a phone): names only on the current step; the rest are
       // dots with their name on hover / long press.
       final labelled = cons.maxWidth >= 560;
+      final touch = !labelled;
+      final tiny = cons.maxWidth < 420;
       return Row(children: [
         Expanded(
           child: Opacity(
@@ -988,13 +1004,13 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             child: Row(children: [
               for (var i = 0; i < steps.length; i++) ...[
                 if (i > 0) line(i),
-                dot(i, labelled: labelled),
+                dot(i, labelled: labelled, touch: touch),
               ],
             ]),
           ),
         ),
-        const SizedBox(width: 12),
-        notPlanned,
+        SizedBox(width: tiny ? 6 : 12),
+        notPlanned(iconOnly: tiny),
       ]);
     });
   }

@@ -270,7 +270,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
         'promote' => 'Shared with everyone’s app',
         'revoke' => 'Taken out of everyone’s app',
         _ => 'Back to people’s agreement',
-      });
+      }, kind: action == 'revoke' ? AdminToastKind.warning : AdminToastKind.success);
       await _load();
     } on AdminApiException catch (e) {
       if (mounted) adminToast(context, e.message, error: true);

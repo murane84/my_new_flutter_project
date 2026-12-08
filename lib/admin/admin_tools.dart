@@ -117,7 +117,8 @@ class _AdminToolsSectionState extends State<AdminToolsSection> {
         if (t.path == 'vacuum') {
           final n = (r['started'] as List?)?.length ?? 0;
           adminToast(context,
-              'Tidying $n tables in the background — takes a few minutes');
+              'Tidying $n tables in the background — takes a few minutes',
+              kind: AdminToastKind.info);
         } else {
           final n = (r['files'] as num?)?.toInt() ?? 0;
           adminToast(context, 'Done — $n ${t.audit}');

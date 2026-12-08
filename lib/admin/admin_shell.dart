@@ -120,10 +120,6 @@ class _AdminShellState extends State<AdminShell> {
   int _group = 0;
   // The page last open in each group (coming back to a group lands there).
   final Map<int, int> _pageIn = <int, int>{};
-  /// Pages whose title shows the page buttons itself (no strip above).
-  /// Not disposed: a page leaving tells it after the frame, when the shell
-  /// may be gone.
-  final _inlineTabs = ValueNotifier<Set<String>>(<String>{});
   int get _pending => (_me?['pending_requests'] as num?)?.toInt() ?? 0;
   int get _newFeedback => (_me?['new_feedback'] as num?)?.toInt() ?? 0;
   int get _newPayments => (_me?['pending_payments'] as num?)?.toInt() ?? 0;
@@ -282,25 +278,14 @@ class _AdminShellState extends State<AdminShell> {
     final pending = _pending;
     // Every page stays alive (as before): one flat stack, in group order.
     final flat = [for (final g in _groups) ...g.pages];
-    // Each page gets its group's page buttons: its title shows them on its
-    // own line (see AdminPageTabs); a page without a title keeps the strip.
+    // A page in a group sits under the fixed page bar: its title is
+    // compact there (the bar already names it).
     final pages = [
       for (final g in _groups)
-        for (var i = 0; i < g.pages.length; i++)
+        for (final pg in g.pages)
           g.pages.length > 1
-              ? AdminPageTabs(
-                  id: g.pages[i].id,
-                  claimed: _inlineTabs,
-                  tabs: _SubTabs(
-                    inline: true,
-                    pages: g.pages,
-                    selected: i,
-                    badgeOf: (pg) => pg.badge(this),
-                    onSelect: (j) => setState(() => _pageIn[_groups.indexOf(g)] = j),
-                  ),
-                  child: _pageWidget(g.pages[i].id),
-                )
-              : _pageWidget(g.pages[i].id),
+              ? AdminInPageGroup(child: _pageWidget(pg.id))
+              : _pageWidget(pg.id),
     ];
     final group = _groups[_group];
     final page = group.pages[_pageOf(_group)];
@@ -335,21 +320,19 @@ class _AdminShellState extends State<AdminShell> {
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: AdminInstallCard(),
         ),
+        // The page bar: one fixed place on every page of the group (it never
+        // moves with a page's own layout), the lit pill sliding to the page.
         if (group.pages.length > 1)
-          ValueListenableBuilder<Set<String>>(
-            valueListenable: _inlineTabs,
-            builder: (context, inline, _) => inline.contains(page.id)
-                ? const SizedBox(height: 10)
-                : _SubTabs(
-                    pages: group.pages,
-                    selected: _pageOf(_group),
-                    badgeOf: (pg) => pg.badge(this),
-                    onSelect: (i) => setState(() => _pageIn[_group] = i),
-                  ),
+          _SubTabs(
+            key: ValueKey('tabs-$_group'),
+            pages: group.pages,
+            selected: _pageOf(_group),
+            badgeOf: (pg) => pg.badge(this),
+            onSelect: (i) => setState(() => _pageIn[_group] = i),
           ),
         // Each page stays in its own area (nothing of it shows behind the
-        // page buttons above while it scrolls).
-        Expanded(child: ClipRect(child: IndexedStack(index: stackIndex, children: pages))),
+        // page bar while it scrolls) and fades in when it opens.
+        Expanded(child: ClipRect(child: _FadeStack(index: stackIndex, children: pages))),
       ],
     );
 
@@ -529,10 +512,12 @@ class _AdminShellState extends State<AdminShell> {
   }
 }
 
-/// The pages of the open group — a slim strip of pills above the page.
-class _SubTabs extends StatelessWidget {
+/// The pages of the open group: a fixed bar of pills above the page, the
+/// same place on every page. The lit pill slides to the page tapped (no
+/// snap), and on a narrow screen the bar scrolls it into view.
+class _SubTabs extends StatefulWidget {
   const _SubTabs({
-    this.inline = false,
+    super.key,
     required this.pages,
     required this.selected,
     required this.badgeOf,
@@ -543,62 +528,126 @@ class _SubTabs extends StatelessWidget {
   final int Function(_AdminPage) badgeOf;
   final ValueChanged<int> onSelect;
 
-  /// In a page's title line (no strip around it).
-  final bool inline;
+  @override
+  State<_SubTabs> createState() => _SubTabsState();
+}
+
+class _SubTabsState extends State<_SubTabs> {
+  final _row = GlobalKey();
+  late final List<GlobalKey> _keys = [for (final _ in widget.pages) GlobalKey()];
+  Rect? _lit;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure(reveal: false));
+  }
+
+  @override
+  void didUpdateWidget(_SubTabs old) {
+    super.didUpdateWidget(old);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure(reveal: old.selected != widget.selected));
+  }
+
+  void _measure({required bool reveal}) {
+    if (!mounted) return;
+    final i = widget.selected;
+    if (i < 0 || i >= _keys.length) return;
+    final row = _row.currentContext?.findRenderObject() as RenderBox?;
+    final it = _keys[i].currentContext?.findRenderObject() as RenderBox?;
+    if (row == null || it == null || !row.hasSize || !it.hasSize) return;
+    final r = it.localToGlobal(Offset.zero, ancestor: row) & it.size;
+    if (r != _lit) setState(() => _lit = r);
+    if (reveal) {
+      Scrollable.ensureVisible(_keys[i].currentContext!,
+          alignment: 0.5, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.adm;
-    final row = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < pages.length; i++)
-          Padding(
-            padding: EdgeInsets.only(right: i == pages.length - 1 && inline ? 0 : 8),
-            child: _pill(p, pages[i], i == selected, badgeOf(pages[i]),
-                () => onSelect(i)),
-          ),
-      ]),
-    );
-    if (inline) return row;
-    // Opaque, so nothing drawn beneath shows between the buttons.
+    final lit = _lit;
+    // Opaque, so nothing drawn beneath shows between the pills.
     return Container(
       color: p.bg,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Align(alignment: Alignment.centerLeft, child: row),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Stack(
+            key: _row,
+            children: [
+              // The lit pill, sliding from page to page.
+              if (lit != null)
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  left: lit.left,
+                  top: lit.top,
+                  width: lit.width,
+                  height: lit.height,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: kAdminRed.withValues(alpha: p.dark ? 0.18 : 0.10),
+                      borderRadius: BorderRadius.circular(Radii.xl),
+                      border: Border.all(color: kAdminRed.withValues(alpha: 0.55)),
+                    ),
+                  ),
+                ),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < widget.pages.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(right: i == widget.pages.length - 1 ? 0 : 8),
+                    child: KeyedSubtree(
+                      key: _keys[i],
+                      child: _pill(p, widget.pages[i], i == widget.selected,
+                          widget.badgeOf(widget.pages[i]), () => widget.onSelect(i),
+                          // Until measured, the lit pill draws its own frame.
+                          frame: lit == null),
+                    ),
+                  ),
+              ]),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _pill(AdminPalette p, _AdminPage pg, bool on, int badge,
-      VoidCallback tap) {
+  Widget _pill(AdminPalette p, _AdminPage pg, bool on, int badge, VoidCallback tap,
+      {required bool frame}) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(Radii.xl),
         onTap: on ? null : tap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 220),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: on ? kAdminRed.withValues(alpha: p.dark ? 0.18 : 0.10) : p.card2,
+            // The lit one is clear: the sliding pill behind is its frame.
+            color: on ? (frame ? kAdminRed.withValues(alpha: p.dark ? 0.18 : 0.10) : Colors.transparent) : p.card2,
             borderRadius: BorderRadius.circular(Radii.xl),
             border: Border.all(
-                color: on ? kAdminRed.withValues(alpha: 0.55) : p.border),
+                color: on
+                    ? (frame ? kAdminRed.withValues(alpha: 0.55) : Colors.transparent)
+                    : p.border),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(on ? pg.iconSel : pg.icon,
-                size: 16, color: on ? kAdminRed : p.muted),
+            Icon(on ? pg.iconSel : pg.icon, size: 16, color: on ? kAdminRed : p.muted),
             const SizedBox(width: 6),
+            // One weight lit or not: the pill doesn't change width (no jump).
             Text(pg.label,
                 style: TextStyle(
                     fontSize: 13,
-                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: on ? p.text : p.muted)),
             if (badge > 0) ...[
               const SizedBox(width: 6),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: kAdminRed,
                   borderRadius: BorderRadius.circular(Radii.xl),
@@ -612,6 +661,46 @@ class _SubTabs extends StatelessWidget {
             ],
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// An IndexedStack (every page keeps its state) whose shown page fades in
+/// when it changes — a page change crossfades instead of snapping.
+class _FadeStack extends StatefulWidget {
+  const _FadeStack({required this.index, required this.children});
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_FadeStack> createState() => _FadeStackState();
+}
+
+class _FadeStackState extends State<_FadeStack> with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220), value: 1);
+
+  @override
+  void didUpdateWidget(_FadeStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) _fade.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(curve),
+        child: IndexedStack(index: widget.index, children: widget.children),
       ),
     );
   }

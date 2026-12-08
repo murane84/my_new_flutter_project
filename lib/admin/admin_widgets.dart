@@ -269,39 +269,20 @@ class AdminCodesGrid extends StatelessWidget {
   }
 }
 
-/// Page title with a gradient icon chip.
-/// The page buttons of the open group, handed to a page so its
-/// [AdminPageTitle] can show them on the same line (one row when they fit,
-/// the title under them when not). A page that shows them [claim]s them,
-/// and the shell then drops its own strip above the page.
-class AdminPageTabs extends InheritedWidget {
-  const AdminPageTabs({
-    super.key,
-    required this.id,
-    required this.tabs,
-    required this.claimed,
-    required super.child,
-  });
-  final String id;
-  final Widget tabs;
-  final ValueNotifier<Set<String>> claimed;
+/// Marks a page that sits under the shell's page bar (a group of several
+/// pages): its [AdminPageTitle] is compact there — the bar already names it.
+class AdminInPageGroup extends InheritedWidget {
+  const AdminInPageGroup({super.key, required super.child});
 
-  static AdminPageTabs? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AdminPageTabs>();
-
-  void claim(bool on) {
-    // After the frame: the shell is mid-build when a page first shows.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final now = {...claimed.value};
-      if (on ? now.add(id) : now.remove(id)) claimed.value = now;
-    });
-  }
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AdminInPageGroup>() != null;
 
   @override
-  bool updateShouldNotify(AdminPageTabs old) => old.tabs != tabs || old.id != id;
+  bool updateShouldNotify(AdminInPageGroup old) => false;
 }
 
-class AdminPageTitle extends StatefulWidget {
+/// Page title with a gradient icon chip.
+class AdminPageTitle extends StatelessWidget {
   const AdminPageTitle({
     super.key,
     required this.icon,
@@ -319,52 +300,29 @@ class AdminPageTitle extends StatefulWidget {
   final bool dense;
 
   @override
-  State<AdminPageTitle> createState() => _AdminPageTitleState();
-}
-
-class _AdminPageTitleState extends State<AdminPageTitle> {
-  AdminPageTabs? _tabs;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final t = AdminPageTabs.maybeOf(context);
-    if (t?.id != _tabs?.id) {
-      _tabs?.claim(false);
-      t?.claim(true);
-    }
-    _tabs = t;
-  }
-
-  @override
-  void dispose() {
-    _tabs?.claim(false);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final p = context.adm;
-    final dense = widget.dense;
+    // Under the page bar the title is compact (the bar names the page).
+    final dense = this.dense || AdminInPageGroup.of(context);
     final title = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AdminIconChip(icon: widget.icon, color: kAdminRed, size: dense ? 32 : 40),
+        AdminIconChip(icon: icon, color: kAdminRed, size: dense ? 32 : 40),
         SizedBox(width: dense ? 10 : 12),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(widget.title,
+              Text(this.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       color: p.text,
                       fontSize: dense ? 18 : 22,
                       fontWeight: FontWeight.w800)),
-              if (widget.subtitle != null)
-                Text(widget.subtitle!,
+              if (subtitle != null)
+                Text(subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: p.muted, fontSize: dense ? 12 : 13)),
@@ -373,28 +331,14 @@ class _AdminPageTitleState extends State<AdminPageTitle> {
         ),
       ],
     );
-    final tabs = _tabs?.tabs;
     return Padding(
       padding: EdgeInsets.only(bottom: dense ? 8 : 14),
       child: Row(
-        // Two rows (tabs, then the title): the buttons sit by the title.
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Expanded(
-            child: tabs == null
-                ? Align(alignment: Alignment.centerLeft, child: title)
-                // One row when the page buttons and the title fit side by
-                // side (a desktop); the title under them when they don't.
-                : Wrap(
-                    spacing: 20,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [tabs, title],
-                  ),
-          ),
-          if (widget.trailing != null) ...[
+          Expanded(child: Align(alignment: Alignment.centerLeft, child: title)),
+          if (trailing != null) ...[
             const SizedBox(width: 8),
-            widget.trailing!,
+            trailing!,
           ],
         ],
       ),

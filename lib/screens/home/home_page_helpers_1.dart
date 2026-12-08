@@ -529,7 +529,9 @@ extension _HomePageHelpers1 on HomePageState {
           _askToSendSong(from, who, hash, title);
         }
       case 'feedback':
-        showAppPopup(context, const FeedbackScreen(), avatarFlight: true);
+        // "Being fixed" / "✅ Fixed": straight to that report.
+        final fid = '${p['feedback_id'] ?? ''}';
+        showAppPopup(context, FeedbackScreen(focusId: fid.isEmpty ? null : fid), avatarFlight: true);
       case 'devices':
         // "New sign-in" → the list, to sign it out if it wasn't you.
         showAppPopup(context, const LinkedDevicesScreen(),

@@ -15,7 +15,7 @@ import '../utils/depth.dart';
 /// you'd like next. Goes straight to the owner's admin panel; replies and
 /// status ("Planned", "Done") come back here.
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key, this.initialKind = 'idea', this.onlyArea});
+  const FeedbackScreen({super.key, this.initialKind = 'idea', this.onlyArea, this.focusId});
 
   /// Open on a kind — 'help' for "Get help" (support), else 'idea'.
   final String initialKind;
@@ -24,6 +24,10 @@ class FeedbackScreen extends StatefulWidget {
   /// Diary's own "Reports to the team" page) — its history and a way to
   /// report a new problem there, without the general feedback form.
   final String? onlyArea;
+
+  /// Opened from a notification about this report: your reports come
+  /// first, and this one is brought into view, highlighted.
+  final String? focusId;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -38,6 +42,15 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   int? _rating;
   bool _sending = false;
   List<Map<String, dynamic>> _mine = const [];
+
+  // Your reports first (some still open, or a notification about one); the
+  // form for something new folded under one button until it's wanted.
+  bool _compose = false;
+  final _focusKey = GlobalKey();
+  final _opened = <String>{};
+  bool get _reportsFirst =>
+      widget.onlyArea == null &&
+      (widget.focusId != null || _mine.any((f) => _stage('${f['status'] ?? 'new'}') != 'resolved'));
   // Which of what you've sent shows: all | waiting | working | resolved.
   String _show = 'all';
 
@@ -90,6 +103,15 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       _mine = only == null ? l : [for (final f in l) if (f['area'] == only) f];
       _loadingMine = false;
     });
+    // From a notification: that report, in view.
+    if (widget.focusId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _focusKey.currentContext;
+        if (c != null) {
+          Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic, alignment: 0.1);
+        }
+      });
+    }
   }
 
   String get _hint => switch (_kind) {
@@ -131,6 +153,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     setState(() {
       _rating = null;
       _area = null;
+      _compose = false; // folded again: the new report shows at the top
     });
     showToast(context, 'Thank you! Your feedback reached the team 💖',
         type: ToastType.success);
@@ -210,6 +233,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_reportsFirst) ...[
+              ..._reportsSection(scheme),
+              const SizedBox(height: 8),
+            ],
             if (widget.onlyArea != null) ...[
               // The Wallet Diary's reports: what you flagged there, how far
               // each has got, and a new one in a tap.
@@ -230,6 +257,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     label: const Text('Report a problem'),
                   ),
                 ]),
+              ),
+            ] else if (_reportsFirst && !_compose) ...[
+              // Following up on your reports: something new is one tap away.
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: () => setState(() => _compose = true),
+                icon: const Icon(Icons.add_comment_rounded, size: 18),
+                label: const Text('Send something new'),
               ),
             ] else ...[
             // ── Hero: a glowing gradient card ─────────────────────────────
@@ -418,61 +453,67 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               ),
             ),
             ],
-            const SizedBox(height: 16),
-            Row(children: [
-              Icon(Icons.history_rounded,
-                  size: 16, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Expanded(child: _label(scheme, 'What you\'ve sent')),
-            ]),
-            if (_loadingMine)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_mine.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: _raised(scheme, on: false, radius: 16),
-                child: Text('Nothing yet — your first note starts here.',
-                    style: TextStyle(color: scheme.onSurfaceVariant)),
-              )
-            else ...[
-              // Waiting (sent / seen) · Being fixed (the team started) ·
-              // Resolved — with how many in each.
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final (id, label, icon) in const [
-                    ('all', 'All', Icons.all_inbox_rounded),
-                    ('waiting', 'Waiting', Icons.schedule_rounded),
-                    ('working', 'Being fixed', Icons.build_circle_rounded),
-                    ('resolved', 'Resolved', Icons.check_circle_rounded),
-                  ])
-                    ChoiceChip(
-                      avatar: Icon(icon, size: 16),
-                      label: Text('$label · ${id == 'all' ? _mine.length : _mine.where((f) => _stage('${f['status'] ?? 'new'}') == id).length}'),
-                      selected: _show == id,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _show = id),
-                    ),
-                ]),
-              ),
-              for (final f in _mine)
-                if (_show == 'all' || _stage('${f['status'] ?? 'new'}') == _show) _mineTile(scheme, f),
-              if (_show != 'all' && !_mine.any((f) => _stage('${f['status'] ?? 'new'}') == _show))
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text('Nothing here right now.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: scheme.onSurfaceVariant)),
-                ),
-            ],
+            if (!_reportsFirst) ..._reportsSection(scheme),
           ],
         ),
       ),
     );
   }
+
+  /// What you've sent and how far each has got: Waiting, Being fixed,
+  /// Resolved.
+  List<Widget> _reportsSection(ColorScheme scheme) => [
+      const SizedBox(height: 16),
+      Row(children: [
+        Icon(Icons.history_rounded,
+            size: 16, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(child: _label(scheme, 'What you\'ve sent')),
+      ]),
+      if (_loadingMine)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_mine.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _raised(scheme, on: false, radius: 16),
+          child: Text('Nothing yet — your first note starts here.',
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+        )
+      else ...[
+        // Waiting (sent / seen) · Being fixed (the team started) ·
+        // Resolved — with how many in each.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (id, label, icon) in const [
+              ('all', 'All', Icons.all_inbox_rounded),
+              ('waiting', 'Waiting', Icons.schedule_rounded),
+              ('working', 'Being fixed', Icons.build_circle_rounded),
+              ('resolved', 'Resolved', Icons.check_circle_rounded),
+            ])
+              ChoiceChip(
+                avatar: Icon(icon, size: 16),
+                label: Text('$label · ${id == 'all' ? _mine.length : _mine.where((f) => _stage('${f['status'] ?? 'new'}') == id).length}'),
+                selected: _show == id,
+                showCheckmark: false,
+                onSelected: (_) => setState(() => _show = id),
+              ),
+          ]),
+        ),
+        for (final f in _mine)
+          if (_show == 'all' || _stage('${f['status'] ?? 'new'}') == _show) _mineTile(scheme, f),
+        if (_show != 'all' && !_mine.any((f) => _stage('${f['status'] ?? 'new'}') == _show))
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Nothing here right now.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+      ],
+      ];
 
   Widget _label(ColorScheme scheme, String t) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -580,10 +621,22 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         orElse: () => _kinds.last);
     final reply = (f['reply'] ?? '').toString().trim();
     final when = DateTime.tryParse((f['created_at'] ?? '').toString());
-    return Container(
+    final focused = widget.focusId != null && '${f['id']}' == widget.focusId;
+    // Tapped open (or opened from its notification): all of it.
+    final open = focused || _opened.contains('${f['id']}');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() =>
+          _opened.contains('${f['id']}') ? _opened.remove('${f['id']}') : _opened.add('${f['id']}')),
+      child: Container(
+      key: focused ? _focusKey : null,
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
-      decoration: _raised(scheme, on: false, radius: 16),
+      decoration: focused
+          ? _raised(scheme, on: false, radius: 16).copyWith(
+              border: Border.all(color: c, width: 2),
+              boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 4))])
+          : _raised(scheme, on: false, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -628,8 +681,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                       ? 'A receipt your Wallet Diary couldn\'t read yet — its format (no names, numbers or amounts)'
                       : 'A message your Wallet Diary couldn\'t read yet — its format (no names, numbers or amounts)')
                   : (f['message'] ?? '').toString(),
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
+              maxLines: open ? null : 4,
+              overflow: open ? null : TextOverflow.ellipsis,
               style: TextStyle(fontSize: 13.5, color: scheme.onSurface)),
           const SizedBox(height: 10),
           _steps(scheme, status, c),
@@ -650,6 +703,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ],
         ],
       ),
+    ),
     );
   }
 

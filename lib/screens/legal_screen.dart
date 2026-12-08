@@ -637,7 +637,7 @@ List<Widget> _legalBody(BuildContext context, String raw) {
 // the backend CURRENT_POLICY_VERSION is bumped), update this content too.
 const String _privacy = '''
 Aluta — Privacy Policy
-Development / Beta build · Last updated: 6 December 2026
+Development / Beta build · Last updated: 8 December 2026
 
 Aluta is an app in active development, provided for early testing. Features and
 data practices change frequently, and it is not yet intended for public
@@ -701,6 +701,17 @@ information. It is a good-faith draft by the developer, not legal advice.
   confirmed it, and requests to join with their yes / no answers. Everyone in a
   wallet sees all its entries. Aluta only keeps records; it never holds, sends or
   moves money.
+- Wallet Diary reading: receipts, statements and money messages are read on your
+  device (on Android and Windows a PDF's own text by software inside Aluta, a
+  picture by your device's own text recognition) and never uploaded. If you choose
+  Send format or Report this layout for one it can't read, we get its layout only —
+  every name, number, amount and date replaced on your phone, shown to you first.
+  With Help the app learn new formats on (it is unless you turn it off in the
+  Wallet Diary's Settings), the layout of a format you taught it — no values — and
+  which part was the amount, fee or balance is sent; we keep it with your account
+  so one person isn't counted twice, forget it after 30 days, and add it to
+  everyone's app once 5 different people agree. The evening reminder, if you turn
+  it on, is set on your device.
 - Contacts (only with your permission): to help you find friends, the app can
   read your address book and check which numbers belong to Aluta users; your saved
   contact names may be backed up privately so they show on your other devices.
@@ -787,7 +798,8 @@ falls back to plain text (a friend still on an older Aluta, with no keys, gets
 plain text until they update). Photos, videos, voice notes, files of any size and
 songs (with their titles) are locked on your phone before they're sent, with their
 captions and names — and so is anything inside a secret heart. A backup you keep on our server (optional) is locked on your phone with a
-recovery key only you hold — we can't open it. Group chats are sealed with a key
+recovery key only you hold — we can't open it; once on, it updates by itself after
+your Wallet Diary changes, at most once a day. Group chats are sealed with a key
 only the members' devices
 hold (someone who joins later can't read what came before, unless the admins let
 new members read earlier messages — then members' phones pass them the older keys,

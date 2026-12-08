@@ -53,7 +53,7 @@
   <header>
     <div class="brand"><span class="dot"></span><strong>Aluta</strong></div>
     <h1>Privacy Policy</h1>
-    <div class="meta">Effective date: 6 December 2026 · Updated 6 December 2026 · Version 0.9 (beta)</div>
+    <div class="meta">Effective date: 6 December 2026 · Updated 8 December 2026 · Version 0.9.1 (beta)</div>
     <span class="badge">Beta build</span>
   </header>
 
@@ -156,7 +156,10 @@
       entries, budgets, regular payments, debts, notes, and what it reads from SMS,
       receipts and statements you give it) — is kept <strong>only on your device</strong>
       and in your own backups, which are locked like your chats. It is read on your
-      phone; receipt pictures and statements are not saved or uploaded. When you
+      phone; receipt pictures and statements are not saved or uploaded. (On Android and
+      Windows, a PDF's own text is read by software inside Aluta, and a picture by your
+      device's own text recognition — Google's, offline, on Android; Windows' own on a
+      PC.) When you
       <strong>sign out</strong>, it stays on that device <strong>locked</strong> with a key
       our server keeps for your account, and opens again only when you sign back in there;
       the server never receives the money itself. Deleting your account erases it, and its
@@ -182,6 +185,16 @@
       does see who is in each wallet, who added an entry and when, which member an entry
       names and whether they confirmed it, and requests to join and the yes / no answers
       to them. <strong>Everyone in a wallet can see all of its entries.</strong></li>
+      <li><strong>Teaching the app new formats.</strong> When you record a money message
+      or receipt in a format the app didn't know, and <strong>Help the app learn new
+      formats</strong> is on (it is unless you turn it off, in the Wallet Diary's
+      Settings), your app sends that format's <strong>layout only</strong> — its words,
+      with every name, number, amount and date replaced on your phone — and which part
+      you said was the amount, fee or balance. We keep it with your account, so one
+      person isn't counted twice, and forget it after 30 days. Once 5 different people
+      teach the same layout with no one disagreeing, it is added to everyone's app.</li>
+      <li>The <strong>evening reminder</strong> to log your day, if you turn it on, is set
+      on your device; we're not involved.</li>
       <li>Aluta only keeps records. It never holds, sends or moves money.</li>
     </ul>
 
@@ -250,6 +263,11 @@
       and reply. When you <strong>report a problem</strong> from inside a Wallet Diary, we
       also get which wallet screen (and entry number) you were on —
       <strong>never its amounts or notes</strong>.</li>
+      <li>When a Wallet Diary can't read a message, a receipt or a bank statement and you
+      choose <strong>Send format</strong> or <strong>Report this layout</strong>, we get its
+      <strong>layout only</strong>: every name, number, amount and date is replaced on your
+      phone first, and you see — and can change — exactly what goes before it's sent.
+      Never the message, the picture or the statement itself.</li>
     </ul>
 
     <h3>Kept only on your device</h3>
@@ -406,7 +424,8 @@
     restoring after a reinstall opens them again — protected by the passphrase you choose
     (at least 8 characters). If you turn on server backup, we keep that same backup
     locked on your phone with a recovery key only you hold — we can't open it, and
-    without the key nobody can.
+    without the key nobody can. Once it's on, the device that keeps your recovery key
+    backs up again by itself after your Wallet Diary changes, at most once a day.
     No system is perfectly secure, and this is still a beta.</p>
   </section>
 
@@ -454,7 +473,7 @@
   </section>
 
   <footer>
-    Aluta — Privacy Policy · Version 0.9 · 23 November 2026 · Written in good faith, not legal advice.
+    Aluta — Privacy Policy · Version 0.9.1 · 8 December 2026 · Written in good faith, not legal advice.
   </footer>
 </div>
 </body>

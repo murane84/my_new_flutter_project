@@ -17,8 +17,8 @@ To publish an update:
 """
 
 # Bump this (and the date) whenever the policy or terms materially change.
-CURRENT_POLICY_VERSION = 11
-POLICY_EFFECTIVE_DATE = "6 December 2026"
+CURRENT_POLICY_VERSION = 12
+POLICY_EFFECTIVE_DATE = "8 December 2026"
 
 # The docs are served by the API itself (see main.py), so the client only needs
 # the paths; it prefixes them with the API origin. Kept relative so the same
@@ -122,6 +122,17 @@ POLICY_SUMMARY = {
         "can read them — our server sees who is in it and who added what, "
         "never the amounts. Aluta only keeps records; it never moves money. "
         "Please review and accept to continue."
+    ),
+    12: (
+        "We've updated the Privacy Policy for Wallet Diary. When a message, "
+        "receipt or statement can't be read and you choose to report it, only "
+        "its layout is sent — every name, number, amount and date is hidden on "
+        "your phone first. \"Help the app learn new formats\" (on unless you "
+        "turn it off in the Wallet Diary's Settings) shares the layout of a "
+        "format you taught — no values — and once 5 people agree, everyone's "
+        "app reads it. Your server backup, if you've turned it on, now updates "
+        "by itself after your Wallet Diary changes. Please review and accept "
+        "to continue."
     ),
 }
 

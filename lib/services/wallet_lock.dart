@@ -2,27 +2,38 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
-import '../screens/api_service.dart';
 import 'biometric_service.dart';
+import 'heart_lock.dart';
+import 'password_check.dart';
 
-/// A second lock on the Wallet Diary: fingerprint / face / device PIN /
-/// Windows Hello before My Wallet Diary, or a chat's or group's Our Wallet
-/// Diary, shows anything, the same check that opens Our Space. A phone
-/// picked up while Aluta is open can't slip into someone's money.
+/// The second lock on Aluta's private places: the Wallet Diary
+/// ([instance]: My Wallet Diary, a chat's or group's Our Wallet Diary) and
+/// Our Space ([space]). A phone picked up while Aluta is open can't slip
+/// into someone's money or a couple's space.
 ///
 /// * With quick unlock on (the app's fingerprint sign-in) it's the device
-///   check; without it — no phone lock, quick unlock off, or the web app —
-///   it's the Aluta account password, checked by the server.
+///   check (fingerprint / face / phone PIN / Windows Hello), with the
+///   password one tap away. Without it — no phone lock, quick unlock off,
+///   or the web app — it's the Aluta password ([PasswordCheck]: the
+///   server, or this device's own check when offline).
 /// * One unlock covers every wallet while one stays on screen, and for
-///   [grace] after leaving it (hopping to a chat and back doesn't ask again).
-/// * On a phone everything locks again the moment Aluta goes to the
-///   background. On the web and the computer apps, a tab switch or a
-///   minimise is everyday: it locks when away longer than [grace].
+///   [grace] after (hopping to a chat and back doesn't ask again).
+/// * On a phone it locks again the moment Aluta goes to the background;
+///   on the web and computers when away longer than [grace] (a tab switch
+///   or a minimise is everyday there). Locking closes any form a wallet
+///   had open on top of it (its draft is kept).
 /// * Our Wallet Diary inside Our Space isn't asked again: opening the Space
 ///   already asked.
 class WalletLock with WidgetsBindingObserver {
-  WalletLock._();
-  static final WalletLock instance = WalletLock._();
+  WalletLock._(this.name);
+  final String name;
+
+  static final WalletLock instance = WalletLock._('wallet');
+  static final WalletLock space = WalletLock._('space');
+
+  /// Watches the app's navigator: which sheets / dialogs a wallet opened
+  /// (closed when it locks). Set on MaterialApp.navigatorObservers.
+  static final NavigatorObserver observer = _WalletRoutes();
 
   static const Duration grace = Duration(minutes: 2);
 
@@ -38,7 +49,7 @@ class WalletLock with WidgetsBindingObserver {
   /// The last answer to "fingerprint / PIN (true) or password (false)?",
   /// null until first asked, so a cover can draw its first frame and say
   /// the right thing without waiting.
-  bool? usesDeviceCached;
+  static bool? usesDeviceCached;
 
   void _observe() {
     if (_observing) return;
@@ -55,23 +66,26 @@ class WalletLock with WidgetsBindingObserver {
 
   /// Fingerprint / face / phone PIN (quick unlock on, a device that can),
   /// or else the account password.
-  Future<bool> usesDevice() async {
-    _observe();
+  static Future<bool> usesDevice() async {
     final r = await BiometricService.instance.isEnabled() &&
         await BiometricService.instance.isAvailable();
     usesDeviceCached = r;
     return r;
   }
 
-  /// True when the wallet may show: already open, or the person just passed
-  /// the check. One prompt at a time. [context] shows the password box.
-  Future<bool> ensureUnlocked(BuildContext context,
-      [String reason = 'Open Wallet Diary']) async {
+  /// True when it may open: already open, or the person just passed the
+  /// check. One prompt at a time. [password]: the password even where the
+  /// device check is on ("Use password"). [passwordAfterDevice]: a
+  /// cancelled / failed device check goes on to the password box (Our
+  /// Space, which has no locked page with its own "Use password").
+  Future<bool> ensureUnlocked(BuildContext context, String reason,
+      {bool password = false, bool passwordAfterDevice = false}) async {
+    _observe();
     if (isOpen) return true;
-    final device = await usesDevice();
+    final device = !password && await usesDevice();
     if (!context.mounted) return false;
     final ask = _asking ??= (device
-            ? BiometricService.instance.authenticate(reason)
+            ? _deviceThenMaybePassword(context, reason, passwordAfterDevice)
             : _askPassword(context, reason))
         .whenComplete(() => _asking = null);
     final ok = await ask;
@@ -84,12 +98,28 @@ class WalletLock with WidgetsBindingObserver {
     return ok;
   }
 
+  static Future<bool> _deviceThenMaybePassword(
+      BuildContext context, String reason, bool thenPassword) async {
+    if (await BiometricService.instance.authenticate(reason)) return true;
+    if (!thenPassword || !context.mounted) return false;
+    return _askPassword(context, reason);
+  }
+
+  static Future<bool> _askPassword(BuildContext context, String reason) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PasswordCheckDialog(reason: reason),
+    );
+    return ok == true;
+  }
+
   final List<VoidCallback> _whenOpen = [];
 
-  /// Run [f] now if the wallet is open, else right after the next unlock:
-  /// a receipt or money text handed to the Wallet Diary is read only once
-  /// it's open (a Diary kept, hidden, under the lock would otherwise start
-  /// reading it on top of the locked page).
+  /// Run [f] now if it's open, else right after the next unlock: a receipt
+  /// or money text handed to the Wallet Diary is read only once it's open
+  /// (a Diary kept, hidden, under the lock would otherwise start reading it
+  /// on top of the locked page).
   void whenOpen(VoidCallback f) {
     if (isOpen) {
       f();
@@ -131,22 +161,17 @@ class WalletLock with WidgetsBindingObserver {
     if (_visible == 0 && _open) _openUntil = DateTime.now().add(grace);
   }
 
-  static Future<bool> _askPassword(BuildContext context, String reason) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _PasswordCheck(reason: reason),
-    );
-    return ok == true;
-  }
-
-  /// Signing out: locked, and nothing waiting to be read.
-  void forget() {
-    _whenOpen.clear();
-    relock();
+  /// Signing out / deleting the account: both locks shut, nothing waiting,
+  /// no offline password check left on the device.
+  static Future<void> forgetAll() async {
+    instance._whenOpen.clear();
+    instance.relock();
+    space.relock();
+    await PasswordCheck.forget();
   }
 
   void relock() {
+    if (this == instance) _WalletRoutes.closeWalletForms();
     if (!_open && _openUntil == null) return;
     _open = false;
     _openUntil = null;
@@ -179,21 +204,86 @@ class WalletLock with WidgetsBindingObserver {
   }
 }
 
-/// Shows [child] only while [WalletLock] is open; otherwise a calm locked
-/// page with Unlock. With [prompt] it asks by itself when it comes on screen
-/// and when Aluta comes back from the background (off for the page drawn
-/// under a swiping finger).
+/// Which routes on the app's navigator belong to an open wallet: the pages
+/// its gates sit on, and the sheets / dialogs pushed straight on top of
+/// those (and on top of those). When the wallet locks, those sheets close —
+/// an entry form isn't left showing over the locked page. Anything else
+/// (a chat, Profile) is never touched.
+class _WalletRoutes extends NavigatorObserver {
+  static final Map<Route<dynamic>, int> _gateRoutes = {};
+  static final List<Route<dynamic>> _forms = [];
+
+  static void addGate(Route<dynamic> r) =>
+      _gateRoutes[r] = (_gateRoutes[r] ?? 0) + 1;
+
+  static void removeGate(Route<dynamic> r) {
+    final n = (_gateRoutes[r] ?? 1) - 1;
+    if (n <= 0) {
+      _gateRoutes.remove(r);
+    } else {
+      _gateRoutes[r] = n;
+    }
+  }
+
+  static void closeWalletForms() {
+    for (final r in _forms.reversed.toList()) {
+      try {
+        if (r.isActive) r.navigator?.removeRoute(r);
+      } catch (_) {}
+    }
+    _forms.clear();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute &&
+        previousRoute != null &&
+        (_gateRoutes.containsKey(previousRoute) ||
+            _forms.contains(previousRoute))) {
+      _forms.add(route);
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _forms.remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _forms.remove(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute != null && _forms.remove(oldRoute) && newRoute != null) {
+      _forms.add(newRoute);
+    }
+  }
+}
+
+/// Shows [child] only while the wallet lock is open; otherwise a calm locked
+/// page with Unlock (and "Use password" where the fingerprint is used).
+/// With [prompt] it asks by itself when it comes on screen and when Aluta
+/// comes back from the background (off for the page drawn under a swiping
+/// finger). While it shows, Android keeps the screen out of screenshots and
+/// the recent-apps preview.
 class WalletGate extends StatefulWidget {
   final Widget child;
   final bool prompt;
   final String reason;
+  final String title;
   final VoidCallback? onBack;
+  /// [WalletLock.instance], or [WalletLock.space] for Our Space's own
+  /// wallet: open while the Space is (no second ask), asked again only
+  /// after the Space locked (Aluta went to the background).
+  final WalletLock? lock;
   const WalletGate({
     super.key,
     required this.child,
     this.prompt = true,
     this.reason = 'Open Wallet Diary',
+    this.title = 'Your Wallet Diary is locked',
     this.onBack,
+    this.lock,
   });
 
   @override
@@ -201,11 +291,13 @@ class WalletGate extends StatefulWidget {
 }
 
 class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
-  final _lock = WalletLock.instance;
-  bool? _device = WalletLock.instance.usesDeviceCached;
+  late final WalletLock _lock = widget.lock ?? WalletLock.instance;
+  bool? _device = WalletLock.usesDeviceCached;
   bool _checked = false;
   bool _wasAway = false;
   bool _shown = false;
+  bool _secure = false;
+  Route<dynamic>? _route;
 
   @override
   void initState() {
@@ -214,6 +306,17 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
     _lock.epoch.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     _check();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = ModalRoute.of(context);
+    if (r != _route) {
+      if (_route != null) _WalletRoutes.removeGate(_route!);
+      _route = r;
+      if (r != null) _WalletRoutes.addGate(r);
+    }
   }
 
   void _changed() {
@@ -230,7 +333,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   }
 
   Future<void> _check() async {
-    final d = await _lock.usesDevice();
+    final d = await WalletLock.usesDevice();
     if (!mounted) return;
     setState(() {
       _device = d;
@@ -241,10 +344,10 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask({bool password = false}) async {
     if (!mounted || _lock.isOpen) return;
     if (ModalRoute.of(context)?.isCurrent == false) return; // something's over it
-    await _lock.ensureUnlocked(context, widget.reason);
+    await _lock.ensureUnlocked(context, widget.reason, password: password);
   }
 
   @override
@@ -261,8 +364,22 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
     }
   }
 
+  /// Android: no screenshots / recent-apps preview while a wallet shows
+  /// (counted with the secret hearts' own, so neither turns the other off).
+  void _setSecure(bool on) {
+    if (on == _secure) return;
+    _secure = on;
+    if (on) {
+      HeartLock.instance.noteOpened();
+    } else {
+      HeartLock.instance.noteClosed();
+    }
+  }
+
   @override
   void dispose() {
+    _setSecure(false);
+    if (_route != null) _WalletRoutes.removeGate(_route!);
     WidgetsBinding.instance.removeObserver(this);
     _lock.epoch.removeListener(_changed);
     _lock.leave();
@@ -272,13 +389,15 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final locked = !_lock.isOpen;
+    // The page under a swiping finger doesn't count as showing.
+    _setSecure(!locked && widget.prompt);
     // Not open and not yet sure which check: nothing for a moment.
     if (locked && !_checked && _device == null) return const SizedBox.expand();
     if (!locked) _shown = true;
     // Never shown yet: not even built, so nothing in it (a shared receipt
     // waiting to be read) starts before the unlock. Shown before and locked
-    // again (Aluta went to the background): kept, hidden, so a half-typed
-    // entry or the place in the list is still there after the unlock.
+    // again (Aluta went to the background): kept, hidden, so the place in
+    // the list is still there after the unlock.
     if (!_shown) return _cover(context);
     return Stack(children: [
       Offstage(
@@ -291,6 +410,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
 
   Widget _cover(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final device = _device == true;
     return Material(
       type: MaterialType.transparency,
       child: Center(
@@ -309,7 +429,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
                 child: Icon(Icons.lock_rounded, size: 34, color: scheme.primary),
               ),
               const SizedBox(height: 18),
-              Text('Your Wallet Diary is locked',
+              Text(widget.title,
                   textAlign: TextAlign.center,
                   style: Theme.of(context)
                       .textTheme
@@ -317,7 +437,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(
-                  _device == true
+                  device
                       ? 'Your fingerprint, face or phone PIN opens it.'
                       : 'Your Aluta password opens it.',
                   textAlign: TextAlign.center,
@@ -325,13 +445,18 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: _ask,
-                icon: Icon(_device == true
-                    ? Icons.fingerprint_rounded
-                    : Icons.password_rounded),
+                icon: Icon(
+                    device ? Icons.fingerprint_rounded : Icons.password_rounded),
                 label: const Text('Unlock'),
               ),
-              if (widget.onBack != null) ...[
+              if (device) ...[
                 const SizedBox(height: 6),
+                TextButton(
+                    onPressed: () => _ask(password: true),
+                    child: const Text('Use password')),
+              ],
+              if (widget.onBack != null) ...[
+                const SizedBox(height: 2),
                 TextButton(onPressed: widget.onBack, child: const Text('Not now')),
               ],
             ],
@@ -342,17 +467,17 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   }
 }
 
-/// The password box for the wallet lock: checked by the server, wrong
-/// tries say so here (and are limited there).
-class _PasswordCheck extends StatefulWidget {
+/// The password box: checked by the server (or this device's own check
+/// offline); wrong tries say so here and are limited.
+class _PasswordCheckDialog extends StatefulWidget {
   final String reason;
-  const _PasswordCheck({required this.reason});
+  const _PasswordCheckDialog({required this.reason});
 
   @override
-  State<_PasswordCheck> createState() => _PasswordCheckState();
+  State<_PasswordCheckDialog> createState() => _PasswordCheckDialogState();
 }
 
-class _PasswordCheckState extends State<_PasswordCheck> {
+class _PasswordCheckDialogState extends State<_PasswordCheckDialog> {
   final _ctrl = TextEditingController();
   bool _busy = false;
   bool _hide = true;
@@ -371,15 +496,15 @@ class _PasswordCheckState extends State<_PasswordCheck> {
       _busy = true;
       _error = null;
     });
-    final r = await ApiService().confirmPassword(pw);
+    final why = await PasswordCheck.verify(pw);
     if (!mounted) return;
-    if (r['success'] == true) {
+    if (why == null) {
       Navigator.of(context).pop(true);
       return;
     }
     setState(() {
       _busy = false;
-      _error = '${r['message'] ?? "That password isn't right."}';
+      _error = why;
       _ctrl.clear();
     });
   }
@@ -395,7 +520,7 @@ class _PasswordCheckState extends State<_PasswordCheck> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(kIsWeb
+            Text(kIsWeb || WalletLock.usesDeviceCached == true
                 ? 'Enter your Aluta password.'
                 : 'Enter your Aluta password. (Turn on quick unlock in '
                     'Profile to use your fingerprint or phone PIN instead.)'),

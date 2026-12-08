@@ -6,29 +6,16 @@ part of '../home_page.dart';
 // of these methods call setState directly, so the extension stays clear of
 // @protected members.
 
-// When the app's biometric quick-unlock is ON, opening a Space also asks for a
-// fingerprint / device-PIN so a bystander can't read the couple's private
-// diary or chat on an already-open phone. This remembers the last unlock so a
-// double-tap (or a quick hop back in) doesn't re-prompt within a short grace.
-DateTime? _gSpaceUnlockAt;
-
 extension _HomeSpaceActions on HomePageState {
-  /// Gate opening a Space behind the device lock (fingerprint / face / PIN /
-  /// Windows Hello) — but ONLY when the user has turned on biometric quick-
-  /// unlock, so people without it set up are never blocked. Returns true when
-  /// it's OK to open (unlocked, within grace, or the lock isn't enabled).
-  Future<bool> _spaceUnlockGate() async {
-    if (!await BiometricService.instance.isEnabled()) return true;
-    final now = DateTime.now();
-    if (_gSpaceUnlockAt != null &&
-        now.difference(_gSpaceUnlockAt!).inSeconds < 20) {
-      return true;
-    }
-    final ok =
-        await BiometricService.instance.authenticate('Unlock Our Space');
-    if (ok) _gSpaceUnlockAt = now;
-    return ok;
-  }
+  /// Opening a Space asks first, so a bystander can't read the couple's
+  /// private diary, chat or wallet on an already-open phone: the device
+  /// lock (fingerprint / face / PIN / Windows Hello) with quick unlock on —
+  /// the password if that's cancelled — and otherwise (no phone lock, the
+  /// web) the Aluta password. Open while a Space is, and 2 minutes after;
+  /// locked again when Aluta goes to the background ([WalletLock.space]).
+  Future<bool> _spaceUnlockGate() => WalletLock.space.ensureUnlocked(
+      navigatorKey.currentContext ?? context, 'Unlock Our Space',
+      passwordAfterDevice: true);
   /// Open the "Aluta Together" paywall, refreshing plan + spaces on return.
   Future<void> _openTogether() async {
     await showAppPopup(
@@ -62,10 +49,10 @@ extension _HomeSpaceActions on HomePageState {
       bool startWithSong = false,
       String? startSection,
       List<String>? sharedFiles}) async {
-    // Extra privacy: a fingerprint / PIN check before a Space opens (no-op
-    // unless the user enabled biometric quick-unlock). A failed/cancelled
-    // check simply doesn't open it.
+    // Extra privacy: the Space lock first. A failed / cancelled check simply
+    // doesn't open it.
     if (!await _spaceUnlockGate()) return;
+    if (!mounted) return;
     final launchFrom = origin ?? _spaceOpenOrigin;
     // Remember which tile launched this so the minimize genie can re-read that
     // tile's LIVE position each frame — even if the friend list reorders or the
@@ -79,41 +66,47 @@ extension _HomeSpaceActions on HomePageState {
             final k = _spaceTileKeys[tappedId];
             return k == null ? null : globalCenterOfKey(k);
           };
-    await showAppPopup(
-      navigatorKey.currentContext ?? context,
-      RelationshipSpacePage(
-        space: space,
-        apiBase: _apiBase,
-        myUserId: _myUserId,
-        myName: _username.isNotEmpty ? _username : 'You',
-        myAvatarUrl: _avatarFull(_myAvatar),
-        onChanged: _loadSpaces,
-        startWithSong: startWithSong,
-        startSection: startSection,
-        sharedFiles: sharedFiles,
-        // Hand Our Space the SAME app-wide ⋮ menu the home header uses, so the
-        // user can navigate the platform (Together, Groups, Friends, Profile,
-        // Sign out…) without minimising the Space first. Built here because
-        // these actions live on HomePageState; anchored to the Space header's
-        // own context so its popups present over the current route.
-        mainMenuBuilder: (menuCtx) => _buildOverflowMenu(
-          menuCtx,
-          Provider.of<ThemeProvider>(menuCtx, listen: false),
-          Theme.of(menuCtx).colorScheme,
+    // Open while it shows (its wallet isn't asked again), and [grace] after.
+    WalletLock.space.enter();
+    try {
+      await showAppPopup(
+        navigatorKey.currentContext ?? context,
+        RelationshipSpacePage(
+          space: space,
+          apiBase: _apiBase,
+          myUserId: _myUserId,
+          myName: _username.isNotEmpty ? _username : 'You',
+          myAvatarUrl: _avatarFull(_myAvatar),
+          onChanged: _loadSpaces,
+          startWithSong: startWithSong,
+          startSection: startSection,
+          sharedFiles: sharedFiles,
+          // Hand Our Space the SAME app-wide ⋮ menu the home header uses, so the
+          // user can navigate the platform (Together, Groups, Friends, Profile,
+          // Sign out…) without minimising the Space first. Built here because
+          // these actions live on HomePageState; anchored to the Space header's
+          // own context so its popups present over the current route.
+          mainMenuBuilder: (menuCtx) => _buildOverflowMenu(
+            menuCtx,
+            Provider.of<ThemeProvider>(menuCtx, listen: false),
+            Theme.of(menuCtx).colorScheme,
+          ),
         ),
-      ),
-      // Dismiss reads as "minimize" — and when we know where it was opened from,
-      // it genies straight back into that bond point instead of sliding down.
-      // [origin] seeds the spot; [originResolver] keeps it live as the tile moves.
-      minimizeStyle: true,
-      origin: launchFrom,
-      originResolver: resolver,
-      // Our Space is a whole full-screen page — ease it in/out over a longer
-      // beat and grow it softly from the tile (85% → 100%) instead of popping
-      // out of a tiny point, so appearing and minimising feel graceful.
-      duration: Motion.slow,
-      genieMinScale: 0.85,
-    );
+        // Dismiss reads as "minimize" — and when we know where it was opened from,
+        // it genies straight back into that bond point instead of sliding down.
+        // [origin] seeds the spot; [originResolver] keeps it live as the tile moves.
+        minimizeStyle: true,
+        origin: launchFrom,
+        originResolver: resolver,
+        // Our Space is a whole full-screen page — ease it in/out over a longer
+        // beat and grow it softly from the tile (85% → 100%) instead of popping
+        // out of a tiny point, so appearing and minimising feel graceful.
+        duration: Motion.slow,
+        genieMinScale: 0.85,
+      );
+    } finally {
+      WalletLock.space.leave();
+    }
     _loadSpaces();
   }
 

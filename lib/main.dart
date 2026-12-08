@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'services/share_inbox.dart';
 import 'services/windows_intake.dart';
+import 'services/wallet_lock.dart';
 import 'utils/brand_theme.dart';
 import 'screens/theme_provider.dart';
 import 'screens/api_service.dart';
@@ -530,6 +531,8 @@ class MyApp extends StatelessWidget {
 
         return MaterialApp(
           navigatorKey: navigatorKey,
+          // Closes the forms a wallet opened when it locks.
+          navigatorObservers: [WalletLock.observer],
           scaffoldMessengerKey: scaffoldMessengerKey,
           debugShowCheckedModeBanner: false,
           // Let lists be dragged with a mouse / trackpad on web + desktop

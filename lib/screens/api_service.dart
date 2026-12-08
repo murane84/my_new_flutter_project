@@ -27,6 +27,7 @@ import '../e2ee/seal_polls.dart';
 import '../e2ee/seal_scope.dart';
 import '../e2ee/seal_primitives.dart' show SealError;
 import 'chat/song_cache.dart';
+import '../services/password_check.dart';
 
 final _logger = Logger();
 
@@ -316,10 +317,8 @@ class ApiService {
         'message': body?['detail'] ?? "That password isn't right.",
       };
     } catch (e) {
-      return {
-        'success': false,
-        'message': 'No connection. The password is checked online — try again when you’re connected.',
-      };
+      // No answer from the server: PasswordCheck uses this device's own check.
+      return {'success': false, 'offline': true};
     }
   }
 
@@ -835,6 +834,8 @@ class ApiService {
           await saveRefreshToken(refresh);
         }
         _noteSignedOutToMakeRoom(data);
+        // The offline check for the Wallet Diary / Our Space lock.
+        await PasswordCheck.remember(password);
         return {
           'success': true,
           'username': data['username'] ?? '',
@@ -1408,6 +1409,9 @@ class ApiService {
         }),
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (newPassword != null && newPassword.isNotEmpty) {
+          await PasswordCheck.remember(newPassword); // the lock's offline check
+        }
         return {
           'success': true,
           'user': jsonDecode(response.body) as Map<String, dynamic>,

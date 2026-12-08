@@ -1103,13 +1103,20 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           Icons.account_balance_wallet_rounded,
           'Our Wallet Diary',
           onMenu: onMenu,
-          body: OurWalletView(
-            kind: 'space',
-            ref: _id,
-            scrollable: false,
-            accent: _accent,
-            spaceMembers:
-                me == null || partner == null ? null : <int>[me, partner],
+          // Open while the Space is (no second ask); asked again only when
+          // the Space locked meanwhile (Aluta went to the background).
+          body: WalletGate(
+            lock: WalletLock.space,
+            reason: 'Unlock Our Space',
+            title: 'Our Wallet Diary is locked',
+            child: OurWalletView(
+              kind: 'space',
+              ref: _id,
+              scrollable: false,
+              accent: _accent,
+              spaceMembers:
+                  me == null || partner == null ? null : <int>[me, partner],
+            ),
           ),
         );
       case 'playlist':

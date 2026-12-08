@@ -543,7 +543,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // secure storage, which clearing the settings doesn't touch).
       // Another account's locked Wallet Diary on this phone stays; this
       // account's money goes with it.
-      WalletLock.instance.forget();
+      await WalletLock.forgetAll();
       final others = await WalletVault.beforeClear(lockMine: false);
       // This account's kept chats go too; another account's stay.
       final otherChats = await AccountVault.beforeClear(lockMine: false);

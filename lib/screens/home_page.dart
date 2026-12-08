@@ -113,7 +113,6 @@ import '../utils/app_config.dart';
 import '../utils/chat_background.dart';
 import '../utils/message_preview.dart';
 import '../utils/bubble_theme.dart';
-import '../services/biometric_service.dart';
 import '../services/call_service.dart';
 import '../services/call_lock.dart';
 import 'lock_screen.dart';
@@ -4425,7 +4424,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
     pochi.Pochi.flush(); // a look change still waiting goes in first
-    WalletLock.instance.forget();
+    await WalletLock.forgetAll();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.
@@ -5242,7 +5241,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
     pochi.Pochi.flush(); // a look change still waiting goes in first
-    WalletLock.instance.forget();
+    await WalletLock.forgetAll();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.

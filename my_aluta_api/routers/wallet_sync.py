@@ -12,7 +12,8 @@ GET  /pochi/sync?after=N&device=D
                             devices (oldest first, a page at a time)
                             → {events: [{seq, device, full, blob}], last, more}
 
-Kept short: the newest KEEP changes per account. A device now and then sends
+Kept short: the newest KEEP changes per account, MAX_TOTAL bytes at most,
+PER_HOUR new ones an hour. A device now and then sends
 a full copy (full=true), so one joining later still finds everything within
 what's kept. Deleted with the account (routers/users.py).
 """

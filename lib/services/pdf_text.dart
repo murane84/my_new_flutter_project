@@ -56,7 +56,7 @@ Future<Object?> _readOnce(String path, String password) async {
   }
 }
 
-/// → List<PdfTextPage>, 'password', or null.
+/// → `List<PdfTextPage>`, `'password'`, or null.
 Object? _read(String path, String password) {
   final pdf = getPdfium();
   pdf.FPDF_InitLibrary();

@@ -133,8 +133,8 @@ POLICY_SUMMARY = {
         "app reads it. Your server backup, if you've turned it on, now updates "
         "by itself after your Wallet Diary changes, and keeps your Wallet Diary "
         "the same on your phone and a computer you link by QR — locked with "
-        "your recovery key, so our server can't read it. Please review and "
-        "accept to continue."
+        "a key made from your recovery key, so our server can't read it. "
+        "Please review and accept to continue."
     ),
 }
 

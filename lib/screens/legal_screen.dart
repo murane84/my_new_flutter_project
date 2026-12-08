@@ -692,9 +692,10 @@ information. It is a good-faith draft by the developer, not legal advice.
   server backup is on, it's also kept the same on your devices (your phone and a
   computer you link by QR): each change is locked on the device with a key made
   from your recovery key, and our server only passes the locked changes between
-  your devices and keeps the most recent — it can't read a single amount. Linking
-  a computer by QR gives it your recovery key, inside the same locked hand-over as
-  your chats. A wallet name you add that isn't in the list shares
+  your devices and keeps the most recent — it can't read a single amount; it sees
+  only which of your devices sent a change, when, and its size. Linking a computer
+  by QR gives it that sync key, inside the same locked hand-over as your chats —
+  not your recovery key, so the computer can't open your backup. A wallet name you add that isn't in the list shares
   only that name, its type and its colour, so others who use it can pick it too;
   who uses which name is kept only as a scrambled code that can't be turned back
   into you.

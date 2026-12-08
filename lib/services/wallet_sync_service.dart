@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:pochi/pochi.dart' as pochi;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../e2ee/seal_keystore.dart';
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
@@ -13,30 +14,73 @@ import 'local_backup_service.dart';
 /// My Wallet Diary kept the same on the account's devices, through
 /// Aluta's server (routers/wallet_sync.py).
 ///
-/// Each change is sealed here with AES-GCM, under a key derived from the
-/// account's backup recovery key — so it runs on a device where server
-/// backup is set up (or that got the key when linked by QR). The server
-/// keeps sealed bytes only; without the recovery key nobody, Aluta
-/// included, can read them.
+/// Each change is sealed here with AES-GCM under the sync key: on the phone
+/// it's derived from the backup recovery key; a computer linked by QR gets
+/// that derived key — never the recovery key itself, so it can't open the
+/// backup. The server keeps sealed bytes only; without the key nobody,
+/// Aluta included, can read them. Each sealed change names its key (a
+/// short id, not the key), so a device can tell when the others moved to a
+/// new one.
+///
+/// Sealed: "AWS1" ‖ key id (8) ‖ nonce (12) ‖ ciphertext ‖ tag (16), with
+/// "AWS1" ‖ key id as associated data.
 class AlutaWalletSync implements pochi.WalletSyncHost {
   AlutaWalletSync();
 
   static final _magic = ascii.encode('AWS1');
-  static final _info = utf8.encode('aluta-wallet-sync-v1');
   static final _aes = AesGcm.with256bits();
 
-  List<int>? _keyFor;
+  List<int>? _keyBytes;
   SecretKey? _key;
+  List<int>? _kid;
+  int? _pending; // the cursor past the last pull, until commit()
+
+  // ── The key ─────────────────────────────────────────────────────────────
+
+  static Future<String> _uid() async =>
+      (await SharedPreferences.getInstance()).getString('my_user_id') ?? 'x';
+
+  static Future<String> _slot() async => 'aluta_wallet_sync_key_${await _uid()}';
+
+  /// This device's sync key: from its recovery key, else the one handed over
+  /// when it was linked by QR. Null: not set up here.
+  static Future<List<int>?> keyBytes() async {
+    final recovery = await LocalBackupService.instance.savedRecoveryKey();
+    if (recovery != null) {
+      final k = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
+          secretKey: SecretKey(recovery),
+          nonce: utf8.encode('aluta-sync'),
+          info: utf8.encode('aluta-wallet-sync-v1'));
+      return k.extractBytes();
+    }
+    try {
+      final v = await SealKeyStore.platformStorage().read(await _slot());
+      final b = v == null ? null : base64Decode(v);
+      return b != null && b.length == 32 ? b : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The sync key handed over by the account's phone (QR link). From now on
+  /// this device reads the account's changes from the start of what the
+  /// server keeps, under it.
+  static Future<void> adoptKey(List<int> key) async {
+    if (key.length != 32) return;
+    await SealKeyStore.platformStorage().write(await _slot(), base64Encode(key));
+    final p = await SharedPreferences.getInstance();
+    await p.remove(await _afterKey());
+  }
 
   Future<SecretKey?> _secret() async {
-    final recovery = await LocalBackupService.instance.savedRecoveryKey();
-    if (recovery == null) return null;
-    if (_key != null && _same(_keyFor, recovery)) return _key;
-    _key = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
-        secretKey: SecretKey(recovery),
-        nonce: utf8.encode('aluta-sync'),
-        info: _info);
-    _keyFor = recovery;
+    final bytes = await keyBytes();
+    if (bytes == null) return null;
+    if (_key == null || !_same(_keyBytes, bytes)) {
+      _keyBytes = bytes;
+      _key = SecretKey(bytes);
+      final h = await Sha256().hash([...bytes, ...utf8.encode('aluta-sync-kid')]);
+      _kid = h.bytes.sublist(0, 8);
+    }
     return _key;
   }
 
@@ -48,6 +92,8 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
     return true;
   }
 
+  // ── The way there ───────────────────────────────────────────────────────
+
   Future<Map<String, String>?> _auth() async {
     final t = await getToken();
     return t == null
@@ -55,17 +101,17 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
         : {'Authorization': 'Bearer $t', 'Content-Type': 'application/json'};
   }
 
-  static Future<String> _uid() async =>
-      (await SharedPreferences.getInstance()).getString('my_user_id') ?? 'x';
-
-  /// This device, as the server tells the account's devices apart.
+  /// This device to the server, for one account: a random id, a different
+  /// one for each account signed in here, so accounts sharing a computer
+  /// can't be told apart as one device.
   static Future<String> _device() async {
     final p = await SharedPreferences.getInstance();
-    var d = p.getString('aluta_wallet_sync_device');
+    final k = 'aluta_wallet_sync_device_${await _uid()}';
+    var d = p.getString(k);
     if (d == null) {
       final r = Random.secure();
       d = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      await p.setString('aluta_wallet_sync_device', d);
+      await p.setString(k, d);
     }
     return d;
   }
@@ -77,13 +123,20 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
       await getToken() != null && await _secret() != null;
 
   @override
+  Future<String> keyId() async {
+    await _secret();
+    return _kid == null ? '' : base64Encode(_kid!);
+  }
+
+  @override
   Future<void> push(Map<String, dynamic> change, {required bool full}) async {
     final key = await _secret();
     final h = await _auth();
     if (key == null || h == null) throw Exception('Not ready');
+    final head = [..._magic, ..._kid!];
     final box = await _aes.encrypt(utf8.encode(jsonEncode(change)),
-        secretKey: key, aad: _magic);
-    final blob = [..._magic, ...box.nonce, ...box.cipherText, ...box.mac.bytes];
+        secretKey: key, aad: head);
+    final blob = [...head, ...box.nonce, ...box.cipherText, ...box.mac.bytes];
     final r = await http.post(
         Uri.parse('${await AppConfig.baseUrl}/pochi/sync'),
         headers: h,
@@ -94,12 +147,12 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
 
   @override
   Future<List<Map<String, dynamic>>> pull() async {
+    _pending = null;
     final key = await _secret();
     final h = await _auth();
     if (key == null || h == null) return const [];
     final p = await SharedPreferences.getInstance();
-    final afterKey = await _afterKey();
-    var after = p.getInt(afterKey) ?? 0;
+    var after = p.getInt(await _afterKey()) ?? 0;
     final device = await _device();
     final out = <Map<String, dynamic>>[];
     for (var page = 0; page < 40; page++) {
@@ -110,29 +163,44 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
       if (r.statusCode != 200) throw Exception('Sync refused (${r.statusCode})');
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       for (final e in (j['events'] as List? ?? const [])) {
-        final opened = await _open(base64Decode('${e['blob']}'), key);
-        // Sealed with another key (a recovery key set up again elsewhere):
-        // not for this device.
-        if (opened != null) out.add(opened);
+        List<int> b;
+        try {
+          b = base64Decode('${e['blob']}');
+        } catch (_) {
+          continue;
+        }
+        out.add(await _open(b, key) ?? const {'otherKey': true});
       }
       after = (j['last'] as num?)?.toInt() ?? after;
       if (j['more'] != true) break;
     }
-    await p.setInt(afterKey, after);
+    _pending = after;
     return out;
   }
 
-  static Future<Map<String, dynamic>?> _open(List<int> b, SecretKey key) async {
-    if (b.length < 4 + 12 + 16) return null;
+  @override
+  Future<void> commit() async {
+    final after = _pending;
+    if (after == null) return;
+    _pending = null;
+    final p = await SharedPreferences.getInstance();
+    await p.setInt(await _afterKey(), after);
+  }
+
+  Future<Map<String, dynamic>?> _open(List<int> b, SecretKey key) async {
+    const head = 4 + 8;
+    if (b.length < head + 12 + 16) return null;
     for (var i = 0; i < 4; i++) {
       if (b[i] != _magic[i]) return null;
     }
+    // Another key: not for this device (yet).
+    if (!_same(_kid, b.sublist(4, head))) return null;
     try {
       final clear = await _aes.decrypt(
-          SecretBox(b.sublist(16, b.length - 16),
-              nonce: b.sublist(4, 16), mac: Mac(b.sublist(b.length - 16))),
+          SecretBox(b.sublist(head + 12, b.length - 16),
+              nonce: b.sublist(head, head + 12), mac: Mac(b.sublist(b.length - 16))),
           secretKey: key,
-          aad: _magic);
+          aad: b.sublist(0, head));
       return jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
     } catch (_) {
       return null;

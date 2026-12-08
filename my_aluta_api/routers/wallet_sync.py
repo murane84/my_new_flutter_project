@@ -16,8 +16,11 @@ Kept short: the newest KEEP changes per account. A device now and then sends
 a full copy (full=true), so one joining later still finds everything within
 what's kept. Deleted with the account (routers/users.py).
 """
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
@@ -27,8 +30,11 @@ from models import User, WalletSyncEvent
 router = APIRouter(prefix="/pochi", tags=["My Wallet Diary"])
 
 MAX_BLOB = 6 * 1024 * 1024   # base64 chars: a full copy of a big diary
+MAX_TOTAL = 40 * 1024 * 1024 # all of an account's kept changes together
 KEEP = 600                   # changes kept per account
 PAGE = 50
+PER_HOUR = 600               # a device sends one change per edit, 8 s apart
+                             # (counted among those kept: keep it <= KEEP)
 
 
 class SyncIn(BaseModel):
@@ -53,6 +59,12 @@ def push(payload: SyncIn, db: Session = Depends(get_db),
         raise HTTPException(400, "Nothing to keep")
     if len(blob) > MAX_BLOB:
         raise HTTPException(413, "Too large")
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    recent = (db.query(func.count(WalletSyncEvent.id))
+              .filter(WalletSyncEvent.user_id == current_user.id,
+                      WalletSyncEvent.created_at >= since).scalar() or 0)
+    if recent >= PER_HOUR:
+        raise HTTPException(429, "Too many changes — try again later")
     row = WalletSyncEvent(user_id=current_user.id, device=device,
                           full=bool(payload.full), blob=blob)
     db.add(row)
@@ -66,6 +78,19 @@ def push(payload: SyncIn, db: Session = Depends(get_db),
         db.query(WalletSyncEvent).filter(
             WalletSyncEvent.user_id == current_user.id,
             WalletSyncEvent.id <= old[0]).delete(synchronize_session=False)
+    # …and no more than MAX_TOTAL together (the newest always stays).
+    total, cut = 0, None
+    for rid, size in (db.query(WalletSyncEvent.id, func.length(WalletSyncEvent.blob))
+                      .filter(WalletSyncEvent.user_id == current_user.id)
+                      .order_by(WalletSyncEvent.id.desc())):
+        total += size or 0
+        if total > MAX_TOTAL and rid != row.id:
+            cut = rid
+            break
+    if cut is not None:
+        db.query(WalletSyncEvent).filter(
+            WalletSyncEvent.user_id == current_user.id,
+            WalletSyncEvent.id <= cut).delete(synchronize_session=False)
     db.commit()
     return {"seq": row.id}
 

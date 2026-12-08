@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../screens/token_helper.dart';
-import '../services/local_backup_service.dart';
+import '../services/wallet_sync_service.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
 import 'seal_directory.dart';
@@ -91,10 +91,11 @@ class SealHandover {
       final plain = await SealMessenger.instance.exportPlain();
       // …and the Our Space keys this phone holds.
       final scopes = await SealSpace.instance.exportKeys();
-      // …and the backup recovery key: My Wallet Diary syncs with it.
-      final rk = await LocalBackupService.instance.savedRecoveryKey();
-      final backup = rk == null ? null : LocalBackupService.formatRecoveryKey(rk);
-      if (plain.isEmpty && scopes.isEmpty && backup == null) {
+      // …and My Wallet Diary's sync key (made from the recovery key, which
+      // itself stays on the phone: the computer can't open the backup).
+      final sk = await AlutaWalletSync.keyBytes();
+      final walletSync = sk == null ? null : base64Encode(sk);
+      if (plain.isEmpty && scopes.isEmpty && walletSync == null) {
         await release();
         return false;
       }
@@ -102,11 +103,11 @@ class SealHandover {
       // phone sends each chat's newest texts, as many as fit, rather than
       // nothing at all.
       var body = utf8.encode(
-          jsonEncode({'v': 1, 'plain': plain, 'scopes': scopes, 'backup': ?backup}));
+          jsonEncode({'v': 1, 'plain': plain, 'scopes': scopes, 'walletSync': ?walletSync}));
       for (final keep in const [1000, 300, 100, 30]) {
         if (body.length <= maxPlainBytes) break;
         body = utf8.encode(jsonEncode(
-            {'v': 1, 'plain': newestOnly(plain, keep), 'scopes': scopes, 'backup': ?backup}));
+            {'v': 1, 'plain': newestOnly(plain, keep), 'scopes': scopes, 'walletSync': ?walletSync}));
       }
       final pkg = await sealHandover(pub, body);
       final r = await http.post(Uri.parse('$base/e2ee/handover'),
@@ -164,11 +165,11 @@ class SealHandover {
               await SealSpace.instance
                   .importKeys(scopes.cast<String, dynamic>());
             }
-            final rk = body['backup'] is String
-                ? LocalBackupService.parseRecoveryKey(body['backup'] as String)
-                : null;
-            if (rk != null) {
-              await LocalBackupService.instance.adoptRecoveryKey(rk);
+            final sk = body['walletSync'];
+            if (sk is String) {
+              try {
+                await AlutaWalletSync.adoptKey(base64Decode(sk));
+              } catch (_) {/* a broken key: this computer just doesn't sync */}
             }
             arrived.value++;
             return n;

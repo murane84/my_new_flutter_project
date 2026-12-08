@@ -15,6 +15,7 @@ import 'receipt_reader.dart';
 import 'wallet_vault.dart';
 import 'native_dictate.dart';
 import 'web_dictate.dart' as webdictate;
+import 'wallet_outbox.dart';
 
 /// My Wallet Diary inside Aluta, for one account: its own saved money
 /// (`aluta_pochi_<id>`, carried by Aluta's encrypted backups), Aluta's lock,
@@ -74,14 +75,28 @@ pochi.PochiHost myWalletHost(int uid,
 
 Future<String?> _reportFormat(String shape, String source, String fingerprint) async {
   final info = await DeviceReport.info();
-  return ApiService().sendFeedback(
-    message: 'Format the Wallet Diary can’t read yet ($source):\n$shape',
+  final message = 'Format the Wallet Diary can’t read yet ($source):\n$shape';
+  final platform =
+      info.os == null ? info.platform : '${info.platform} · ${info.os}';
+  final context = 'unread format · $source · $fingerprint';
+  final err = await ApiService().sendFeedback(
+    message: message,
     kind: 'problem',
     area: 'wallet',
-    platform: info.os == null ? info.platform : '${info.platform} · ${info.os}',
+    platform: platform,
     appVersion: info.version,
-    context: 'unread format · $source · $fingerprint',
+    context: context,
   );
+  if (!WalletOutbox.noConnection(err)) return err;
+  // No internet: kept on this device and sent by itself when it's back.
+  await WalletOutbox.addReport(
+      message: message,
+      kind: 'problem',
+      area: 'wallet',
+      platform: platform,
+      appVersion: info.version,
+      context: context);
+  return null;
 }
 
 Future<({List<int> bytes, String name})?> _webCamera() async {

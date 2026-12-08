@@ -11,6 +11,7 @@ import '../services/our_wallet_service.dart';
 import '../services/receipt_reader.dart';
 import '../services/wallet_forward.dart';
 import '../services/wallet_lock.dart';
+import '../services/wallet_outbox.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
@@ -88,7 +89,7 @@ Future<void> openSpaceWallet(BuildContext context, int spaceId,
 /// partner it is our Our Space wallet; otherwise it starts when we both agree.
 /// Asks for the wallet lock first (from inside Our Space it isn't asked).
 Future<void> openPairWallet(BuildContext context, int friendId,
-    {String? name, WalletEntryPrefill? prefill}) async {
+    {String? name, WalletEntryPrefill? prefill, int? focusEntry}) async {
   if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
     return;
   }
@@ -108,6 +109,7 @@ Future<void> openPairWallet(BuildContext context, int friendId,
           ref: friendId,
           placeTitle: name,
           prefill: prefill,
+          focusEntry: focusEntry,
         ),
       ),
     ),
@@ -117,7 +119,7 @@ Future<void> openPairWallet(BuildContext context, int friendId,
 /// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
 /// notification). Our Space shows [OurWalletView] inside its section panel.
 Future<void> openGroupWallet(BuildContext context, int cid,
-    {String? groupTitle, WalletEntryPrefill? prefill}) async {
+    {String? groupTitle, WalletEntryPrefill? prefill, int? focusEntry}) async {
   if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
     return;
   }
@@ -137,6 +139,7 @@ Future<void> openGroupWallet(BuildContext context, int cid,
           ref: cid,
           placeTitle: groupTitle,
           prefill: prefill,
+          focusEntry: focusEntry,
         ),
       ),
     ),
@@ -161,8 +164,13 @@ class OurWalletView extends StatefulWidget {
   /// (a receipt or money message forwarded here).
   final WalletEntryPrefill? prefill;
 
+  /// Land on this entry once loaded (an entry saved while offline went out:
+  /// "check it, correct it or report it").
+  final int? focusEntry;
+
   const OurWalletView({
     this.prefill,
+    this.focusEntry,
     super.key,
     required this.kind,
     required this.ref,
@@ -186,6 +194,8 @@ class _OurWalletViewState extends State<OurWalletView> {
   String? _error;
   // Which entries show: all | in | out | wait (waiting for a ✓).
   String _filter = 'all';
+  // Showing this device's last copy (no internet): when it was saved.
+  DateTime? _offlineCopy;
 
   bool get _group => widget.kind == 'group';
   bool get _pair => widget.kind == 'pair';
@@ -200,6 +210,11 @@ class _OurWalletViewState extends State<OurWalletView> {
     super.initState();
     ourWalletEvents.addListener(_onEvent);
     pochi.store.addListener(_onMyWallet);
+    WalletOutbox.items.addListener(_onOutbox);
+  }
+
+  void _onOutbox() {
+    if (mounted) setState(() {});
   }
 
   bool _started = false;
@@ -240,6 +255,7 @@ class _OurWalletViewState extends State<OurWalletView> {
   void dispose() {
     ourWalletEvents.removeListener(_onEvent);
     pochi.store.removeListener(_onMyWallet);
+    WalletOutbox.items.removeListener(_onOutbox);
     super.dispose();
   }
 
@@ -291,23 +307,218 @@ class _OurWalletViewState extends State<OurWalletView> {
         _entries = entries;
         _totals = WalletTotals.of(entries);
         _error = null;
+        _offlineCopy = null;
         _loading = false;
       });
       _mirrorDebts();
       _offerPrefill();
-    } on WalletApiError catch (e) {
+      _landOnFocus();
+    } catch (e) {
       if (!mounted || seq != _loadSeq) return;
+      // No internet: this device's last copy. New entries still save here
+      // and go out by themselves when it's back.
+      if (OurWalletService.isOffline(e)) {
+        final c = await OurWalletService.cached(widget.kind, widget.ref);
+        if (!mounted || seq != _loadSeq) return;
+        if (c != null) {
+          setState(() {
+            _state = c.state;
+            _entries = c.entries;
+            _totals = WalletTotals.of(c.entries);
+            _error = null;
+            _offlineCopy = c.at;
+            _loading = false;
+          });
+          _offerPrefill();
+          return;
+        }
+      }
       setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted || seq != _loadSeq) return;
-      setState(() {
-        _error = "Couldn't load Our Wallet Diary — check your connection";
+        _error = e is WalletApiError && !OurWalletService.isOffline(e)
+            ? e.message
+            : "Couldn't load Our Wallet Diary — check your connection";
         _loading = false;
       });
     }
+  }
+
+  bool _focusDone = false;
+
+  /// Opened from "back online — saved": straight to that entry, to check
+  /// it, correct it, cancel it or report it.
+  void _landOnFocus() {
+    final id = widget.focusEntry;
+    if (id == null || _focusDone) return;
+    _focusDone = true;
+    final e = _entries.where((x) => x.id == id).firstOrNull;
+    if (e == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (e.opened && e.authorId == _me) {
+        _entryActions(e);
+      } else {
+        _report(e: e);
+      }
+    });
+  }
+
+  // ── saved on this device, waiting for internet ────────────────────────
+
+  String _sinceLabel(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inHours < 1) return '${d.inMinutes} min ago';
+    if (d.inDays < 1) return '${d.inHours} h ago';
+    return _dateLabel(t);
+  }
+
+  List<Widget> _waitingSection(ColorScheme scheme) {
+    final waiting = WalletOutbox.entriesFor(widget.kind, widget.ref);
+    final offline = _offlineCopy;
+    if (waiting.isEmpty && offline == null) return const [];
+    return [
+      if (offline != null)
+        _notice(
+            scheme,
+            Icons.cloud_off_rounded,
+            'No internet — showing this wallet as it was ${_sinceLabel(offline)}. '
+            'You can still add entries: they’re saved here and go out by '
+            'themselves when you’re back online.',
+            action: ('Try again', () => _load())),
+      if (waiting.isNotEmpty) ...[
+        if (offline != null) const SizedBox(height: 10),
+        _sectionTitle(scheme, 'Saved on this device'),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(Radii.lg),
+            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          ),
+          child: Column(children: [
+            for (var i = 0; i < waiting.length; i++) ...[
+              if (i > 0)
+                Divider(height: 1, indent: 54, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+              _waitingRow(scheme, waiting[i]),
+            ],
+          ]),
+        ),
+      ],
+      const SizedBox(height: 16),
+    ];
+  }
+
+  Widget _waitingRow(ColorScheme scheme, Map<String, dynamic> w) {
+    final p = WalletPurposeX.parse(w['p']);
+    final amt = (w['amt'] as num?)?.toInt() ?? 0;
+    final sign = p?.cashSign ?? 0;
+    final err = w['error'] as String?;
+    final who = p != null && p.hasMember && w['m'] != null
+        ? _name((w['m'] as num).toInt())
+        : null;
+    final title = [
+      w['void'] == true ? 'Cancel an entry' : (p?.label ?? 'Entry'),
+      ?who,
+    ].join(' · ');
+    final color = err != null ? scheme.error : scheme.onSurfaceVariant;
+    return InkWell(
+      borderRadius: BorderRadius.circular(Radii.md),
+      onTap: () => _waitingActions(w),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(Radii.md),
+            ),
+            child: Icon(
+                err != null ? Icons.error_outline_rounded : Icons.schedule_send_rounded,
+                color: color,
+                size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              if ('${w['note'] ?? ''}'.isNotEmpty)
+                Text('${w['note']}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text(err ?? 'Waiting for internet — goes out by itself',
+                  style: TextStyle(color: color, fontSize: 12)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          if (w['void'] != true)
+            Text(
+              sign == 0 ? _money(amt) : _money(sign * amt, sign: true),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _waitingActions(Map<String, dynamic> w) {
+    final p = WalletPurposeX.parse(w['p']);
+    final refused = w['error'] != null;
+    showAdaptiveSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (p != null && w['void'] != true && w['corrects'] == null)
+            ListTile(
+              leading: const Icon(Icons.edit_rounded),
+              title: const Text('Edit it'),
+              subtitle: const Text('Opens it in the entry form; saving replaces this one'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await WalletOutbox.drop('${w['id']}');
+                if (!mounted) return;
+                _addEntry(
+                    prefill: WalletEntryPrefill(
+                        purpose: p,
+                        amountCents: (w['amt'] as num?)?.toInt() ?? 0,
+                        note: '${w['note'] ?? ''}',
+                        at: DateTime.tryParse('${w['at'] ?? ''}')?.toLocal()));
+              },
+            ),
+          if (!refused)
+            ListTile(
+              leading: const Icon(Icons.sync_rounded),
+              title: const Text('Try sending now'),
+              onTap: () {
+                Navigator.pop(ctx);
+                WalletOutbox.flush();
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: Text(refused ? 'Remove it' : 'Don’t send it'),
+            subtitle: const Text('Only on this device — nobody has seen it'),
+            onTap: () {
+              Navigator.pop(ctx);
+              WalletOutbox.drop('${w['id']}');
+            },
+          ),
+          if (refused)
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: const Text('Report a problem'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _report();
+              },
+            ),
+        ]),
+      ),
+    );
   }
 
   bool _prefillDone = false;
@@ -573,7 +784,12 @@ class _OurWalletViewState extends State<OurWalletView> {
 
   /// The entries: a heading with how many and a filter, then day by day,
   /// newest first, each day in its own card.
-  List<Widget> _entriesSection(ColorScheme scheme) {
+  List<Widget> _entriesSection(ColorScheme scheme) => [
+        ..._waitingSection(scheme),
+        ..._entriesOnly(scheme),
+      ];
+
+  List<Widget> _entriesOnly(ColorScheme scheme) {
     final accent = _accent(scheme);
     if (_entries.isEmpty) {
       return [
@@ -1186,10 +1402,37 @@ class _OurWalletViewState extends State<OurWalletView> {
     );
   }
 
-  Future<void> _confirm(WalletEntry e, bool ok) => _act(() async {
+  Future<void> _confirm(WalletEntry e, bool ok) async {
+    if (WalletOutbox.items.value
+        .any((w) => w['t'] == 'confirm' && w['entry'] == e.id)) {
+      showToast(context, 'Already saved — it’s sent when you’re back online',
+          type: ToastType.info);
+      return;
+    }
+    var queued = false;
+    var fine = false;
+    await _act(() async {
+      try {
         await OurWalletService.confirm(e.id, ok);
-        return const <String, dynamic>{};
-      }, done: ok ? 'Confirmed' : 'Marked as not agreed');
+      } catch (err) {
+        if (!OurWalletService.isOffline(err)) rethrow;
+        // No internet: kept here, sent by itself when it's back.
+        await WalletOutbox.addConfirm(widget.kind, widget.ref, e.id, ok);
+        queued = true;
+      }
+      fine = true;
+      return const <String, dynamic>{};
+    });
+    if (!mounted || !fine) return;
+    showToast(
+        context,
+        queued
+            ? 'Saved — it’s sent when you’re back online'
+            : ok
+                ? 'Confirmed'
+                : 'Marked as not agreed',
+        type: queued ? ToastType.info : ToastType.success);
+  }
 
   Widget _balancesCard(ColorScheme scheme) {
     final rows = <Widget>[
@@ -1576,18 +1819,43 @@ class _OurWalletViewState extends State<OurWalletView> {
               Navigator.pop(ctx);
               final p = e.purpose;
               if (p == null) return;
+              var queued = false;
+              var fine = false;
               await _act(() async {
-                await OurWalletService.add(widget.kind, widget.ref,
-                    purpose: p,
-                    amountCents: e.amountCents,
-                    member: e.member,
-                    note: e.note,
-                    at: e.occurredAt,
-                    corrects: e.id,
-                    voided: true,
-                    spaceMembers: widget.spaceMembers);
+                try {
+                  await OurWalletService.add(widget.kind, widget.ref,
+                      purpose: p,
+                      amountCents: e.amountCents,
+                      member: e.member,
+                      note: e.note,
+                      at: e.occurredAt,
+                      corrects: e.id,
+                      voided: true,
+                      spaceMembers: widget.spaceMembers);
+                } catch (err) {
+                  if (!OurWalletService.isOffline(err)) rethrow;
+                  // No internet: the cancel waits here and goes out later.
+                  await WalletOutbox.addEntry(widget.kind, widget.ref,
+                      purpose: p,
+                      amountCents: e.amountCents,
+                      member: e.member,
+                      note: e.note,
+                      at: e.occurredAt,
+                      corrects: e.id,
+                      voided: true,
+                      spaceMembers: widget.spaceMembers);
+                  queued = true;
+                }
+                fine = true;
                 return const <String, dynamic>{};
-              }, done: 'Entry cancelled');
+              });
+              if (!mounted || !fine) return;
+              showToast(
+                  context,
+                  queued
+                      ? 'Saved — the cancel goes out when you’re back online'
+                      : 'Entry cancelled',
+                  type: queued ? ToastType.info : ToastType.success);
             },
           ),
           ListTile(
@@ -2129,10 +2397,31 @@ class _EntrySheetState extends State<_EntrySheet> {
           spaceMembers: widget.spaceMembers);
       pochi.drafts.clear(_k); // saved: nothing left to keep
       if (mounted) Navigator.pop(context, true);
-    } on WalletApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = "Couldn't save — try again");
+    } catch (e) {
+      if (OurWalletService.isOffline(e)) {
+        // No internet: saved on this device; it goes out by itself when
+        // the connection is back (and says so, with a tap to check it).
+        await WalletOutbox.addEntry(widget.kind, widget.ref,
+            purpose: _purpose,
+            amountCents: cents,
+            member: _purpose.hasMember ? _member : null,
+            note: _note.text,
+            at: _at,
+            corrects: widget.correcting?.id,
+            spaceMembers: widget.spaceMembers);
+        pochi.drafts.clear(_k);
+        if (mounted) {
+          showToast(context,
+              'Saved on this device — it’s added for everyone when you’re back online',
+              type: ToastType.info);
+          Navigator.pop(context, false);
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => _error =
+            e is WalletApiError ? e.message : "Couldn't save — try again");
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

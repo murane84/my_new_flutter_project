@@ -149,6 +149,7 @@ import '../services/live_inbox.dart';
 import '../services/live_rooms_registry.dart';
 import '../services/group_meta.dart';
 import '../services/our_wallet_service.dart';
+import '../services/wallet_outbox.dart';
 import '../services/my_wallet_host.dart';
 import '../services/wallet_lock.dart';
 import '../services/wallet_vault.dart';
@@ -909,6 +910,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
       navigatorKey.currentState?.popUntil((r) => r.isFirst);
       _openLayerFresh('pochi');
     };
+    // Wallet work saved without internet goes out by itself when it's back,
+    // and then says so (tap → that entry).
+    WalletOutbox.onProcessed = _walletOutboxDone;
+    WalletOutbox.start();
     // Shared while Aluta was closed: ask where it goes once Home is up.
     if (ShareInbox.instance.hasPending ||
         ShareInbox.instance.pendingText != null) {
@@ -1131,6 +1136,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     SessionEvents.instance.expired.removeListener(_onSessionExpired);
     ShareInbox.instance.removeListener(_onSharePending);
     WalletForward.showWallet = null;
+    WalletOutbox.onProcessed = null;
     setReceiptPickerContext(null);
     ContactNames.instance.revision.removeListener(_onContactsChanged);
     Drafts.revision.removeListener(_onContactsChanged);
@@ -4438,6 +4444,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     pochi.Pochi.close(); // …nor this account's money in My Wallet Diary
     forgetSharedReceipts(); // …nor receipts shared in and not read yet
     OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
+    await WalletOutbox.stop(); // …nor this account's wallet work waiting
     BlockList.instance.clear(); // …nor whom this account blocked
     await ConnectedContactsService.instance.clear();
     await ApiService().logoutUser();
@@ -5255,6 +5262,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     pochi.Pochi.close(); // …nor this account's money in My Wallet Diary
     forgetSharedReceipts(); // …nor receipts shared in and not read yet
     OurWalletService.forget(); // …nor any Our Wallet Diary entry opened here
+    await WalletOutbox.stop(); // …nor this account's wallet work waiting
     BlockList.instance.clear(); // …nor whom this account blocked
     // Remove Aluta's "Connected apps" contact rows for the account we're leaving.
     await ConnectedContactsService.instance.clear();

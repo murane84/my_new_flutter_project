@@ -484,6 +484,65 @@ extension _HomePageHelpers1 on HomePageState {
     if (l != null) _handleAlutaTap(l.actionId, l.payload);
   }
 
+  /// Wallet work saved offline just went out (or was refused): say so —
+  /// a toast with "Check it" in front, a notification otherwise — landing
+  /// on the entry (or the report's page) to check, correct or report.
+  void _walletOutboxDone(List<Map<String, dynamic>> done) {
+    if (!mounted) return;
+    final entries = done.where((d) => d['t'] == 'entry' && d['error'] == null).toList();
+    final confirms = done.where((d) => d['t'] == 'confirm' && d['error'] == null).length;
+    final reports = done.where((d) => d['t'] == 'report' && d['error'] == null).length;
+    final refused = done.where((d) => d['error'] != null).toList();
+    final parts = <String>[
+      if (entries.isNotEmpty)
+        entries.length == 1 ? 'your entry is saved for everyone' : '${entries.length} entries are saved for everyone',
+      if (confirms > 0) confirms == 1 ? 'your ✓ is sent' : '$confirms answers are sent',
+      if (reports > 0) reports == 1 ? 'your report reached the team' : '$reports reports reached the team',
+    ];
+    // Where a tap lands: the (last) saved entry; a refused one's wallet;
+    // else the reports page.
+    final land = entries.isNotEmpty
+        ? entries.last
+        : refused.isNotEmpty
+            ? refused.last
+            : null;
+    final payload = <String, dynamic>{
+      if (land != null && land['kind'] != null) ...{
+        'kind': 'wallet',
+        'wallet_kind': land['kind'],
+        'wallet_ref': '${land['ref']}',
+        if (land['entry_id'] != null) 'entry_id': '${land['entry_id']}',
+      } else
+        'kind': 'feedback',
+    };
+    final title = refused.isEmpty
+        ? 'You’re back online'
+        : 'Back online — ${refused.length == 1 ? 'one entry needs' : '${refused.length} entries need'} a look';
+    final body = [
+      if (parts.isNotEmpty)
+        '${parts.join(', ')[0].toUpperCase()}${parts.join(', ').substring(1)}.',
+      if (refused.isNotEmpty) 'Our Wallet Diary couldn’t take ${refused.length == 1 ? 'one' : 'some'}: ${refused.first['error']}.',
+      'Tap to check it.',
+    ].join(' ');
+    void open() => _handleAlutaTap(null, payload);
+    final front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (front) {
+      showToast(context, title,
+          detail: body,
+          type: refused.isEmpty ? ToastType.success : ToastType.error,
+          duration: const Duration(seconds: 6),
+          actions: [ToastAction('Check it', open)]);
+    } else {
+      showAlutaNotification(
+        channel: alutaWalletChannel,
+        title: title,
+        body: body,
+        id: 880001,
+        payload: payload,
+      );
+    }
+  }
+
   /// A tap on an Aluta notification (or one of its buttons).
   void _handleAlutaTap(String? action, Map<String, dynamic> p) {
     if (!mounted) return;
@@ -554,17 +613,21 @@ extension _HomePageHelpers1 on HomePageState {
           });
         }
       case 'wallet':
-        // Our Wallet Diary news → straight to that wallet's screen.
+        // Our Wallet Diary news → straight to that wallet's screen (and to
+        // the entry, when it's one saved offline that just went out).
         final ref = int.tryParse('${p['wallet_ref']}');
         if (ref == null) return;
+        final focus = int.tryParse('${p['entry_id'] ?? ''}');
         if (p['wallet_kind'] == 'group') {
           openGroupWallet(context, ref,
               groupTitle: (p['group_title'] ?? '').toString().isEmpty
                   ? null
-                  : p['group_title'].toString());
+                  : p['group_title'].toString(),
+              focusEntry: focus);
         } else if (p['wallet_kind'] == 'pair') {
           // The wallet shared with a friend (from our chat).
-          openPairWallet(context, ref, name: _nameForUser(ref));
+          openPairWallet(context, ref,
+              name: _nameForUser(ref), focusEntry: focus);
         } else {
           final space = _spaces.firstWhere(
               (s) => (s['id'] as num?)?.toInt() == ref,

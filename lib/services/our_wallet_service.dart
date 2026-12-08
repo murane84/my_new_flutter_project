@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../e2ee/seal_ingress.dart';
 import '../e2ee/seal_scope.dart';
@@ -214,8 +215,62 @@ class OurWalletService {
 
   // ── state, switch, membership ─────────────────────────────────────────
 
+  /// No answer from the server (no internet, a timeout) — as opposed to the
+  /// server saying no. Such work waits on this device ([WalletOutbox]).
+  static bool isOffline(Object e) => e is! WalletApiError || e.status == 0;
+
+  // The last copy of each wallet this device saw, for reading it offline.
+  // Entries stay sealed as the server sent them (opened with this device's
+  // keys when shown); account prefs, so signing out clears them.
+  static String _cacheKey(String what, String kind, int ref) =>
+      'ow_cache_${what}_${kind}_$ref';
+
+  static Future<void> _cachePut(String key, Object json) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(
+          key, jsonEncode({'at': DateTime.now().toIso8601String(), 'v': json}));
+    } catch (_) {/* best-effort (web storage can be full) */}
+  }
+
+  static Future<(DateTime, dynamic)?> _cacheGet(String key) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(key);
+      if (raw == null) return null;
+      final m = jsonDecode(raw) as Map;
+      return (DateTime.tryParse('${m['at']}') ?? DateTime.now(), m['v']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The last copy of this wallet seen here (state, entries opened on this
+  /// device, and when), or null.
+  static Future<({Map<String, dynamic> state, List<WalletEntry> entries, DateTime at})?>
+      cached(String kind, int ref) async {
+    final st = await _cacheGet(_cacheKey('state', kind, ref));
+    if (st == null || st.$2 is! Map) return null;
+    final state = Map<String, dynamic>.from(st.$2 as Map);
+    final out = <WalletEntry>[];
+    final en = await _cacheGet(_cacheKey('entries', kind, ref));
+    if (state['am_in'] == true && en != null && en.$2 is List) {
+      final asked = <String>{};
+      for (final e in en.$2 as List) {
+        try {
+          final w = WalletEntry.fromJson(Map<String, dynamic>.from(e as Map));
+          w.data = await _open(w.payload, asked)
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
+          out.add(w);
+        } catch (_) {}
+      }
+    }
+    return (state: state, entries: out, at: st.$1);
+  }
+
   static Future<Map<String, dynamic>> state(String kind, int ref) async {
     final s = Map<String, dynamic>.from(await _get('/$kind/$ref') as Map);
+    _cachePut(_cacheKey('state', kind, ref), s);
     if (kind == 'group') {
       groupStates.value = {...groupStates.value, ref: s};
       _checkedAt[ref] = DateTime.now();
@@ -332,9 +387,11 @@ class OurWalletService {
   /// Every entry, opened where this device holds the key.
   static Future<List<WalletEntry>> entries(String kind, int ref) async {
     final out = <WalletEntry>[];
+    final raw = <Object?>[];
     var after = 0;
     while (true) {
       final j = await _get('/$kind/$ref/entries?after=$after&limit=500') as Map;
+      raw.addAll(j['entries'] as List? ?? const []);
       final page = [
         for (final e in (j['entries'] as List? ?? const []))
           WalletEntry.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -343,6 +400,7 @@ class OurWalletService {
       if (page.length < 500) break;
       after = page.last.id;
     }
+    _cachePut(_cacheKey('entries', kind, ref), raw);
     final asked = <String>{};
     for (final e in out) {
       e.data = await _open(e.payload, asked);

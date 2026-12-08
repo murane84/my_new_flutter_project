@@ -7,6 +7,7 @@ import '../services/my_wallet_host.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/toast_helper.dart';
 import 'api_service.dart';
+import '../services/wallet_outbox.dart';
 
 /// "Report a problem" from inside a Wallet Diary (mine, a group's, Our
 /// Space's or a chat's). It lands in the admin panel's Feedback as a 🐞
@@ -76,16 +77,36 @@ class _WalletReportSheetState extends State<_WalletReportSheet> {
     }
     setState(() => _sending = true);
     final info = await DeviceReport.info();
+    final message = [?label, if (text.isNotEmpty) text].join(' — ');
+    final platform =
+        info.os == null ? info.platform : '${info.platform} · ${info.os}';
     final err = await ApiService().sendFeedback(
-      message: [?label, if (text.isNotEmpty) text].join(' — '),
+      message: message,
       kind: 'problem',
       area: 'wallet',
-      platform: info.os == null ? info.platform : '${info.platform} · ${info.os}',
+      platform: platform,
       appVersion: info.version,
       context: widget.where,
     );
     if (!mounted) return;
     setState(() => _sending = false);
+    if (WalletOutbox.noConnection(err)) {
+      // No internet: kept here and sent by itself when it's back.
+      await WalletOutbox.addReport(
+          message: message,
+          kind: 'problem',
+          area: 'wallet',
+          platform: platform,
+          appVersion: info.version,
+          context: widget.where);
+      if (!mounted) return;
+      pochi.drafts.clear(_k);
+      Navigator.of(context).pop();
+      showToast(context,
+          'Saved on this device — it goes to the team as soon as you’re back online',
+          type: ToastType.info);
+      return;
+    }
     if (err != null) {
       showToast(context, err, type: ToastType.error);
       return; // the draft stays for another try

@@ -134,7 +134,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         builder: (ctx) => AlertDialog(
           title: const Text('Reopen this report?'),
           content: Text('It\'s ${_label(now)}. Moving it to ${_label(to)} shows the '
-              'person it\'s open again.'),
+              'person it\'s open again${'${f['reply'] ?? ''}'.trim().isEmpty ? '' : ' — your last reply still shows, so edit it if it says fixed'}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to ${_label(to)}')),
@@ -298,9 +298,15 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     if (!mounted) return;
     // Copied for Claude = the fix has started: each person sees "Being
     // fixed" in Help & feedback (and one quiet notification).
+    // A step still waiting is dropped first, so it can't land later on
+    // top of "Being fixed".
+    for (final f in list) {
+      _cancelPending(f['id']);
+    }
+    String statusOf(Object? id) => '${_rows.firstWhere((x) => x['id'] == id, orElse: () => const {'status': 'new'})['status'] ?? 'new'}';
     final start = [
       for (final f in list)
-        if (const {'new', 'seen', 'planned'}.contains(f['status'] ?? 'new')) f['id'],
+        if (const {'new', 'seen', 'planned'}.contains(statusOf(f['id']))) f['id'],
     ];
     var started = 0;
     if (start.isNotEmpty) {

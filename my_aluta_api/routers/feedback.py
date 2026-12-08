@@ -28,7 +28,8 @@ AREAS = {"chat", "music", "spaces", "calls", "stories", "glow", "account",
          "wallet", "other"}
 DAILY_LIMIT = 10
 STATUS_LABEL = {
-    "new": "Received", "seen": "Read by the team", "planned": "Planned",
+    # As the steps under each report read in the app: Sent → Seen → …
+    "new": "Sent", "seen": "Seen", "planned": "Planned",
     "working": "Being fixed",
     "done": "Done", "wontfix": "Not planned",
 }

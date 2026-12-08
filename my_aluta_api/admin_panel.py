@@ -1461,11 +1461,13 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
     snippet = ""
     # Only what changed is told: the same status or reply sent again (a
     # double tap, a reply saved unedited) sends nothing.
-    if moved and f.admin_note and payload.status in ("planned", "done"):
-        # Resolved (or planned) with a reply: one notification saying so,
-        # the reply as its text — not "replied" and "done" one after another.
-        tell = (f"✅ Fixed — your {what}" if payload.status == "done"
-                else f"🛠️ Your {what} is planned")
+    if moved and f.admin_note and payload.status in ("planned", "done", "wontfix"):
+        # Resolved, planned or not planned with a reply: one notification
+        # saying so, the reply as its text — not "replied" and then the
+        # status one after another.
+        tell = {"done": f"✅ Fixed — your {what}",
+                "planned": f"🛠️ Your {what} is planned",
+                "wontfix": f"Your {what}: not planned for now"}[payload.status]
         snippet = f.admin_note[:140]
     elif new_reply:
         tell = f"💬 The Aluta team replied to your {what}"

@@ -70,7 +70,9 @@ call flutter pub get || goto :err
 echo == Android: arm64 APK ==
 call flutter build apk --release --split-per-abi --no-pub %DEFINE% || goto :err
 echo == Android: universal APK ==
-call flutter build apk --release --no-pub %DEFINE% || goto :err
+REM Phones only (32-bit and 64-bit ARM): x86_64 is for emulators and a few
+REM Chromebooks, and doubled the size past the server's 200 MB limit.
+call flutter build apk --release --no-pub --target-platform android-arm,android-arm64 %DEFINE% || goto :err
 echo == Windows ==
 REM A running Aluta locks Aluta.exe (LNK1104 "cannot open file") - close it.
 taskkill /IM Aluta.exe /F >nul 2>&1

@@ -587,6 +587,9 @@ extension _HomePageHelpers1 on HomePageState {
         } else {
           _askToSendSong(from, who, hash, title);
         }
+      case 'wallet_day':
+        // The evening reminder: straight to My Wallet Diary.
+        _openLayerFresh('pochi');
       case 'feedback':
         // "Being fixed" / "✅ Fixed": straight to that report.
         final fid = '${p['feedback_id'] ?? ''}';

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pochi/pochi.dart' as pochi;
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +14,7 @@ import 'pochi_wallet_names.dart';
 import 'receipt_reader.dart';
 import 'wallet_vault.dart';
 import 'native_dictate.dart';
+import 'notif_service.dart' show syncWalletReminders;
 import 'web_dictate.dart' as webdictate;
 import 'wallet_outbox.dart';
 
@@ -47,6 +48,11 @@ pochi.PochiHost myWalletHost(int uid,
       // name, number, amount and date replaced on the phone, then checked by
       // the person) → Feedback, grouped by its fingerprint.
       reportFormat: _reportFormat,
+      // "Log today's money" in the evening (Settings → Evening reminder):
+      // local notifications on Android; tapped → My Wallet Diary.
+      scheduleReminders: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? syncWalletReminders
+          : null,
       // Formats learned from people confirming a reading (no values):
       // shared once 5 agree, no one disagreeing, within 30 days.
       shareLearnedFormat: (f) => ApiService().shareLearnedFormat(f),

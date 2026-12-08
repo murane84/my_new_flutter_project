@@ -773,6 +773,67 @@ Future<void> _scheduleDiaryReminder(PlanReminder p) async {
   } catch (_) {/* best-effort — exact-alarm perms etc. */}
 }
 
+// My Wallet Diary's evening reminders ("log today's money"): the next few
+// evenings, re-planned by the Wallet Diary as it changes (pochi
+// services/reminders.dart). Their own id namespace and channel.
+const _walletChannelId = 'aluta_wallet_reminders';
+const _walletChannelName = 'Wallet Diary reminders';
+const int _walletNotifBase = 4100000;
+const int _walletNotifMax = 4100099;
+
+/// Schedules the Wallet Diary's evening reminders at exactly [at] (local
+/// times), replacing any scheduled before; [at] empty: none. Tapped → the
+/// Wallet Diary. Best-effort; a no-op on web and where scheduling isn't
+/// supported.
+Future<void> syncWalletReminders(List<DateTime> at, String title, String body) async {
+  if (kIsWeb) return;
+  try {
+    if (!_ready) await initNotifications();
+    _ensureTimeZones();
+    try {
+      final pending = await _fln.pendingNotificationRequests();
+      for (final req in pending) {
+        if (req.id >= _walletNotifBase && req.id <= _walletNotifMax) {
+          await _fln.cancel(id: req.id);
+        }
+      }
+    } catch (_) {/* listing not supported: cancel our ids one by one */
+      for (var i = _walletNotifBase; i < _walletNotifBase + 14; i++) {
+        try {
+          await _fln.cancel(id: i);
+        } catch (_) {}
+      }
+    }
+    final now = tz.TZDateTime.now(tz.UTC);
+    var i = 0;
+    for (final local in at) {
+      // Local wall-clock → its absolute instant (as _reminderInstant does).
+      final when = tz.TZDateTime.from(local.toUtc(), tz.UTC);
+      if (!when.isAfter(now) || _walletNotifBase + i > _walletNotifMax) continue;
+      try {
+        await _fln.zonedSchedule(
+          id: _walletNotifBase + i++,
+          title: title,
+          body: body,
+          scheduledDate: when,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              _walletChannelId,
+              _walletChannelName,
+              channelDescription: 'The evening reminder to log the day in My Wallet Diary',
+              importance: Importance.defaultImportance,
+              priority: Priority.defaultPriority,
+              icon: '@mipmap/launcher_icon',
+            ),
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: '{"type":"aluta","kind":"wallet_day"}',
+        );
+      } catch (_) {/* best-effort — exact-alarm perms etc. */}
+    }
+  } catch (_) {}
+}
+
 /// Reconcile the OS's scheduled diary reminders to exactly [plans]: schedule the
 /// ones that should exist, and cancel any previously-scheduled diary reminder
 /// (in our id namespace) that's no longer pinned — so unpinning on either

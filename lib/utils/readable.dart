@@ -4,17 +4,18 @@ import 'bubble_theme.dart' show bubbleTintOn;
 
 /// Ink for words and icons painted ON a coloured fill (an accent button, a
 /// theme-coloured hero, a lit key…), in three tiers by how bright the fill is:
-///  • darkish fills  → white ink
-///  • normal fills   → a soft graphite (grey) ink
-///  • shining fills (neon, pastel, butter…) → black ink
-/// The cut between white and graphite sits where both read equally well
-/// (relative luminance ≈ 0.227), so every tier keeps a readable contrast.
+///  • dark and vivid fills (neon pink, magenta, coral, azure…) → white ink
+///  • light-but-not-shining fills (orange, a soft teal…) → graphite ink
+///  • shining fills (pastel, butter, neon yellow, lime…) → black ink
+/// White holds while it still reads at 3:1 against the fill (relative
+/// luminance ≤ 0.30) — vivid accents keep their glow with white words
+/// rather than turning muddy with grey ones.
 const Color kInkDark = Color(0xFF111114); // shining fills
 const Color kInkGraphite = Color(0xFF2A2A30); // normal fills
 
 Color readableOn(Color bg) {
   final l = bg.computeLuminance();
-  if (l < 0.227) return Colors.white;
+  if (l <= 0.30) return Colors.white;
   if (l < 0.5) return kInkGraphite;
   return kInkDark;
 }

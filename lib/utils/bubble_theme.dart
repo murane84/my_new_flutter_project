@@ -145,10 +145,11 @@ Color bubbleTintOn(Color tint, Color bg, {double min = 4.5}) {
 /// or near-white contrasts MORE with it. (A plain luminance cut-off picked white
 /// on mid tones like amber or teal, where it was hard to read.)
 Color bubbleTextOn(Color bg) {
-  // Same three tiers as the app's ink: darkish → near-white, normal →
-  // graphite, shining (neon / pastel) → near-black.
+  // Same three tiers as the app's ink (readableOn): dark and vivid (neon
+  // pink, coral, azure…) → near-white, light → graphite, shining (pastel,
+  // butter, neon yellow) → near-black.
   final l = bg.computeLuminance();
-  if (l < 0.227) return const Color(0xFFF4F1F2);
+  if (l <= 0.30) return const Color(0xFFF4F1F2);
   if (l < 0.5) return const Color(0xFF2A2A30);
   return const Color(0xFF111114);
 }

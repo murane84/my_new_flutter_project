@@ -949,19 +949,36 @@ class AppUpdater {
         return 'Allow Aluta to install apps, then tap Update again';
       }
     } catch (_) {/* can't tell: let the opener try */}
+    String why;
     try {
       final r = await OpenFilex.open(file.path,
               type: 'application/vnd.android.package-archive')
           .timeout(const Duration(seconds: 20));
-      return r.type == ResultType.done
-          ? null
-          : 'Allow Aluta to install apps, then tap Update again';
+      if (r.type == ResultType.done) return null;
+      if (r.type == ResultType.permissionDenied) {
+        return 'Allow Aluta to install apps, then tap Update again';
+      }
+      why = '${r.type.name}${r.message.isEmpty ? '' : ': ${r.message}'}';
     } on TimeoutException {
       return 'The installer didn’t open — tap Update again '
           '(the download is kept)';
-    } catch (_) {
-      return 'Couldn’t open the installer — tap Update again';
+    } catch (e) {
+      why = '$e';
     }
+    // The file opener couldn't: hand the APK to Android's installer
+    // ourselves (MainActivity "installApk", our own FileProvider).
+    try {
+      await _dlCh.invokeMethod('installApk', {'path': file.path});
+      return null;
+    } on PlatformException catch (e) {
+      why = e.message ?? e.code;
+    } catch (e) {
+      why = '$e';
+    }
+    debugPrint('[updater] installer did not open: $why');
+    // Said, so a report of it shows the cause.
+    final short = why.length > 90 ? '${why.substring(0, 90)}…' : why;
+    return 'Couldn’t open the installer ($short) — tap Update again';
   }
 
   /// Android: download (or reuse the Wi-Fi copy), verify, open the

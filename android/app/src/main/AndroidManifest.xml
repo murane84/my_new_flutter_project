@@ -272,6 +272,18 @@
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+        <!-- The update APK handed to Android's installer when the file opener
+             can't (app_updater.dart → aluta/downloads "installApk"). Its own
+             class, so it never clashes with a plugin's FileProvider. -->
+        <provider
+            android:name=".AlutaUpdateProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/aluta_update_paths" />
+        </provider>
     </application>
 
     <queries>

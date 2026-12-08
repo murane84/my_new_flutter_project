@@ -211,6 +211,28 @@ class MainActivity : AudioServiceFragmentActivity() {
                     // The device's API level, so Dart can request the legacy
                     // storage permission only on Android 9 and below.
                     "sdkInt" -> result.success(Build.VERSION.SDK_INT)
+                    // The update: Android's installer opened on the APK
+                    // directly (when the file opener plugin can't).
+                    "installApk" -> {
+                        try {
+                            val f = File(call.argument<String>("path") ?: "")
+                            if (!f.exists()) {
+                                result.error("missing", "the update file is gone", null)
+                            } else {
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    this, "$packageName.updates", f)
+                                val i = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                        Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(i)
+                                result.success(true)
+                            }
+                        } catch (e: Exception) {
+                            result.error("install", e.javaClass.simpleName + ": " + (e.message ?: ""), null)
+                        }
+                    }
                     // The update card: room for the download + the install?
                     "freeBytes" -> {
                         try {

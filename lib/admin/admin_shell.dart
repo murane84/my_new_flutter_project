@@ -319,7 +319,9 @@ class _AdminShellState extends State<AdminShell> {
             badgeOf: (pg) => pg.badge(this),
             onSelect: (i) => setState(() => _pageIn[_group] = i),
           ),
-        Expanded(child: IndexedStack(index: stackIndex, children: pages)),
+        // Each page stays in its own area (nothing of it shows behind the
+        // page buttons above while it scrolls).
+        Expanded(child: ClipRect(child: IndexedStack(index: stackIndex, children: pages))),
       ],
     );
 
@@ -515,8 +517,10 @@ class _SubTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.adm;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    // Opaque, so nothing drawn beneath shows between the buttons.
+    return Container(
+      color: p.bg,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
       child: Align(
         alignment: Alignment.centerLeft,
         child: SingleChildScrollView(

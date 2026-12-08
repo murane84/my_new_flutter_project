@@ -277,33 +277,41 @@ class AdminPageTitle extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.dense = false,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final Widget? trailing;
 
+  /// Smaller (a page whose list needs the height).
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final p = context.adm;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.only(bottom: dense ? 8 : 14),
       child: Row(
         children: [
-          AdminIconChip(icon: icon, color: kAdminRed, size: 40),
-          const SizedBox(width: 12),
+          AdminIconChip(icon: icon, color: kAdminRed, size: dense ? 32 : 40),
+          SizedBox(width: dense ? 10 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         color: p.text,
-                        fontSize: 22,
+                        fontSize: dense ? 18 : 22,
                         fontWeight: FontWeight.w800)),
                 if (subtitle != null)
                   Text(subtitle!,
-                      style: TextStyle(color: p.muted, fontSize: 13)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.muted, fontSize: dense ? 12 : 13)),
               ],
             ),
           ),

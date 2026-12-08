@@ -34,6 +34,9 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
   bool _more = true;
   String? _error;
 
+  /// Reports whose long message is shown in full.
+  final _open = <Object?>{};
+
   static const _statuses = [
     (null, 'All', Icons.all_inbox_rounded),
     ('new', 'New', Icons.fiber_new_rounded),
@@ -301,8 +304,11 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
         _counts.values.fold<int>(0, (a, v) => a + ((v as num?)?.toInt() ?? 0));
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        // Compact: one title row (the counts are on the filters below), then
+        // the filters - opaque and clipped, so the list never shows behind.
+        ClipRect(
+          child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           decoration: BoxDecoration(
             color: p.bg,
             border: Border(bottom: BorderSide(color: p.border)),
@@ -311,16 +317,18 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AdminPageTitle(
+                dense: true,
                 icon: Icons.rate_review_rounded,
                 title: 'Feedback',
                 subtitle: '$total received · $newCount new'
-                    '${_avg == null ? '' : ' · average ${_avg!.toStringAsFixed(1)} / 5'}',
+                    '${_avg == null ? '' : ' · feeling ${_faceFor(_avg!.round())} ${_avg!.toStringAsFixed(1)} / 5'}',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  // Every open problem listed, as one request for Claude.
-                  IconButton.filledTonal(
-                    tooltip: 'Copy open problems for Claude',
-                    onPressed: _rows.isEmpty ? null : () => _copyForClaude(_openProblems),
-                    icon: const Icon(Icons.content_copy_rounded),
+                  // Every open problem listed, as one request to paste into
+                  // the Claude conversation (and marked Being fixed).
+                  FilledButton.tonalIcon(
+                    onPressed: _openProblems.isEmpty ? null : () => _copyForClaude(_openProblems),
+                    icon: const Icon(Icons.content_copy_rounded, size: 18),
+                    label: Text('Copy open for Claude · ${_openProblems.length}'),
                   ),
                   const SizedBox(width: 6),
                   IconButton.filledTonal(
@@ -330,32 +338,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                   ),
                 ]),
               ),
-              // At a glance: 3D tiles for what needs you and how it feels.
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _statTile(p, 'New', '$newCount', Icons.fiber_new_rounded,
-                        kAdminRed),
-                    _statTile(p, 'Planned', '${_counts['planned'] ?? 0}',
-                        Icons.construction_rounded, const Color(0xFF2979FF)),
-                    _statTile(p, 'Done', '${_counts['done'] ?? 0}',
-                        Icons.check_circle_rounded, const Color(0xFF00C853)),
-                    _statTile(
-                        p,
-                        'Feeling',
-                        _avg == null
-                            ? '—'
-                            : '${_faceFor(_avg!.round())} ${_avg!.toStringAsFixed(1)}',
-                        Icons.mood_rounded,
-                        const Color(0xFFFFB300)),
-                  ],
-                ),
-              ),
               SizedBox(
-                height: 46,
+                height: 42,
                 child: EdgeScrollRow(builder: (_, edgeCtrl) => ListView(controller: edgeCtrl, 
                   scrollDirection: Axis.horizontal,
                   children: [
@@ -374,6 +358,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
               ),
             ],
           ),
+        ),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -452,40 +437,6 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
           offset: Offset(0, on ? 5 : 4),
         ),
       ],
-    );
-  }
-
-  Widget _statTile(
-      AdminPalette p, String label, String value, IconData icon, Color c) {
-    return Container(
-      width: 150,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: _raised(p),
-      child: Row(children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: _raised(p, on: true, c: c, r: 11),
-          child: Icon(icon, size: 18, color: Colors.white),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: p.text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800)),
-              Text(label,
-                  style: TextStyle(color: p.muted, fontSize: 11.5)),
-            ],
-          ),
-        ),
-      ]),
     );
   }
 
@@ -647,9 +598,25 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                         borderRadius: BorderRadius.circular(Radii.md),
                         border: Border.all(color: p.border),
                       ),
-                      child: SelectableText((f['message'] ?? '').toString(),
-                          style: TextStyle(
-                              color: p.text, fontSize: 14, height: 1.45)),
+                      child: Builder(builder: (context) {
+                        // Long (a format's shape): 6 lines, then Show all.
+                        final msg = (f['message'] ?? '').toString();
+                        final lines = '\n'.allMatches(msg).length + 1;
+                        final open = _open.contains(f['id']) || lines <= 7;
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          SelectableText(msg,
+                              maxLines: open ? null : 6,
+                              style: TextStyle(color: p.text, fontSize: 14, height: 1.45)),
+                          if (lines > 7)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                              onPressed: () => setState(() =>
+                                  _open.contains(f['id']) ? _open.remove(f['id']) : _open.add(f['id'])),
+                              child: Text(open ? 'Show less' : 'Show all · $lines lines'),
+                            ),
+                        ]);
+                      }),
                     ),
                     if ((f['context'] ?? '').toString().isNotEmpty) ...[
                       const SizedBox(height: 8),
@@ -690,12 +657,19 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        // A problem: copy it for Claude first (pasted into
+                        // the conversation, it's fixed there).
+                        if (f['kind'] == 'problem')
+                          _action(p, 'Copy for Claude', Icons.content_copy_rounded,
+                              const Color(0xFF7C4DFF),
+                              primary: true, onTap: () => _copyForClaude([f])),
                         _action(p, reply.isEmpty ? 'Reply' : 'Edit reply',
                             Icons.reply_rounded, kAdminRed,
-                            primary: true, onTap: () => _reply(f)),
-                        _action(p, 'Copy for Claude', Icons.content_copy_rounded,
-                            const Color(0xFF7C4DFF),
-                            onTap: () => _copyForClaude([f])),
+                            primary: f['kind'] != 'problem', onTap: () => _reply(f)),
+                        if (f['kind'] != 'problem')
+                          _action(p, 'Copy for Claude', Icons.content_copy_rounded,
+                              const Color(0xFF7C4DFF),
+                              onTap: () => _copyForClaude([f])),
                         // Fixed: the reply and Done together, one notification.
                         if (status != 'done' && f['kind'] != 'praise')
                           _action(p, 'Resolved…', Icons.task_alt_rounded,

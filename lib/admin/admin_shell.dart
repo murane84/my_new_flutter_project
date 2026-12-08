@@ -120,6 +120,10 @@ class _AdminShellState extends State<AdminShell> {
   int _group = 0;
   // The page last open in each group (coming back to a group lands there).
   final Map<int, int> _pageIn = <int, int>{};
+  /// Pages whose title shows the page buttons itself (no strip above).
+  /// Not disposed: a page leaving tells it after the frame, when the shell
+  /// may be gone.
+  final _inlineTabs = ValueNotifier<Set<String>>(<String>{});
   int get _pending => (_me?['pending_requests'] as num?)?.toInt() ?? 0;
   int get _newFeedback => (_me?['new_feedback'] as num?)?.toInt() ?? 0;
   int get _newPayments => (_me?['pending_payments'] as num?)?.toInt() ?? 0;
@@ -278,7 +282,26 @@ class _AdminShellState extends State<AdminShell> {
     final pending = _pending;
     // Every page stays alive (as before): one flat stack, in group order.
     final flat = [for (final g in _groups) ...g.pages];
-    final pages = [for (final pg in flat) _pageWidget(pg.id)];
+    // Each page gets its group's page buttons: its title shows them on its
+    // own line (see AdminPageTabs); a page without a title keeps the strip.
+    final pages = [
+      for (final g in _groups)
+        for (var i = 0; i < g.pages.length; i++)
+          g.pages.length > 1
+              ? AdminPageTabs(
+                  id: g.pages[i].id,
+                  claimed: _inlineTabs,
+                  tabs: _SubTabs(
+                    inline: true,
+                    pages: g.pages,
+                    selected: i,
+                    badgeOf: (pg) => pg.badge(this),
+                    onSelect: (j) => setState(() => _pageIn[_groups.indexOf(g)] = j),
+                  ),
+                  child: _pageWidget(g.pages[i].id),
+                )
+              : _pageWidget(g.pages[i].id),
+    ];
     final group = _groups[_group];
     final page = group.pages[_pageOf(_group)];
     final stackIndex = flat.indexOf(page);
@@ -313,11 +336,16 @@ class _AdminShellState extends State<AdminShell> {
           child: AdminInstallCard(),
         ),
         if (group.pages.length > 1)
-          _SubTabs(
-            pages: group.pages,
-            selected: _pageOf(_group),
-            badgeOf: (pg) => pg.badge(this),
-            onSelect: (i) => setState(() => _pageIn[_group] = i),
+          ValueListenableBuilder<Set<String>>(
+            valueListenable: _inlineTabs,
+            builder: (context, inline, _) => inline.contains(page.id)
+                ? const SizedBox(height: 10)
+                : _SubTabs(
+                    pages: group.pages,
+                    selected: _pageOf(_group),
+                    badgeOf: (pg) => pg.badge(this),
+                    onSelect: (i) => setState(() => _pageIn[_group] = i),
+                  ),
           ),
         // Each page stays in its own area (nothing of it shows behind the
         // page buttons above while it scrolls).
@@ -504,6 +532,7 @@ class _AdminShellState extends State<AdminShell> {
 /// The pages of the open group — a slim strip of pills above the page.
 class _SubTabs extends StatelessWidget {
   const _SubTabs({
+    this.inline = false,
     required this.pages,
     required this.selected,
     required this.badgeOf,
@@ -514,27 +543,29 @@ class _SubTabs extends StatelessWidget {
   final int Function(_AdminPage) badgeOf;
   final ValueChanged<int> onSelect;
 
+  /// In a page's title line (no strip around it).
+  final bool inline;
+
   @override
   Widget build(BuildContext context) {
     final p = context.adm;
+    final row = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < pages.length; i++)
+          Padding(
+            padding: EdgeInsets.only(right: i == pages.length - 1 && inline ? 0 : 8),
+            child: _pill(p, pages[i], i == selected, badgeOf(pages[i]),
+                () => onSelect(i)),
+          ),
+      ]),
+    );
+    if (inline) return row;
     // Opaque, so nothing drawn beneath shows between the buttons.
     return Container(
       color: p.bg,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (var i = 0; i < pages.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _pill(p, pages[i], i == selected, badgeOf(pages[i]),
-                    () => onSelect(i)),
-              ),
-          ]),
-        ),
-      ),
+      child: Align(alignment: Alignment.centerLeft, child: row),
     );
   }
 

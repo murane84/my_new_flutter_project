@@ -43,3 +43,51 @@ class AlutaWalletNames implements pochi.WalletNameDirectory {
         .timeout(const Duration(seconds: 8));
   }
 }
+
+/// My Wallet Diary's shared category names, through Aluta's server
+/// (/pochi/categories): offered to everyone only once 5 people made the same
+/// one on their own, its keywords once 5 gave the same word. Only names,
+/// icon, colour and keywords travel — never entries or amounts.
+class AlutaCategoryNames implements pochi.CategoryDirectory {
+  const AlutaCategoryNames();
+
+  Future<Map<String, String>?> _headers() async {
+    final token = await getToken();
+    if (token == null) return null;
+    return {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetch() async {
+    final h = await _headers();
+    if (h == null) return const [];
+    final resp = await http
+        .get(Uri.parse('${await AppConfig.baseUrl}/pochi/categories'), headers: h)
+        .timeout(const Duration(seconds: 8));
+    if (resp.statusCode != 200) throw StateError('categories ${resp.statusCode}');
+    final d = jsonDecode(resp.body);
+    final list = d is Map ? d['categories'] : null;
+    if (list is! List) return const [];
+    return [for (final c in list) if (c is Map) c.cast<String, dynamic>()];
+  }
+
+  @override
+  Future<void> share(Map<String, dynamic> category) async {
+    final h = await _headers();
+    if (h == null) return;
+    await http
+        .post(Uri.parse('${await AppConfig.baseUrl}/pochi/categories'),
+            headers: h, body: jsonEncode(category))
+        .timeout(const Duration(seconds: 8));
+  }
+
+  @override
+  Future<void> report(int id) async {
+    final h = await _headers();
+    if (h == null) return;
+    await http
+        .post(Uri.parse('${await AppConfig.baseUrl}/pochi/categories/report'),
+            headers: h, body: jsonEncode({'id': id}))
+        .timeout(const Duration(seconds: 8));
+  }
+}

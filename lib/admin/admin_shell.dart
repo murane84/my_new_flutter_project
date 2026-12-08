@@ -9,6 +9,7 @@ import 'admin_billing.dart';
 import 'admin_devices.dart';
 import 'admin_feedback.dart';
 import 'admin_wallet_formats.dart';
+import 'admin_category_names.dart';
 import 'admin_wallet_names.dart';
 import 'admin_wallets.dart';
 import 'admin_install.dart';
@@ -71,6 +72,9 @@ const _groups = <_AdminGroup>[
     _AdminPage('wallet_names', 'Wallet names',
         Icons.account_balance_wallet_outlined,
         Icons.account_balance_wallet_rounded),
+    // Category names shared once 5 people made the same one (reports, bans).
+    _AdminPage('category_names', 'Category names', Icons.category_outlined,
+        Icons.category_rounded),
     // Message / receipt formats people's apps learned (shapes, no values).
     _AdminPage('wallet_formats', 'Wallet formats', Icons.auto_fix_high_outlined,
         Icons.auto_fix_high_rounded),
@@ -166,6 +170,7 @@ class _AdminShellState extends State<AdminShell> {
             onArea: (a) => _feedbackArea = a,
             onChanged: _loadMe),
         'wallet_names' => const AdminWalletNamesPage(),
+        'category_names' => const AdminCategoryNamesPage(),
         'wallet_formats' => const AdminWalletFormatsPage(),
         'wallets' => AdminWalletsPage(
             onOpenNames: () => _go('wallet_names'),

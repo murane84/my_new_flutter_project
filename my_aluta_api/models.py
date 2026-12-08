@@ -1781,6 +1781,91 @@ class PochiWalletNameUse(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class PochiCategoryName(Base):
+    """A category name My Wallet Diary users added (spending or income), shared
+    with everyone once THRESHOLD different people added the same name on their
+    own (routers/pochi_categories.py). Only the names, icon and colour — never
+    who added it or anyone's money. status: pending (too few yet) | live |
+    hidden (reported, or by the team) | banned (never shown, not counted).
+    `reviewed`: the team kept it, so reports don't hide it again.
+    Auto-created by create_all; no ALTER."""
+    __tablename__ = "pochi_category_names"
+    __table_args__ = (UniqueConstraint("side", "key", name="uq_pochi_cat_name"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    side = Column(String(3), nullable=False)          # out | in
+    key = Column(String, index=True, nullable=False)  # slug of the Swahili name
+    sw = Column(String, nullable=False)
+    en = Column(String, nullable=False)
+    icon = Column(String, nullable=False, default="other")
+    color = Column(Integer, nullable=False)
+    users = Column(Integer, nullable=False, default=0)
+    reports = Column(Integer, nullable=False, default=0)
+    status = Column(String(8), nullable=False, default="pending")
+    reviewed = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    live_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class PochiCategoryUse(Base):
+    """Who counts toward a category name, kept only as a keyed hash."""
+    __tablename__ = "pochi_category_uses"
+    __table_args__ = (UniqueConstraint("cat_id", "user_hash", name="uq_pochi_cat_use"),)
+
+    id = Column(Integer, primary_key=True)
+    cat_id = Column(Integer, ForeignKey("pochi_category_names.id", ondelete="CASCADE"),
+                    index=True, nullable=False)
+    user_hash = Column(String, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PochiCategoryWord(Base):
+    """A keyword people gave a shared category; offered with it once
+    THRESHOLD people gave that same word. `banned` by the team: never."""
+    __tablename__ = "pochi_category_words"
+    __table_args__ = (UniqueConstraint("cat_id", "word", name="uq_pochi_cat_word"),)
+
+    id = Column(Integer, primary_key=True)
+    cat_id = Column(Integer, ForeignKey("pochi_category_names.id", ondelete="CASCADE"),
+                    index=True, nullable=False)
+    word = Column(String, nullable=False)
+    users = Column(Integer, nullable=False, default=0)
+    banned = Column(Boolean, nullable=False, default=False)
+
+
+class PochiCategoryWordUse(Base):
+    __tablename__ = "pochi_category_word_uses"
+    __table_args__ = (UniqueConstraint("word_id", "user_hash", name="uq_pochi_cat_word_use"),)
+
+    id = Column(Integer, primary_key=True)
+    word_id = Column(Integer, ForeignKey("pochi_category_words.id", ondelete="CASCADE"),
+                     index=True, nullable=False)
+    user_hash = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PochiCategoryReport(Base):
+    """Someone reported a shared category name (offensive, personal)."""
+    __tablename__ = "pochi_category_reports"
+    __table_args__ = (UniqueConstraint("cat_id", "user_hash", name="uq_pochi_cat_report"),)
+
+    id = Column(Integer, primary_key=True)
+    cat_id = Column(Integer, ForeignKey("pochi_category_names.id", ondelete="CASCADE"),
+                    index=True, nullable=False)
+    user_hash = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PochiBlockedWord(Base):
+    """A word the team blocks in shared category names and keywords (on top
+    of the built-in list in routers/pochi_categories.py)."""
+    __tablename__ = "pochi_blocked_words"
+
+    id = Column(Integer, primary_key=True)
+    word = Column(String, unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class WalletSyncEvent(Base):
     """One sealed change of an account's My Wallet Diary, for its other
     devices (routers/wallet_sync.py). The blob is AES-GCM sealed on the

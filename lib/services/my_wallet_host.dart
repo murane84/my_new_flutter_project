@@ -38,6 +38,8 @@ pochi.PochiHost myWalletHost(int uid,
       exitLabel: 'Chats',
       onExit: onExit,
       walletNames: const AlutaWalletNames(),
+      // Category names people made, shared once 5 made the same one.
+      categoryNames: const AlutaCategoryNames(),
       ownThemeMode: false, // Aluta's global light / dark decides
       ownAccent: false, // and Aluta's accent colours it, live
       tabTick: Haptics.tab, // Aluta's vibration / tab-tick settings apply

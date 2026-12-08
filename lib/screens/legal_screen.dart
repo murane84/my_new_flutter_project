@@ -717,8 +717,13 @@ information. It is a good-faith draft by the developer, not legal advice.
   Wallet Diary's Settings), the layout of a format you taught it — no values — and
   which part was the amount, fee or balance is sent; we keep it with your account
   so one person isn't counted twice, forget it after 30 days, and add it to
-  everyone's app once 5 different people agree. The evening reminder, if you turn
-  it on, is set on your device.
+  everyone's app once 5 different people agree. Under the same setting, a category
+  you add is offered too — its names, icon, colour and plain-word keywords (no
+  digits, emails or links), with who added it kept only as a scrambled code; it is
+  shown to others as a suggestion only once 5 different people added the same name,
+  a keyword once 5 gave the same word. Offensive names are refused, and a shared one
+  a few people report is taken down until our team checks it. The evening reminder,
+  if you turn it on, is set on your device.
 - Contacts (only with your permission): to help you find friends, the app can
   read your address book and check which numbers belong to Aluta users; your saved
   contact names may be backed up privately so they show on your other devices.

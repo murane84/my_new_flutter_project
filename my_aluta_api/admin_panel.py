@@ -35,7 +35,7 @@ import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -1547,6 +1547,149 @@ def admin_wallet_name_update(name_id: int, payload: WalletNameUpdateIn,
            ip=ctx.ip, detail={"name": n.name})
     db.commit()
     return _wallet_name_out(n)
+
+
+# ── Shared category names (My Wallet Diary) ─────────────────────────────────
+# Category names people added, shared by agreement (routers/pochi_categories
+# .py): live once THRESHOLD people added the same name, keywords once
+# THRESHOLD gave the same word; hidden after reports until looked at. Here
+# the team sees everything, including names not shared yet, and can show,
+# hide or ban a name, ban a keyword, and keep the block list.
+
+class CategoryNameActionIn(BaseModel):
+    action: str  # show | hide | ban | unban
+
+
+class CategoryWordActionIn(BaseModel):
+    banned: bool
+
+
+class BlockedWordsIn(BaseModel):
+    words: List[str]
+
+
+def _category_out(c, words) -> dict:
+    return {
+        "id": c.id, "sw": c.sw, "en": c.en, "income": c.side == "in",
+        "icon": c.icon, "color": c.color, "users": c.users or 0,
+        "reports": c.reports or 0, "status": c.status,
+        "reviewed": bool(c.reviewed),
+        "created_at": _iso(c.created_at), "live_at": _iso(c.live_at),
+        "words": [{"id": w.id, "word": w.word, "users": w.users or 0,
+                   "banned": bool(w.banned)} for w in words],
+    }
+
+
+@router.get("/category-names")
+def admin_category_names(q: Optional[str] = None, status: Optional[str] = None,
+                         limit: int = 150,
+                         ctx: AdminCtx = Depends(admin_ctx),
+                         db: Session = Depends(get_db)):
+    from models import PochiCategoryName, PochiCategoryWord
+    from routers.pochi_categories import THRESHOLD, REPORTS_TO_HIDE
+    query = db.query(PochiCategoryName)
+    if q and q.strip():
+        like = f"%{q.strip()[:40]}%"
+        query = query.filter((PochiCategoryName.sw.ilike(like))
+                             | (PochiCategoryName.en.ilike(like)))
+    if status in ("pending", "live", "hidden", "banned"):
+        query = query.filter(PochiCategoryName.status == status)
+    rows = (query.order_by(PochiCategoryName.reports.desc(),
+                           PochiCategoryName.users.desc(),
+                           PochiCategoryName.created_at.desc())
+            .limit(max(1, min(limit, 300))).all())
+    words = {}
+    if rows:
+        for w in (db.query(PochiCategoryWord)
+                  .filter(PochiCategoryWord.cat_id.in_([c.id for c in rows]))
+                  .order_by(PochiCategoryWord.users.desc())):
+            words.setdefault(w.cat_id, []).append(w)
+    counts = {s: db.query(PochiCategoryName)
+              .filter(PochiCategoryName.status == s).count()
+              for s in ("pending", "live", "hidden", "banned")}
+    return {"categories": [_category_out(c, words.get(c.id, [])[:30]) for c in rows],
+            "counts": counts, "threshold": THRESHOLD,
+            "reports_to_hide": REPORTS_TO_HIDE}
+
+
+@router.post("/category-names/{cat_id}")
+def admin_category_name_action(cat_id: int, payload: CategoryNameActionIn,
+                               ctx: AdminCtx = Depends(admin_ctx),
+                               db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import PochiCategoryName, PochiCategoryWord
+    from routers.pochi_categories import THRESHOLD
+    c = db.get(PochiCategoryName, cat_id)
+    if c is None:
+        raise HTTPException(404, "No such category name")
+    a = payload.action
+    if a == "show":
+        # Kept by the team: live even before THRESHOLD, and reports no
+        # longer hide it by themselves.
+        c.status, c.reviewed = "live", True
+        c.live_at = c.live_at or _now()
+    elif a == "hide":
+        c.status = "hidden"
+    elif a == "ban":
+        c.status = "banned"
+    elif a == "unban":
+        c.status = "live" if (c.users or 0) >= THRESHOLD else "pending"
+        c.reviewed = True
+    else:
+        raise HTTPException(400, "Unknown action")
+    _audit(db, f"category_name_{a}", user_id=ctx.user.id, device_id=ctx.device.id,
+           target=c.id, ip=ctx.ip, detail={"sw": c.sw, "en": c.en})
+    db.commit()
+    words = (db.query(PochiCategoryWord).filter(PochiCategoryWord.cat_id == c.id)
+             .order_by(PochiCategoryWord.users.desc()).limit(30).all())
+    return _category_out(c, words)
+
+
+@router.post("/category-words/{word_id}")
+def admin_category_word(word_id: int, payload: CategoryWordActionIn,
+                        ctx: AdminCtx = Depends(admin_ctx),
+                        db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import PochiCategoryWord
+    w = db.get(PochiCategoryWord, word_id)
+    if w is None:
+        raise HTTPException(404, "No such keyword")
+    w.banned = bool(payload.banned)
+    _audit(db, "category_word_banned" if w.banned else "category_word_allowed",
+           user_id=ctx.user.id, device_id=ctx.device.id, target=w.id,
+           ip=ctx.ip, detail={"word": w.word})
+    db.commit()
+    return {"id": w.id, "word": w.word, "users": w.users or 0, "banned": w.banned}
+
+
+@router.get("/blocked-words")
+def admin_blocked_words(ctx: AdminCtx = Depends(admin_ctx),
+                        db: Session = Depends(get_db)):
+    from models import PochiBlockedWord
+    from routers.pochi_categories import DEFAULT_BLOCKED
+    return {"builtin": len(DEFAULT_BLOCKED),
+            "words": sorted(w for (w,) in db.query(PochiBlockedWord.word).all())}
+
+
+@router.post("/blocked-words")
+def admin_set_blocked_words(payload: BlockedWordsIn,
+                            ctx: AdminCtx = Depends(admin_ctx),
+                            db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import PochiBlockedWord
+    want = sorted({" ".join(w.lower().split()) for w in payload.words
+                   if w and w.strip() and len(w.strip()) <= 40})[:500]
+    have = {b.word: b for b in db.query(PochiBlockedWord).all()}
+    for word, b in have.items():
+        if word not in want:
+            db.delete(b)
+    for word in want:
+        if word not in have:
+            db.add(PochiBlockedWord(word=word))
+    _audit(db, "blocked_words_set", user_id=ctx.user.id, device_id=ctx.device.id,
+           target=None, ip=ctx.ip, detail={"count": len(want)})
+    db.commit()
+    return {"words": want}
 
 
 # ── Wallet Diary formats learned together ───────────────────────────────────

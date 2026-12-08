@@ -659,22 +659,28 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             width: status == 'new' ? 1.3 : 1),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      // The kind-coloured edge laid over the left side (a Stack, not an
+      // IntrinsicHeight row: the content measures itself with LayoutBuilder,
+      // which can't report an intrinsic height).
+      child: Stack(
           children: [
-            // Kind-coloured edge.
-            Container(
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
               width: 5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [kc, Color.lerp(kc, Colors.black, 0.3)!],
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [kc, Color.lerp(kc, Colors.black, 0.3)!],
+                  ),
                 ),
               ),
             ),
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.only(left: 5),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
                 child: Column(
@@ -799,33 +805,45 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        // A problem: copy it for Claude first (pasted into
-                        // the conversation, it's fixed there).
-                        if (f['kind'] == 'problem')
-                          _action(p, 'Copy for Claude', Icons.content_copy_rounded,
-                              const Color(0xFF7C4DFF),
-                              primary: true, onTap: () => _copyForClaude([f])),
-                        _action(p, reply.isEmpty ? 'Reply' : 'Edit reply',
-                            Icons.reply_rounded, kAdminRed,
-                            primary: f['kind'] != 'problem', onTap: () => _reply(f)),
-                        if (f['kind'] != 'problem')
-                          _action(p, 'Copy for Claude', Icons.content_copy_rounded,
-                              const Color(0xFF7C4DFF),
-                              onTap: () => _copyForClaude([f])),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    _statusTrack(p, f, status),
+                    LayoutBuilder(builder: (context, cons) {
+                      final actions = Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          // A problem: copy it for Claude first (pasted into
+                          // the conversation, it's fixed there).
+                          if (f['kind'] == 'problem')
+                            _action(p, 'Copy for Claude', Icons.content_copy_rounded,
+                                const Color(0xFF7C4DFF),
+                                primary: true, onTap: () => _copyForClaude([f])),
+                          _action(p, reply.isEmpty ? 'Reply' : 'Edit reply',
+                              Icons.reply_rounded, kAdminRed,
+                              primary: f['kind'] != 'problem', onTap: () => _reply(f)),
+                          if (f['kind'] != 'problem')
+                            _action(p, 'Copy for Claude', Icons.content_copy_rounded,
+                                const Color(0xFF7C4DFF),
+                                onTap: () => _copyForClaude([f])),
+                        ],
+                      );
+                      // Wide: the buttons and the status line share one row
+                      // (less height per report); narrow: one under the other.
+                      if (cons.maxWidth >= 900) {
+                        return Row(children: [
+                          actions,
+                          const SizedBox(width: 20),
+                          Expanded(child: _statusTrack(p, f, status)),
+                        ]);
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [actions, const SizedBox(height: 8), _statusTrack(p, f, status)],
+                      );
+                    }),
                   ],
                 ),
               ),
             ),
           ],
-        ),
       ),
     );
   }

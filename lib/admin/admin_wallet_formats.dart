@@ -294,6 +294,8 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
 
   static (String, Color) _status(String s) => switch (s) {
         'disagree' => ('People disagree', kAdminRed),
+        // Agreed by 5 people within an hour: promote it if it's real.
+        'held' => ('Held — agreed in a rush', const Color(0xFF7C3AED)),
         'waiting' => ('Waiting for agreement', const Color(0xFFD97706)),
         'learned' => ('In everyone’s app', const Color(0xFF16A34A)),
         _ => ('Revoked', const Color(0xFF64748B)),
@@ -308,7 +310,9 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.adm;
-    final open = _rows.where((r) => r['status'] == 'disagree' || r['status'] == 'waiting').length;
+    final open = _rows
+        .where((r) => r['status'] == 'disagree' || r['status'] == 'waiting' || r['status'] == 'held')
+        .length;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [

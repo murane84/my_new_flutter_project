@@ -5,6 +5,7 @@ import 'package:pochi/pochi.dart' as pochi;
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import 'install_id.dart';
 
 /// My Wallet Diary's shared wallet names, through Aluta's server
 /// (/pochi/wallet-names). Only a name, its type and colour ever travel —
@@ -54,7 +55,12 @@ class AlutaCategoryNames implements pochi.CategoryDirectory {
   Future<Map<String, String>?> _headers() async {
     final token = await getToken();
     if (token == null) return null;
-    return {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+    return {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+      // One person however many accounts on this install (server trust.py).
+      'X-Aluta-Install': ?await InstallId.load(),
+    };
   }
 
   @override

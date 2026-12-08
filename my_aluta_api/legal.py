@@ -143,7 +143,11 @@ POLICY_SUMMARY = {
         "suggestion only once 5 different people added the same one on their "
         "own, so a name only you use stays yours. Who added it is kept only as "
         "a scrambled code. Offensive names are refused, and anyone can report "
-        "a shared one. Please review and accept to continue."
+        "a shared one. Your phone number now stays tied to your email: after "
+        "you change it or delete your account it's reserved for you for 90 "
+        "days, and you can change it up to twice a month. If you sign up with "
+        "a number another account still has, you can ask for it. Please review "
+        "and accept to continue."
     ),
 }
 

@@ -182,7 +182,12 @@ def get_track_overrides(
 # ---------------------------
 
 @router.get("/users/me", response_model=UserOut, tags=["Users"])
-def read_users_me(current_user: User = Depends(get_current_user)):
+def read_users_me(request: Request, db: Session = Depends(get_db),
+                  current_user: User = Depends(get_current_user)):
+    # A day the app was opened, and from which install (trust.py): how
+    # established the account is when people agree on shared things.
+    import trust
+    trust.note_activity(db, current_user, request)
     return current_user
 
 
@@ -229,18 +234,22 @@ def update_profile(
                     status_code=400,
                     detail="Enter a valid phone number with country code (e.g. +255…).",
                 )
-            clash = (
-                db.query(User)
-                .filter(User.phone == new_phone, User.id != current_user.id)
-                .first()
-            )
-            if clash:
-                raise HTTPException(
-                    status_code=400,
-                    detail="That phone number is already registered.",
-                )
-            current_user.phone = new_phone
+            if new_phone != (current_user.phone or ""):
+                # Not another account's (or one left behind by another email
+                # lately), and not too many changes (phone_binding.py).
+                import phone_binding
+                phone_binding.check_free(db, new_phone, current_user.email,
+                                         user_id=current_user.id)
+                if current_user.phone:
+                    phone_binding.check_change_allowed(db, current_user)
+                    phone_binding.note_change(db, current_user)
+                    phone_binding.release(db, current_user, current_user.phone)
+                phone_binding.bind(db, current_user, new_phone)
+                current_user.phone = new_phone
         else:
+            if current_user.phone:
+                import phone_binding
+                phone_binding.release(db, current_user, current_user.phone)
             current_user.phone = None
 
     if payload.avatar_url is not None:
@@ -281,6 +290,11 @@ def hard_delete_user(db: Session, user: User) -> None:
     """Permanently delete one account and its server data (the user's own
     request, or the end of an admin's 7-day delete freeze)."""
     from models import Message, MediaAsset
+
+    # Its number stays bound to its email (hashes only) for the hold time,
+    # so it can't reappear at once on another account (phone_binding.py).
+    import phone_binding
+    phone_binding.release(db, user, user.phone)
 
     # Wipe attachment blobs referenced by this user's messages.
     msgs = (

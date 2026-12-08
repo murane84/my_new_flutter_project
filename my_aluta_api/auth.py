@@ -281,11 +281,10 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
             status_code=400,
             detail="Enter a valid phone number with country code (e.g. +255…).",
         )
-    # Block a second account on the same number (numbers are the discovery key).
-    existing_phone = db.query(User).filter(User.phone == phone).first()
-    if existing_phone:
-        raise HTTPException(
-            status_code=400, detail="That phone number is already registered.")
+    # Block a second account on the same number (numbers are the discovery
+    # key) — and a number once used with another email (phone_binding.py).
+    import phone_binding
+    phone_binding.check_free(db, phone, user.email)
 
     # 💌 Joined with a friend's invitation (invites.py). While Aluta opens
     # in waves (ALUTA_INVITE_ONLY), an invitation is the way in.
@@ -306,6 +305,8 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         is_online=False
     )
     db.add(new_user)
+    db.flush()
+    phone_binding.bind(db, new_user, phone)
     db.commit()
     db.refresh(new_user)
     if invite is not None:

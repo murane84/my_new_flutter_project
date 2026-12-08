@@ -465,6 +465,16 @@ Future<void> handleFcmData(Map<String, dynamic> data,
         payload: {'kind': type == 'plan_updated' ? 'plan' : 'admin'},
         actions: const [(kOpen, 'Open')],
       );
+    } else if (type == 'phone_claim') {
+      // "Is your number still yours?" / "Your number was moved" → Profile.
+      await showAlutaNotification(
+        channel: alutaTeamChannel,
+        title: (data['title'] ?? 'Aluta').toString(),
+        body: (data['body'] ?? '').toString(),
+        id: alutaNotifId('phone_claim', ''),
+        payload: {'kind': 'phone_claim'},
+        actions: const [(kOpen, 'Open')],
+      );
     } else if (type == 'feedback_update') {
       final fid = (data['feedback_id'] ?? '').toString();
       await showAlutaNotification(

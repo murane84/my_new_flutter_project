@@ -186,6 +186,7 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
         'live' => ('Shared', _green),
         'hidden' => ('Hidden', _amber),
         'banned' => ('Banned', kAdminRed),
+        'held' => ('Held — agreed in a rush', Color(0xFF7C3AED)),
         _ => ('Waiting', const Color(0xFF64748B)),
       };
 
@@ -199,7 +200,8 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
         AdminPageTitle(
           icon: Icons.category_rounded,
           title: 'Category names',
-          subtitle: '${n('live')} shared · ${n('pending')} waiting for $_threshold people · '
+          subtitle: '${n('live')} shared · ${n('held')} held for you · '
+              '${n('pending')} waiting for $_threshold people · '
               '${n('hidden')} hidden · ${n('banned')} banned',
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton.filledTonal(
@@ -221,6 +223,7 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
             segments: const [
               ButtonSegment(value: null, label: Text('All')),
               ButtonSegment(value: 'live', label: Text('Shared')),
+              ButtonSegment(value: 'held', label: Text('Held')),
               ButtonSegment(value: 'pending', label: Text('Waiting')),
               ButtonSegment(value: 'hidden', label: Text('Hidden')),
               ButtonSegment(value: 'banned', label: Text('Banned')),
@@ -265,8 +268,10 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
         else
           AdminSection(
             title: 'Names people made',
-            subtitle: 'Shared by itself once $_threshold people made the same one; '
-                '$_reportsToHide reports hide it until you look. Most reported first.',
+            subtitle: 'Shared by itself once $_threshold established people made the '
+                'same one (one person however many accounts); $_threshold within an '
+                'hour wait for you, and $_reportsToHide reports hide it until you look. '
+                'Most reported first.',
             icon: Icons.list_alt_rounded,
             child: Column(children: [for (final c in _rows) _row(context, c)]),
           ),
@@ -312,7 +317,7 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
               itemBuilder: (_) => [
                 if (status != 'live')
                   const PopupMenuItem(value: 'show', child: Text('Show to everyone')),
-                if (status == 'live' || status == 'pending')
+                if (status == 'live' || status == 'pending' || status == 'held')
                   const PopupMenuItem(value: 'hide', child: Text('Hide')),
                 if (status != 'banned')
                   const PopupMenuItem(value: 'ban', child: Text('Ban (never shown or counted)')),

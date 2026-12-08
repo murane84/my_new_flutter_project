@@ -654,6 +654,16 @@ information. It is a good-faith draft by the developer, not legal advice.
   member number is your place in the order Aluta accounts were created. If you
   join the waiting list, the email or phone number you give, used only to tell you
   when you can join.
+- Your phone number belongs to your email: each number an account uses is kept with
+  its email as scrambled codes, so a number can't hop between accounts. After you
+  change or remove it, or delete your account, it's reserved for your email for 90
+  days, then forgotten. Up to two changes in 30 days. If you sign up with a number
+  another account still has, you can ask for it ("This is my number now"): we keep
+  your request (number, email, name, note) until 90 days after it's settled and ask
+  the account holding it, without saying who asks; our team decides if they say
+  it's still theirs. We also note which days you open the app (kept 120 days) and a
+  scrambled code of each app install you use, so one person counts once when
+  people agree on shared things (category names, message formats).
 - Presence: your online status and a "last seen" time, so friends can see when
   you are available. You choose who sees your last seen (your circle, only
   your Our Space bonds, or nobody); it works both ways. Stories, statuses and
@@ -721,7 +731,9 @@ information. It is a good-faith draft by the developer, not legal advice.
   you add is offered too — its names, icon, colour and plain-word keywords (no
   digits, emails or links), with who added it kept only as a scrambled code; it is
   shown to others as a suggestion only once 5 different people added the same name,
-  a keyword once 5 gave the same word. Offensive names are refused, and a shared one
+  a keyword once 5 gave the same word — people meaning accounts at least a week old
+  and used on two days, one person however many accounts, numbers or installs (kept
+  as scrambled codes); agreement that all arrives within an hour waits for our team. Offensive names are refused, and a shared one
   a few people report is taken down until our team checks it. The evening reminder,
   if you turn it on, is set on your device.
 - Contacts (only with your permission): to help you find friends, the app can

@@ -1781,12 +1781,82 @@ class PochiWalletNameUse(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class PhoneBinding(Base):
+    """A phone number and the email it belongs to (phone_binding.py), kept as
+    keyed hashes only. A number once used with one email can't go onto an
+    account with another — unless it was left behind (changed away, cleared,
+    or its account deleted) at least HOLD_DAYS ago, or the team released it.
+    `user_id`: the account holding it now (null: left behind).
+    Auto-created by create_all; no ALTER."""
+    __tablename__ = "phone_bindings"
+
+    id = Column(Integer, primary_key=True)
+    phone_key = Column(String, unique=True, index=True, nullable=False)
+    email_key = Column(String, index=True, nullable=False)
+    user_id = Column(Integer, index=True, nullable=True)
+    released_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PhoneChange(Base):
+    """When an account changed its number (at most a few a month)."""
+    __tablename__ = "phone_changes"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PhoneClaim(Base):
+    """"This is my number now": someone whose new SIM carries a number another
+    account still holds asks the team to move it (phone_binding.py). The
+    holder is told and can say it's still theirs. Kept 90 days after it's
+    decided. status: open | disputed | approved | rejected."""
+    __tablename__ = "phone_claims"
+
+    id = Column(Integer, primary_key=True)
+    phone = Column(String, nullable=False)
+    email = Column(String, nullable=False)
+    name = Column(String, nullable=True)
+    note = Column(Text, nullable=True)
+    holder_id = Column(Integer, index=True, nullable=True)
+    status = Column(String(10), nullable=False, default="open")
+    holder_note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ActiveDay(Base):
+    """A day an account opened the app (trust.py): how established it is.
+    One row per account per day; older than 120 days are dropped."""
+    __tablename__ = "active_days"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_active_day"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    day = Column(Date, nullable=False)
+
+
+class UserInstall(Base):
+    """Which app installs an account was used from, as a keyed hash of a
+    random id each install makes for itself (trust.py) — so accounts made on
+    one phone count as one person when people agree on something."""
+    __tablename__ = "user_installs"
+    __table_args__ = (UniqueConstraint("user_id", "install_key", name="uq_user_install"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    install_key = Column(String, index=True, nullable=False)
+    last_seen = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class PochiCategoryName(Base):
     """A category name My Wallet Diary users added (spending or income), shared
     with everyone once THRESHOLD different people added the same name on their
     own (routers/pochi_categories.py). Only the names, icon and colour — never
-    who added it or anyone's money. status: pending (too few yet) | live |
-    hidden (reported, or by the team) | banned (never shown, not counted).
+    who added it or anyone's money. status: pending (too few yet) | held (agreed
+    in a burst: the team looks first) | live | hidden (reported, or by the
+    team) | banned (never shown, not counted).
     `reviewed`: the team kept it, so reports don't hide it again.
     Auto-created by create_all; no ALTER."""
     __tablename__ = "pochi_category_names"
@@ -1842,6 +1912,29 @@ class PochiCategoryWordUse(Base):
                      index=True, nullable=False)
     user_hash = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PochiCategoryUseKey(Base):
+    """The person behind a use, as every hashed key known for them (account,
+    number, install — trust.py): one person counts once however many
+    accounts, numbers or installs."""
+    __tablename__ = "pochi_category_use_keys"
+    __table_args__ = (UniqueConstraint("cat_id", "key", name="uq_pochi_cat_use_key"),)
+
+    id = Column(Integer, primary_key=True)
+    cat_id = Column(Integer, ForeignKey("pochi_category_names.id", ondelete="CASCADE"),
+                    index=True, nullable=False)
+    key = Column(String, nullable=False)
+
+
+class PochiCategoryWordKey(Base):
+    __tablename__ = "pochi_category_word_keys"
+    __table_args__ = (UniqueConstraint("word_id", "key", name="uq_pochi_cat_word_key"),)
+
+    id = Column(Integer, primary_key=True)
+    word_id = Column(Integer, ForeignKey("pochi_category_words.id", ondelete="CASCADE"),
+                     index=True, nullable=False)
+    key = Column(String, nullable=False)
 
 
 class PochiCategoryReport(Base):

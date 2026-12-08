@@ -137,11 +137,69 @@ class RegisterPageState extends State<RegisterPage> {
               FadeTransition(opacity: anim, child: child),
         ),
       );
+    } else if (result['claimable'] == true) {
+      // Another account still holds the number — a recycled SIM, perhaps.
+      await _offerClaim();
     } else {
       showErrorSnackBar(
         context,
         result['message'] ?? 'Registration failed. Please try again.',
       );
+    }
+  }
+
+  /// "This is my number now": the account holding it is asked first; if
+  /// they say it's still theirs, the Aluta team decides. Then sign up again.
+  Future<void> _offerClaim() async {
+    final phone = _phoneController.text.trim();
+    final note = TextEditingController();
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('That number is on another account'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              'Networks give old numbers to new people. If $phone is yours now, '
+              'we can ask the account that has it. If they say it isn’t theirs any '
+              'more, it’s yours at once; if they say it is, our team looks into it. '
+              'You’ll be able to sign up with it once it’s moved.',
+              style: const TextStyle(height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: note,
+              maxLines: 3,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                labelText: 'Anything that helps (optional)',
+                hintText: 'e.g. I bought this SIM in March',
+              ),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('This is my number now')),
+        ],
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (send != true || !mounted) return;
+    final r = await ApiService().claimPhone(
+      phone: phone,
+      email: _emailController.text.trim(),
+      name: _usernameController.text.trim(),
+      note: text.isEmpty ? null : text,
+    );
+    if (!mounted) return;
+    if (r['success'] == true) {
+      showSuccessSnackBar(context,
+          'Sent. We’ll ask the account that has $phone — try signing up again in a day or two.');
+    } else {
+      showErrorSnackBar(context, '${r['message']}');
     }
   }
 

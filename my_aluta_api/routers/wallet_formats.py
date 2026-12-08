@@ -10,7 +10,9 @@ POST /wallet-formats/learned   one person's lesson (one vote per format).
 GET  /wallet-formats/pack      the formats everyone's app reads.
 
 A format is shared with everyone once 5 different people taught the same
-lesson within 30 days and no one taught a different one. Disagreements and
+lesson within 30 days and no one taught a different one — established
+accounts only, one person however many accounts, numbers or installs
+(trust.py); 5 within an hour are held for the team. Disagreements and
 formats still short of 5 wait in the admin panel (Wallet formats), where
 the team can promote or revoke one.
 """
@@ -19,9 +21,11 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+
+import trust
 
 from auth import get_current_user
 from database import get_db
@@ -100,15 +104,20 @@ def tally(db: Session, fp: str) -> dict:
 def settle(db: Session, fp: str) -> Optional[WalletFormat]:
     """Share [fp] with everyone when 5 people agree and no one disagrees."""
     f = db.query(WalletFormat).filter(WalletFormat.fp == fp).first()
-    if f is not None and f.status in ("learned", "revoked"):
-        return f  # decided (the team can still change it)
+    if f is not None and f.status in ("learned", "revoked", "held"):
+        return f  # decided, or waiting for the team (which can still change it)
     by = tally(db, fp)
     if len(by) != 1:
         return f  # no votes yet, or people disagree: the team looks
     variant, votes = next(iter(by.items()))
-    people = {v.user_id for v in votes}
-    if len(people) < AGREE:
+    # Different people: established accounts, one per number or install
+    # however many accounts (trust.py).
+    if trust.distinct_people(db, [v.user_id for v in votes]) < AGREE:
         return f
+    hour = datetime.now(timezone.utc) - timedelta(hours=1)
+    recent = [v.user_id for v in votes if (
+        v.created_at if v.created_at.tzinfo else v.created_at.replace(tzinfo=timezone.utc)) >= hour]
+    rushed = trust.distinct_people(db, recent) >= AGREE
     # Compared as UTC wall-clock: a row just written carries its zone, rows
     # read back may not (SQLite) — never compare the two kinds.
     latest = max(votes, key=lambda v: (
@@ -124,14 +133,16 @@ def settle(db: Session, fp: str) -> Optional[WalletFormat]:
     f.provider = latest.provider
     f.source = latest.source
     f.currency = latest.currency
-    f.status = "learned"
+    # Agreed in a rush: the team looks first (admin: promote).
+    f.status = "held" if rushed else "learned"
     f.updated_at = now
     return f
 
 
 @router.post("/wallet-formats/learned")
-def share_learned(payload: LearnedIn, db: Session = Depends(get_db),
+def share_learned(payload: LearnedIn, request: Request, db: Session = Depends(get_db),
                   current_user: User = Depends(get_current_user)):
+    trust.note_activity(db, current_user, request)  # this install, for who's who
     shape = (payload.shape or "").strip()
     if not shape or len(shape) > 2000 or not keeps_nothing_personal(shape):
         raise HTTPException(400, "Only a format without values can be shared")

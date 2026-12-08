@@ -85,6 +85,93 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
     _loadBio();
     _load2fa();
+    _loadClaims();
+  }
+
+  // Someone says this account's number is theirs now (a recycled SIM):
+  // answered here (server routers/phone_claims.py).
+  List<Map<String, dynamic>> _claims = const [];
+  bool _answering = false;
+
+  Future<void> _loadClaims() async {
+    final c = await ApiService().myPhoneClaims();
+    if (mounted) setState(() => _claims = c);
+  }
+
+  Future<void> _answerClaim(Map<String, dynamic> c, {required bool stillMine}) async {
+    if (!stillMine) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Let the number go?'),
+          content: Text('${c['phone']} leaves your account now and goes to its new '
+              'owner. Everything else stays — add your current number below.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('It’s not mine any more')),
+          ],
+        ),
+      );
+      if (yes != true) return;
+    }
+    setState(() => _answering = true);
+    final ok = await ApiService().answerPhoneClaim((c['id'] as num).toInt(), stillMine: stillMine);
+    if (!mounted) return;
+    setState(() => _answering = false);
+    if (!ok) {
+      showToast(context, 'Couldn’t send your answer. Please try again.', type: ToastType.error);
+      return;
+    }
+    showToast(
+        context,
+        stillMine
+            ? 'Thanks — the number stays yours while our team looks into it.'
+            : 'Done — the number has moved. Add your current one below.',
+        type: ToastType.success);
+    if (!stillMine) _load(); // the number field is empty now
+    _loadClaims();
+  }
+
+  Widget _claimCard(ColorScheme scheme) {
+    final c = _claims.first;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: scheme.tertiaryContainer.withAlpha(140),
+          borderRadius: BorderRadius.circular(Radii.lg),
+          border: Border.all(color: scheme.tertiary.withAlpha(90)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.sim_card_alert_rounded, color: scheme.tertiary, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text('Is ${c['phone']} still your number?',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Someone signing up says it’s their number now — networks give old '
+            'numbers to new people. If you still use it, say so and it stays yours.',
+            style: TextStyle(fontSize: 12.5, height: 1.4, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton(
+              onPressed: _answering ? null : () => _answerClaim(c, stillMine: true),
+              child: const Text('Yes, it’s still mine'),
+            ),
+            OutlinedButton(
+              onPressed: _answering ? null : () => _answerClaim(c, stillMine: false),
+              child: const Text('No, not any more'),
+            ),
+          ]),
+        ]),
+      ),
+    );
   }
 
   static const String _k2fa = 'profile_2fa_v1';
@@ -694,6 +781,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // The editable identity + password column (left pane on wide screens).
     List<Widget> editBlocks() => [
+          if (_claims.isNotEmpty) _claimCard(scheme),
           const MembershipCard(),
           emailTile,
           const SizedBox(height: 22),

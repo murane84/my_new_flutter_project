@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show File;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 import '../utils/net.dart' as http;
+import '../services/install_id.dart';
 import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:logger/logger.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -47,6 +48,9 @@ class ApiService {
     // Which Aluta this is: the server answers every build in a form it can
     // show (an older one gets the older form or a clear note — compat.py).
     'X-Aluta-Build': ?_clientBuild,
+    // This install's own random id (services/install_id.dart): accounts used
+    // on one install count as one person when people agree on shared things.
+    'X-Aluta-Install': ?InstallId.cached,
   };
 
   static String? _clientBuild;
@@ -791,10 +795,70 @@ class ApiService {
       final body = _tryDecode(response.body);
       final message = body?['detail'] ?? 'Registration failed. Please try again.';
       _logger.w('Register failed: ${response.statusCode} - ${response.body}');
-      return {'success': false, 'message': message};
+      return {
+        'success': false,
+        'message': message,
+        // Another account holds the number now: "This is my number now".
+        'claimable': response.headers['x-phone-claimable'] == '1',
+      };
     } catch (e) {
       _logger.e('Register exception: $e');
       return {'success': false, 'message': 'Network error. Check your connection.'};
+    }
+  }
+
+  /// "This is my number now": a new SIM carries a number another account
+  /// holds. Its holder is asked first; if they say it's still theirs, the
+  /// team decides (server routers/phone_claims.py).
+  Future<Map<String, dynamic>> claimPhone({
+    required String phone,
+    required String email,
+    String? name,
+    String? note,
+  }) async {
+    try {
+      final r = await http.post(
+        Uri.parse('${await _baseUrl}/phone-claims'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'phone': phone, 'email': email, 'name': ?name, 'note': ?note}),
+      );
+      if (r.statusCode >= 200 && r.statusCode < 300) return {'success': true};
+      return {
+        'success': false,
+        'message': _tryDecode(r.body)?['detail'] ?? 'Couldn’t send it. Please try again.',
+      };
+    } catch (_) {
+      return {'success': false, 'message': 'Network error. Check your connection.'};
+    }
+  }
+
+  /// Someone says my number is theirs now: open claims on it.
+  Future<List<Map<String, dynamic>>> myPhoneClaims() async {
+    final token = await _getToken();
+    if (token == null) return const [];
+    try {
+      final r = await http.get(Uri.parse('${await _baseUrl}/users/me/phone-claims'),
+          headers: _authHeaders(token));
+      if (r.statusCode != 200) return const [];
+      final list = (_tryDecode(r.body)?['claims'] as List?) ?? const [];
+      return [for (final c in list) if (c is Map) c.cast<String, dynamic>()];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// "Still mine" (the team decides) or "Not mine any more" (it moves now).
+  Future<bool> answerPhoneClaim(int id, {required bool stillMine, String? note}) async {
+    final token = await _getToken();
+    if (token == null) return false;
+    try {
+      final r = await http.post(
+          Uri.parse('${await _baseUrl}/users/me/phone-claims/$id/answer'),
+          headers: _authHeaders(token),
+          body: jsonEncode({'still_mine': stillMine, 'note': ?note}));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1330,6 +1394,7 @@ class ApiService {
   // GET CURRENT USER
   Future<Map<String, dynamic>> getUserData() async {
     try {
+      await InstallId.load();
       final token = await _getToken();
       if (token == null) throw Exception('No access token found');
 

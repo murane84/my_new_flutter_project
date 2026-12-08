@@ -594,6 +594,9 @@ extension _HomePageHelpers1 on HomePageState {
         // "Being fixed" / "✅ Fixed": straight to that report.
         final fid = '${p['feedback_id'] ?? ''}';
         showAppPopup(context, FeedbackScreen(focusId: fid.isEmpty ? null : fid), avatarFlight: true);
+      case 'phone_claim':
+        // Someone says this account's number is theirs now: answer in Profile.
+        showAppPopup(context, const ProfileScreen(), avatarFlight: true);
       case 'devices':
         // "New sign-in" → the list, to sign it out if it wasn't you.
         showAppPopup(context, const LinkedDevicesScreen(),

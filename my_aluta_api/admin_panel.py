@@ -1155,7 +1155,7 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
     name_adders = db.query(PochiWalletNameUse.user_hash).distinct().count()
     cat_counts = {s: db.query(PochiCategoryName)
                   .filter(PochiCategoryName.status == s).count()
-                  for s in ("pending", "live", "hidden", "banned")}
+                  for s in ("pending", "held", "live", "hidden", "banned")}
 
     return {
         "shared": {
@@ -1553,6 +1553,68 @@ def admin_wallet_name_update(name_id: int, payload: WalletNameUpdateIn,
     return _wallet_name_out(n)
 
 
+# ── "This is my number now" (routers/phone_claims.py) ───────────────────────
+# Someone's new SIM carries a number another account holds. The holder can
+# let it go themselves; when they say it's still theirs (or don't answer),
+# the team decides here.
+
+class PhoneClaimActionIn(BaseModel):
+    action: str  # approve | reject
+
+
+@router.get("/phone-claims")
+def admin_phone_claims(status: Optional[str] = None,
+                       ctx: AdminCtx = Depends(admin_ctx),
+                       db: Session = Depends(get_db)):
+    from models import PhoneClaim, User as _U
+    from routers.phone_claims import claim_out
+    q = db.query(PhoneClaim)
+    if status in ("open", "disputed", "approved", "rejected"):
+        q = q.filter(PhoneClaim.status == status)
+    rows = q.order_by(PhoneClaim.id.desc()).limit(200).all()
+    holders = {u.id: u for u in db.query(_U).filter(
+        _U.id.in_([c.holder_id for c in rows if c.holder_id])).all()} if rows else {}
+    out = []
+    for c in rows:
+        o = claim_out(c)
+        h = holders.get(c.holder_id)
+        o["holder"] = ({"username": h.username, "email": h.email,
+                        "last_seen": _iso(h.last_seen) if getattr(h, "last_seen", None) else None,
+                        "still_has_number": h.phone == c.phone} if h else None)
+        out.append(o)
+    counts = {s: db.query(PhoneClaim).filter(PhoneClaim.status == s).count()
+              for s in ("open", "disputed")}
+    return {"claims": out, "counts": counts}
+
+
+@router.post("/phone-claims/{claim_id}")
+def admin_phone_claim_action(claim_id: int, payload: PhoneClaimActionIn,
+                             ctx: AdminCtx = Depends(admin_ctx),
+                             db: Session = Depends(get_db)):
+    require_full(ctx)
+    from models import PhoneClaim
+    from routers.phone_claims import claim_out, move_number, _notify
+    c = db.get(PhoneClaim, claim_id)
+    if c is None or c.status not in ("open", "disputed"):
+        raise HTTPException(404, "No open claim")
+    if payload.action == "approve":
+        move_number(db, c)
+        if c.holder_id:
+            _notify(c.holder_id, "📱 Your number was moved",
+                    f"{c.phone} now belongs to its new owner. Add your current "
+                    "number in Profile — everything else stays.")
+    elif payload.action == "reject":
+        c.status = "rejected"
+        c.decided_at = _now()
+    else:
+        raise HTTPException(400, "Unknown action")
+    _audit(db, f"phone_claim_{payload.action}", user_id=ctx.user.id,
+           device_id=ctx.device.id, target=c.id, ip=ctx.ip,
+           detail={"phone": c.phone})
+    db.commit()
+    return claim_out(c)
+
+
 # ── Shared category names (My Wallet Diary) ─────────────────────────────────
 # Category names people added, shared by agreement (routers/pochi_categories
 # .py): live once THRESHOLD people added the same name, keywords once
@@ -1596,7 +1658,7 @@ def admin_category_names(q: Optional[str] = None, status: Optional[str] = None,
         like = f"%{q.strip()[:40]}%"
         query = query.filter((PochiCategoryName.sw.ilike(like))
                              | (PochiCategoryName.en.ilike(like)))
-    if status in ("pending", "live", "hidden", "banned"):
+    if status in ("pending", "held", "live", "hidden", "banned"):
         query = query.filter(PochiCategoryName.status == status)
     rows = (query.order_by(PochiCategoryName.reports.desc(),
                            PochiCategoryName.users.desc(),
@@ -1610,7 +1672,7 @@ def admin_category_names(q: Optional[str] = None, status: Optional[str] = None,
             words.setdefault(w.cat_id, []).append(w)
     counts = {s: db.query(PochiCategoryName)
               .filter(PochiCategoryName.status == s).count()
-              for s in ("pending", "live", "hidden", "banned")}
+              for s in ("pending", "held", "live", "hidden", "banned")}
     return {"categories": [_category_out(c, words.get(c.id, [])[:30]) for c in rows],
             "counts": counts, "threshold": THRESHOLD,
             "reports_to_hide": REPORTS_TO_HIDE}
@@ -1735,7 +1797,7 @@ def admin_wallet_formats(ctx: AdminCtx = Depends(admin_ctx),
             "source": (f.source if f is not None else None) or "sms",
             "last_at": _iso(_aware(last)) if last else None,
         })
-    order = {"disagree": 0, "waiting": 1, "learned": 2, "revoked": 3}
+    order = {"held": 0, "disagree": 1, "waiting": 2, "learned": 3, "revoked": 4}
     items.sort(key=lambda x: (order.get(x["status"], 9), -x["people"]))
     return {"formats": items, "agree": AGREE, "days": WINDOW_DAYS,
             "health": _reading_health(db, items)}

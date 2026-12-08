@@ -567,6 +567,8 @@ class _AdminAuditPageState extends State<AdminAuditPage> {
     'category_word_banned': 'Banned a category keyword',
     'category_word_allowed': 'Allowed a category keyword again',
     'blocked_words_set': 'Changed the blocked words',
+    'phone_claim_approve': 'Moved a phone number to its new owner',
+    'phone_claim_reject': 'Turned down a phone number claim',
     'tool_sweep_expired': 'Swept expired files',
     'tool_orphans_purged': 'Freed orphaned files',
     'tool_vacuum': 'Tidied the database',

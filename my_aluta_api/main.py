@@ -62,6 +62,7 @@ from routers import pochi_names as pochi_names_router
 from routers import our_wallet as our_wallet_router
 from routers import wallet_sync as wallet_sync_router
 from routers import pochi_categories as pochi_categories_router
+from routers import phone_claims as phone_claims_router
 from routers import free_music as free_music_router
 from routers import cover_art as cover_art_router
 from routers import e2ee_keys as e2ee_keys_router
@@ -223,6 +224,7 @@ app.include_router(our_wallet_router.router)
 # (the key comes from the backup recovery key, never sent here).
 app.include_router(wallet_sync_router.router)
 app.include_router(pochi_categories_router.router)
+app.include_router(phone_claims_router.router)
 # "Free music": search songs that are legally free to download (Jamendo CC +
 # Internet Archive CC / public domain). JAMENDO_CLIENT_ID enables Jamendo.
 app.include_router(free_music_router.router)
@@ -411,6 +413,26 @@ def ensure_media_schema():
 
 
 ensure_media_schema()
+
+
+# ✅ Every account's current number bound to its email (phone_binding.py):
+#    the first boot binds them all; later boots only any set before. Cheap.
+def bind_phone_numbers():
+    from database import SessionLocal
+    import phone_binding
+    db = SessionLocal()
+    try:
+        n = phone_binding.backfill(db)
+        if n:
+            print(f"✅ bound {n} phone numbers to their emails")
+    except Exception as e:  # noqa: BLE001
+        db.rollback()
+        print(f"⚠️ bind_phone_numbers failed: {e}")
+    finally:
+        db.close()
+
+
+bind_phone_numbers()
 
 
 # ✅ One-time backfill: fold every existing 1:1 message pair into a DM
@@ -607,6 +629,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # "That number is already registered" → the app offers a claim.
+    expose_headers=["X-Phone-Claimable"],
 )
 
 

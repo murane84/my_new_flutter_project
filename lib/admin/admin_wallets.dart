@@ -241,7 +241,8 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
                   value: _n(cats, 'live'),
                   icon: Icons.category_rounded,
                   accent: const Color(0xFF00897B),
-                  hint: '${_n(cats, 'pending')} waiting for 5 · '
+                  hint: '${_n(cats, 'held')} held for you · '
+                      '${_n(cats, 'pending')} waiting for 5 · '
                       '${_n(cats, 'hidden')} hidden · tap to manage',
                   onTap: widget.onOpenCategories),
             ]),

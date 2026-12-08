@@ -686,7 +686,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    // Wide: the card's buttons sit top right, by the status.
+                    LayoutBuilder(builder: (context, cons) => Row(
                       children: [
                         Container(
                           width: 36,
@@ -723,6 +724,10 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                             ],
                           ),
                         ),
+                        if (cons.maxWidth >= _actionsTopAt) ...[
+                          _cardActions(p, f, reply),
+                          const SizedBox(width: 12),
+                        ],
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
@@ -737,7 +742,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                                   fontWeight: FontWeight.w800)),
                         ),
                       ],
-                    ),
+                    )),
                     const SizedBox(height: 12),
                     // The message in a quiet inset well.
                     Container(
@@ -805,40 +810,17 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    LayoutBuilder(builder: (context, cons) {
-                      final actions = Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          // A problem: copy it for Claude first (pasted into
-                          // the conversation, it's fixed there).
-                          if (f['kind'] == 'problem')
-                            _action(p, 'Copy for Claude', Icons.content_copy_rounded,
-                                const Color(0xFF7C4DFF),
-                                primary: true, onTap: () => _copyForClaude([f])),
-                          _action(p, reply.isEmpty ? 'Reply' : 'Edit reply',
-                              Icons.reply_rounded, kAdminRed,
-                              primary: f['kind'] != 'problem', onTap: () => _reply(f)),
-                          if (f['kind'] != 'problem')
-                            _action(p, 'Copy for Claude', Icons.content_copy_rounded,
-                                const Color(0xFF7C4DFF),
-                                onTap: () => _copyForClaude([f])),
-                        ],
-                      );
-                      // Wide: the buttons and the status line share one row
-                      // (less height per report); narrow: one under the other.
-                      if (cons.maxWidth >= 900) {
-                        return Row(children: [
-                          actions,
-                          const SizedBox(width: 20),
-                          Expanded(child: _statusTrack(p, f, status)),
-                        ]);
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [actions, const SizedBox(height: 8), _statusTrack(p, f, status)],
-                      );
-                    }),
+                    // Narrow: the buttons above the status line (wide: top right).
+                    LayoutBuilder(builder: (context, cons) => cons.maxWidth >= _actionsTopAt
+                        ? _statusTrack(p, f, status)
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Align(alignment: Alignment.centerLeft, child: _cardActions(p, f, reply)),
+                              const SizedBox(height: 8),
+                              _statusTrack(p, f, status),
+                            ],
+                          )),
                   ],
                 ),
               ),
@@ -847,6 +829,27 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
       ),
     );
   }
+
+  /// From this card width the buttons sit top right, on the title row.
+  static const double _actionsTopAt = 640;
+
+  /// Copy for Claude (first, on a problem) and Reply / Edit reply.
+  Widget _cardActions(AdminPalette p, Map<String, dynamic> f, String reply) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          // A problem: copy it for Claude first (pasted into the
+          // conversation, it's fixed there).
+          if (f['kind'] == 'problem')
+            _action(p, 'Copy for Claude', Icons.content_copy_rounded, const Color(0xFF7C4DFF),
+                primary: true, onTap: () => _copyForClaude([f])),
+          _action(p, reply.isEmpty ? 'Reply' : 'Edit reply', Icons.reply_rounded, kAdminRed,
+              primary: f['kind'] != 'problem', onTap: () => _reply(f)),
+          if (f['kind'] != 'problem')
+            _action(p, 'Copy for Claude', Icons.content_copy_rounded, const Color(0xFF7C4DFF),
+                onTap: () => _copyForClaude([f])),
+        ],
+      );
 
   Widget _action(AdminPalette p, String label, IconData icon, Color c,
       {bool primary = false, required VoidCallback onTap}) {

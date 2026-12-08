@@ -212,6 +212,7 @@ class _OurWalletViewState extends State<OurWalletView> {
           _hidden = pochi.store.hideAmounts;
           _hideKnown = true;
         });
+        _mirrorDebts();
       }
     });
     _load();
@@ -274,6 +275,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         _error = null;
         _loading = false;
       });
+      _mirrorDebts();
       _offerPrefill();
     } on WalletApiError catch (e) {
       if (!mounted || seq != _loadSeq) return;
@@ -406,6 +408,26 @@ class _OurWalletViewState extends State<OurWalletView> {
         children: children,
       ),
     );
+  }
+
+  /// What I owe this wallet's pot, and what it owes me — only what was
+  /// agreed (a loan counts once its member gives the ✓) — kept in My
+  /// Wallet Diary's Debts & loans, so it's there with everything else. It
+  /// follows this wallet: a repayment recorded here lowers it, and at
+  /// nothing it's settled. Not while some entries can't be opened on this
+  /// device (the figure would be short).
+  void _mirrorDebts() {
+    final me = _me;
+    if (me == null || _state?['am_in'] != true || _totals.locked > 0) return;
+    final place = switch (widget.kind) {
+      'space' => 'Our Space',
+      _ => widget.placeTitle?.isNotEmpty == true ? widget.placeTitle! : 'Our Wallet',
+    };
+    final key = '${widget.kind}:${widget.ref}';
+    pochi.store.syncSharedDebt(
+        key: key, person: '$place (pot)', iOwe: true, outstanding: _totals.owesPot[me] ?? 0);
+    pochi.store.syncSharedDebt(
+        key: key, person: '$place (pot)', iOwe: false, outstanding: _totals.potOwes[me] ?? 0);
   }
 
   /// Where a "Report a problem" comes from — labels and ids only, never

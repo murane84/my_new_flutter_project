@@ -4,10 +4,12 @@ import 'package:pochi/pochi.dart' as pochi;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../screens/api_service.dart';
+import '../screens/backup_screen.dart';
 import '../screens/feedback_screen.dart';
 import '../screens/wallet_report_sheet.dart';
 import '../utils/popup_shell.dart';
 import '../screens/stories/camera_capture.dart' show capturePhoto;
+import 'auto_backup.dart';
 import 'device_report.dart';
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
@@ -63,7 +65,17 @@ pochi.PochiHost myWalletHost(int uid,
       },
       // Signed out earlier on this phone? Its Wallet Diary was locked away
       // then — open it and put it back before it loads.
-      beforeOpen: () => WalletVault.restore(uid),
+      beforeOpen: () async {
+        await WalletVault.restore(uid);
+        // The server backup kept up to date as the money changes (daily).
+        AutoBackup.start();
+      },
+      // Its encrypted backup, on Wallet Settings: whether it runs here and
+      // when it last did; tapped → Aluta's Backup page.
+      backupState: AutoBackup.state,
+      openBackup: (c) async {
+        await showAppPopup<void>(c, const BackupScreen());
+      },
       // "Scan receipt" and statement PDFs on Windows and Android (read on
       // this device by the system's own text recognition).
       receipts: alutaReceiptReader(),

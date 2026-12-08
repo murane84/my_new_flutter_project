@@ -1711,8 +1711,11 @@ def _claude_text(fp: str, source: str, groups: list, rows: list) -> str:
         apps[k] = apps.get(k, 0) + 1
     last = max((_aware(r.created_at) for r in rows), default=None)
     first = min((_aware(r.created_at) for r in rows), default=None)
-    kind = "receipt (photo / PDF, read by on-device text recognition)" \
-        if source == "receipt" else "money SMS"
+    kind = {
+        "receipt": "receipt (photo / PDF, read by on-device text recognition)",
+        "statement": "bank statement PDF (rows read from the page layout; "
+                     "web: pdf.js text, Android/Windows: on-device text recognition)",
+    }.get(source, "money SMS")
     out = [
         "Aluta Wallet Diary — a format it can't read yet",
         f"Fingerprint: {fp} · Source: {kind}",
@@ -1727,6 +1730,22 @@ def _claude_text(fp: str, source: str, groups: list, rows: list) -> str:
     for i, g in enumerate(groups, 1):
         out += ["", f"--- shape {i} ({g['count']} report{'s' if g['count'] != 1 else ''}) ---",
                 g["shape"]]
+    if source == "statement":
+        out += [
+            "",
+            "Each shape says what went wrong (serial numbers missing, totals that",
+            "don't match, balances that don't follow), then the lines that look like",
+            "a row but weren't read, then a few rows that were (the layout).",
+            "",
+            "Please teach the statement reader this layout (D:\\CoinDiary:",
+            "web/statement.js readStatement and coin_core statement_items.dart —",
+            "keep the two in step; statement_reader.dart for grouping charges and",
+            "naming who was paid). Add a test made from the shape with realistic",
+            "made-up values (test/statement_test.dart; tool/check_ocr_statement.js",
+            "must still say SAME RESULT), then audit, and tell me what to release",
+            "(Coin Diary and Aluta) and a short reply for the people who reported it.",
+        ]
+        return "\n".join(out)
     out += [
         "",
         "Please teach coin_core to read this format (D:\\CoinDiary: sms_patterns /",

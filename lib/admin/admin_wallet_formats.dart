@@ -61,6 +61,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
             stat('Receipts not read · 7 days', '${n('receipt', 'week')}'),
             stat('Messages not read · 30 days', '${n('sms', 'month')}'),
             stat('Receipts not read · 30 days', '${n('receipt', 'month')}'),
+            stat('Statements not fully read · 30 days', '${n('statement', 'month')}'),
             stat('Different formats · 30 days', '${h['formats_reported'] ?? 0}'),
             stat('Learned (in everyone’s app)', '${h['learned'] ?? 0}'),
             stat('Waiting · disagree', '${h['waiting'] ?? 0} · ${h['disagree'] ?? 0}'),
@@ -77,7 +78,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                   child: Row(children: [
-                    Icon(t['source'] == 'receipt' ? Icons.receipt_long_rounded : Icons.sms_rounded,
+                    Icon(_sourceIcon(t['source']),
                         size: 16, color: p.muted),
                     const SizedBox(width: 8),
                     Expanded(
@@ -95,6 +96,18 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
       ),
     );
   }
+
+  /// What a report came from: a money SMS, a receipt, a bank statement.
+  static IconData _sourceIcon(Object? source) => switch (source) {
+        'receipt' => Icons.receipt_long_rounded,
+        'statement' => Icons.account_balance_rounded,
+        _ => Icons.sms_rounded,
+      };
+  static String _sourceName(Object? source) => switch (source) {
+        'receipt' => 'Receipt',
+        'statement' => 'Statement',
+        _ => 'Message',
+      };
 
   static String _short(Object? iso) {
     final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
@@ -128,7 +141,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
       builder: (ctx) {
         final p = ctx.adm;
         return AlertDialog(
-          title: Text('Format $fp · ${d['source'] == 'receipt' ? 'receipt' : 'SMS'}'),
+          title: Text('Format $fp · ${_sourceName(d['source']).toLowerCase()}'),
           content: SizedBox(
             width: 640,
             child: SingleChildScrollView(
@@ -325,9 +338,9 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: AdminSection(
-                title: '${r['source'] == 'receipt' ? 'Receipt' : 'Message'} · ${r['fp']}',
+                title: '${_sourceName(r['source'])} · ${r['fp']}',
                 subtitle: '${r['people'] ?? 0} people · last ${r['last_at'] ?? '—'}',
-                icon: r['source'] == 'receipt' ? Icons.receipt_long_rounded : Icons.sms_rounded,
+                icon: _sourceIcon(r['source']),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Builder(builder: (_) {
                     final (label, color) = _status('${r['status']}');

@@ -278,11 +278,13 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
       for (final f in list) ...[_claudeEntry(f), ''],
       'Code: Aluta at D:\\new_flutter_project_fixed (Flutter app in lib/, admin in',
       'lib/admin, server in my_aluta_api); the Wallet Diary at D:\\CoinDiary',
-      '(packages/pochi for its screens, packages/coin_core for reading messages',
-      'and receipts).',
+      '(packages/pochi for its screens, packages/coin_core for reading messages,',
+      'receipts and statements).',
       if (formats > 0)
         'Reports whose "Where" starts with "unread format" are formats the Wallet '
-            'Diary can\'t read: their redacted shapes are under Admin → Wallet formats.',
+            'Diary can\'t read: their redacted shapes are under Admin → Wallet formats. '
+            '"unread format · statement" is a bank statement whose rows weren\'t all read '
+            '(web/statement.js and coin_core statement_items.dart read the rows).',
       'Please find the cause of each, fix it (with a test where it fits), audit,',
       'and tell me what to release and a short reply for each person (I send it when I mark it Done).',
     ].join('\n');

@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../screens/api_service.dart';
 import 'biometric_service.dart';
 
 /// A second lock on the Wallet Diary: fingerprint / face / device PIN /
@@ -7,11 +10,14 @@ import 'biometric_service.dart';
 /// Diary, shows anything, the same check that opens Our Space. A phone
 /// picked up while Aluta is open can't slip into someone's money.
 ///
-/// * On only while quick unlock (the app's fingerprint sign-in) is on, like
-///   Our Space, so nobody without a device lock is ever locked out.
+/// * With quick unlock on (the app's fingerprint sign-in) it's the device
+///   check; without it — no phone lock, quick unlock off, or the web app —
+///   it's the Aluta account password, checked by the server.
 /// * One unlock covers every wallet while one stays on screen, and for
 ///   [grace] after leaving it (hopping to a chat and back doesn't ask again).
-/// * Everything locks again the moment Aluta goes to the background.
+/// * On a phone everything locks again the moment Aluta goes to the
+///   background. On the web and the computer apps, a tab switch or a
+///   minimise is everyday: it locks when away longer than [grace].
 /// * Our Wallet Diary inside Our Space isn't asked again: opening the Space
 ///   already asked.
 class WalletLock with WidgetsBindingObserver {
@@ -29,9 +35,10 @@ class WalletLock with WidgetsBindingObserver {
   bool _observing = false;
   Future<bool>? _asking;
 
-  /// The last answer to "is the lock on?" (null until first asked), so a
-  /// cover can draw its first frame without waiting.
-  bool? requiredCached;
+  /// The last answer to "fingerprint / PIN (true) or password (false)?",
+  /// null until first asked, so a cover can draw its first frame and say
+  /// the right thing without waiting.
+  bool? usesDeviceCached;
 
   void _observe() {
     if (_observing) return;
@@ -46,19 +53,26 @@ class WalletLock with WidgetsBindingObserver {
       (_visible > 0 ||
           (_openUntil != null && DateTime.now().isBefore(_openUntil!)));
 
-  Future<bool> isRequired() async {
+  /// Fingerprint / face / phone PIN (quick unlock on, a device that can),
+  /// or else the account password.
+  Future<bool> usesDevice() async {
     _observe();
-    final r = await BiometricService.instance.isEnabled();
-    requiredCached = r;
+    final r = await BiometricService.instance.isEnabled() &&
+        await BiometricService.instance.isAvailable();
+    usesDeviceCached = r;
     return r;
   }
 
-  /// True when the wallet may show: the lock is off, already open, or the
-  /// person just passed the check. One prompt at a time.
-  Future<bool> ensureUnlocked([String reason = 'Open Wallet Diary']) async {
-    if (!await isRequired() || isOpen) return true;
-    final ask = _asking ??= BiometricService.instance
-        .authenticate(reason)
+  /// True when the wallet may show: already open, or the person just passed
+  /// the check. One prompt at a time. [context] shows the password box.
+  Future<bool> ensureUnlocked(BuildContext context,
+      [String reason = 'Open Wallet Diary']) async {
+    if (isOpen) return true;
+    final device = await usesDevice();
+    if (!context.mounted) return false;
+    final ask = _asking ??= (device
+            ? BiometricService.instance.authenticate(reason)
+            : _askPassword(context, reason))
         .whenComplete(() => _asking = null);
     final ok = await ask;
     if (ok) {
@@ -90,6 +104,15 @@ class WalletLock with WidgetsBindingObserver {
     if (_visible == 0 && _open) _openUntil = DateTime.now().add(grace);
   }
 
+  static Future<bool> _askPassword(BuildContext context, String reason) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PasswordCheck(reason: reason),
+    );
+    return ok == true;
+  }
+
   void relock() {
     if (!_open && _openUntil == null) return;
     _open = false;
@@ -97,13 +120,28 @@ class WalletLock with WidgetsBindingObserver {
     epoch.value++;
   }
 
+  DateTime? _awayAt;
+
+  static bool get _phone =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // `inactive` also fires for the fingerprint sheet itself; only a real
-    // trip to the background locks.
+    // trip to the background counts.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      relock();
+      if (_phone) {
+        relock();
+      } else {
+        _awayAt ??= DateTime.now();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      final away = _awayAt;
+      _awayAt = null;
+      if (away != null && DateTime.now().difference(away) > grace) relock();
     }
   }
 }
@@ -131,7 +169,8 @@ class WalletGate extends StatefulWidget {
 
 class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   final _lock = WalletLock.instance;
-  bool? _required = WalletLock.instance.requiredCached;
+  bool? _device = WalletLock.instance.usesDeviceCached;
+  bool _checked = false;
   bool _wasAway = false;
   bool _shown = false;
 
@@ -149,10 +188,13 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   }
 
   Future<void> _check() async {
-    final r = await _lock.isRequired();
+    final d = await _lock.usesDevice();
     if (!mounted) return;
-    if (r != _required) setState(() => _required = r);
-    if (r && !_lock.isOpen && widget.prompt) {
+    setState(() {
+      _device = d;
+      _checked = true;
+    });
+    if (!_lock.isOpen && widget.prompt) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
     }
   }
@@ -160,7 +202,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
   Future<void> _ask() async {
     if (!mounted || _lock.isOpen) return;
     if (ModalRoute.of(context)?.isCurrent == false) return; // something's over it
-    await _lock.ensureUnlocked(widget.reason);
+    await _lock.ensureUnlocked(context, widget.reason);
   }
 
   @override
@@ -172,7 +214,8 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
       // Back from the background (not from the fingerprint sheet itself,
       // which only passes through `inactive`).
       _wasAway = false;
-      if (widget.prompt && _required == true) _ask();
+      // After WalletLock has decided whether this trip locked it.
+      if (widget.prompt) Future.microtask(_ask);
     }
   }
 
@@ -186,9 +229,9 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final r = _required;
-    if (r == null) return const SizedBox.expand();
-    final locked = r && !_lock.isOpen;
+    final locked = !_lock.isOpen;
+    // Not open and not yet sure which check: nothing for a moment.
+    if (locked && !_checked && _device == null) return const SizedBox.expand();
     if (!locked) _shown = true;
     // Never shown yet: not even built, so nothing in it (a shared receipt
     // waiting to be read) starts before the unlock. Shown before and locked
@@ -231,13 +274,18 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
                       .titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text('Your fingerprint, face or phone PIN opens it.',
+              Text(
+                  _device == true
+                      ? 'Your fingerprint, face or phone PIN opens it.'
+                      : 'Your Aluta password opens it.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: scheme.onSurfaceVariant)),
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: _ask,
-                icon: const Icon(Icons.fingerprint_rounded),
+                icon: Icon(_device == true
+                    ? Icons.fingerprint_rounded
+                    : Icons.password_rounded),
                 label: const Text('Unlock'),
               ),
               if (widget.onBack != null) ...[
@@ -248,6 +296,106 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The password box for the wallet lock: checked by the server, wrong
+/// tries say so here (and are limited there).
+class _PasswordCheck extends StatefulWidget {
+  final String reason;
+  const _PasswordCheck({required this.reason});
+
+  @override
+  State<_PasswordCheck> createState() => _PasswordCheckState();
+}
+
+class _PasswordCheckState extends State<_PasswordCheck> {
+  final _ctrl = TextEditingController();
+  bool _busy = false;
+  bool _hide = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pw = _ctrl.text;
+    if (pw.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await ApiService().confirmPassword(pw);
+    if (!mounted) return;
+    if (r['success'] == true) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = '${r['message'] ?? "That password isn't right."}';
+      _ctrl.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      icon: const Icon(Icons.lock_rounded),
+      title: Text(widget.reason),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(kIsWeb
+                ? 'Enter your Aluta password.'
+                : 'Enter your Aluta password. (Turn on quick unlock in '
+                    'Profile to use your fingerprint or phone PIN instead.)'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              obscureText: _hide,
+              enabled: !_busy,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: 'Password',
+                errorText: _error,
+                errorMaxLines: 3,
+                suffixIcon: IconButton(
+                  tooltip: _hide ? 'Show' : 'Hide',
+                  icon: Icon(_hide
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded),
+                  onPressed: () => setState(() => _hide = !_hide),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Unlock'),
+        ),
+      ],
     );
   }
 }

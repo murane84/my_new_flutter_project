@@ -89,7 +89,9 @@ Future<void> openSpaceWallet(BuildContext context, int spaceId,
 /// Asks for the wallet lock first (from inside Our Space it isn't asked).
 Future<void> openPairWallet(BuildContext context, int friendId,
     {String? name, WalletEntryPrefill? prefill}) async {
-  if (!await WalletLock.instance.ensureUnlocked('Open Our Wallet Diary')) return;
+  if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
+    return;
+  }
   if (!context.mounted) return;
   await showAppPopup(
     context,
@@ -116,7 +118,9 @@ Future<void> openPairWallet(BuildContext context, int friendId,
 /// notification). Our Space shows [OurWalletView] inside its section panel.
 Future<void> openGroupWallet(BuildContext context, int cid,
     {String? groupTitle, WalletEntryPrefill? prefill}) async {
-  if (!await WalletLock.instance.ensureUnlocked('Open Our Wallet Diary')) return;
+  if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
+    return;
+  }
   if (!context.mounted) return;
   await showAppPopup(
     context,

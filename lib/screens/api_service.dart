@@ -293,6 +293,36 @@ class ApiService {
     }
   }
 
+  /// The account password, checked by the server while signed in (the
+  /// Wallet Diary lock without a phone lock, and on the web). Changes
+  /// nothing. {success} or {success: false, message}.
+  Future<Map<String, dynamic>> confirmPassword(String password) async {
+    try {
+      final t = await _getToken();
+      if (t == null) {
+        return {'success': false, 'message': 'Please sign in again.'};
+      }
+      final resp = await http.post(
+        Uri.parse('${await _baseUrl}/auth/confirm-password'),
+        headers: _authHeaders(t),
+        body: jsonEncode({'password': password}),
+      );
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return {'success': true};
+      }
+      final body = _tryDecode(resp.body);
+      return {
+        'success': false,
+        'message': body?['detail'] ?? "That password isn't right.",
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'No connection. The password is checked online — try again when you’re connected.',
+      };
+    }
+  }
+
   /// Ask the backend to email a password-reset code. Always resolves to a
   /// generic success (the server never reveals whether the email exists).
   Future<Map<String, dynamic>> requestEmailResetCode(String email) async {

@@ -546,6 +546,37 @@ def twofa_disable(
     return {"message": "Two-factor disabled", "enabled": False}
 
 
+class PasswordConfirm(BaseModel):
+    password: str
+
+
+# Wrong tries per account for /confirm-password (in memory, per server):
+# 5 in 10 minutes, then a wait — the password can't be guessed through it.
+_confirm_fails: dict = {}
+
+
+@router.post("/confirm-password")
+def confirm_password(
+    payload: PasswordConfirm,
+    current_user: User = Depends(get_current_user),
+):
+    """Prove it's still you, already signed in: the Wallet Diary lock's
+    check when the device has no fingerprint / phone lock in use (and on the
+    web app). Nothing changes; it only answers yes or no."""
+    import time
+    now = time.time()
+    fails = [t for t in _confirm_fails.get(current_user.id, []) if now - t < 600]
+    if len(fails) >= 5:
+        raise HTTPException(status_code=429,
+                            detail="Too many tries. Wait a few minutes and try again.")
+    if not verify_password((payload.password or "")[:256], current_user.hashed_password):
+        fails.append(now)
+        _confirm_fails[current_user.id] = fails
+        raise HTTPException(status_code=400, detail="That password isn't right.")
+    _confirm_fails.pop(current_user.id, None)
+    return {"ok": True}
+
+
 @router.post("/password-reset")
 def password_reset(payload: PasswordReset, db: Session = Depends(get_db)):
     """Reset a forgotten password by proving a current authenticator code.

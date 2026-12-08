@@ -8,6 +8,7 @@ import 'package:pochi/pochi.dart' as pochi;
 import '../screens/token_helper.dart' show mediaAuthHeaders;
 import 'media_store.dart';
 import 'receipt_reader.dart';
+import 'wallet_lock.dart';
 
 /// "Send to Wallet Diary" from a chat message (DM or group) or an Our Space
 /// moment, and anything else that hands money paperwork to My Wallet Diary.
@@ -49,7 +50,8 @@ class WalletForward {
       if (b == null || _kind(b.take(16).toList()) == null || _kind(b.take(16).toList()) == 'pdf') {
         return false;
       }
-      if (!pochi.Pochi.scanPhotoBytes(b, 'receipt.jpg')) return false;
+      // Read once the Wallet Diary is unlocked (it asks as it opens).
+      WalletLock.instance.whenOpen(() => pochi.Pochi.scanPhotoBytes(b, 'receipt.jpg'));
       showWallet?.call();
       return true;
     }
@@ -75,7 +77,7 @@ class WalletForward {
   static void text(String text) {
     final t = text.trim();
     if (t.isEmpty || !ready) return;
-    pochi.Pochi.readSharedText(t);
+    WalletLock.instance.whenOpen(() => pochi.Pochi.readSharedText(t));
     showWallet?.call();
   }
 
@@ -98,7 +100,7 @@ class WalletForward {
         '${dir.path}${sep}forwarded_${DateTime.now().microsecondsSinceEpoch}.$ext');
     await f.copy(out.path);
     if (!offerSharedReceipts([out.path])) return false;
-    pochi.Pochi.scanShared();
+    WalletLock.instance.whenOpen(pochi.Pochi.scanShared);
     showWallet?.call();
     return true;
   }

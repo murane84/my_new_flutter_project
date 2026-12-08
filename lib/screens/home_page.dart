@@ -3979,7 +3979,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // there before it's recorded).
     if (t.wallet && offerSharedReceipts(paths)) {
       _openLayerFresh('pochi');
-      pochi.Pochi.scanShared();
+      WalletLock.instance.whenOpen(pochi.Pochi.scanShared);
     }
   }
 
@@ -4425,7 +4425,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
     pochi.Pochi.flush(); // a look change still waiting goes in first
-    WalletLock.instance.relock();
+    WalletLock.instance.forget();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.
@@ -5242,7 +5242,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
     pochi.Pochi.flush(); // a look change still waiting goes in first
-    WalletLock.instance.relock();
+    WalletLock.instance.forget();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
     // server), drafts and music place — locked the same way.

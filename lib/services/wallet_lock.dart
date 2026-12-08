@@ -79,8 +79,34 @@ class WalletLock with WidgetsBindingObserver {
       _open = true;
       _openUntil = DateTime.now().add(grace);
       epoch.value++;
+      _opened();
     }
     return ok;
+  }
+
+  final List<VoidCallback> _whenOpen = [];
+
+  /// Run [f] now if the wallet is open, else right after the next unlock:
+  /// a receipt or money text handed to the Wallet Diary is read only once
+  /// it's open (a Diary kept, hidden, under the lock would otherwise start
+  /// reading it on top of the locked page).
+  void whenOpen(VoidCallback f) {
+    if (isOpen) {
+      f();
+    } else {
+      _whenOpen.add(f);
+    }
+  }
+
+  void _opened() {
+    if (_whenOpen.isEmpty) return;
+    final run = List<VoidCallback>.of(_whenOpen);
+    _whenOpen.clear();
+    for (final f in run) {
+      try {
+        f();
+      } catch (_) {}
+    }
   }
 
   /// The launch lock just passed: a wallet opened straight away (a receipt
@@ -90,6 +116,7 @@ class WalletLock with WidgetsBindingObserver {
     _open = true;
     _openUntil = DateTime.now().add(const Duration(seconds: 30));
     epoch.value++;
+    _opened();
   }
 
   void enter() {
@@ -111,6 +138,12 @@ class WalletLock with WidgetsBindingObserver {
       builder: (_) => _PasswordCheck(reason: reason),
     );
     return ok == true;
+  }
+
+  /// Signing out: locked, and nothing waiting to be read.
+  void forget() {
+    _whenOpen.clear();
+    relock();
   }
 
   void relock() {
@@ -185,6 +218,15 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(WalletGate old) {
+    super.didUpdateWidget(old);
+    // The page that was drawn under a swiping finger became the page.
+    if (!old.prompt && widget.prompt && _checked && !_lock.isOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+    }
   }
 
   Future<void> _check() async {

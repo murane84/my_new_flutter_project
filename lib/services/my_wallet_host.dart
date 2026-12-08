@@ -14,6 +14,7 @@ import 'device_report.dart';
 import 'haptics.dart';
 import 'pochi_wallet_names.dart';
 import 'receipt_reader.dart';
+import 'wallet_sync_service.dart';
 import 'wallet_vault.dart';
 import 'native_dictate.dart';
 import 'notif_service.dart' show syncWalletReminders;
@@ -76,6 +77,9 @@ pochi.PochiHost myWalletHost(int uid,
       openBackup: (c) async {
         await showAppPopup<void>(c, const BackupScreen());
       },
+      // The same diary on this account's phone and computers: sealed here
+      // with the backup recovery key, carried by Aluta's server.
+      sync: AlutaWalletSync(),
       // "Scan receipt" and statement PDFs on Windows and Android (read on
       // this device by the system's own text recognition).
       receipts: alutaReceiptReader(),

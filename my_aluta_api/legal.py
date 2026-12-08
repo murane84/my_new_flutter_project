@@ -131,8 +131,10 @@ POLICY_SUMMARY = {
         "turn it off in the Wallet Diary's Settings) shares the layout of a "
         "format you taught — no values — and once 5 people agree, everyone's "
         "app reads it. Your server backup, if you've turned it on, now updates "
-        "by itself after your Wallet Diary changes. Please review and accept "
-        "to continue."
+        "by itself after your Wallet Diary changes, and keeps your Wallet Diary "
+        "the same on your phone and a computer you link by QR — locked with "
+        "your recovery key, so our server can't read it. Please review and "
+        "accept to continue."
     ),
 }
 

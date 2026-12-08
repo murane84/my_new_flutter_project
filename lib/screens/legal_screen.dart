@@ -688,7 +688,13 @@ information. It is a good-faith draft by the developer, not legal advice.
   and not saved or uploaded. When you sign out, it stays on that device locked
   with a key our server keeps for your account, and opens again only when you
   sign back in there; the server never receives the money itself. Deleting your
-  account erases it, and its key, so no locked copy can be opened again. A wallet name you add that isn't in the list shares
+  account erases it, and its key, so no locked copy can be opened again. Where
+  server backup is on, it's also kept the same on your devices (your phone and a
+  computer you link by QR): each change is locked on the device with a key made
+  from your recovery key, and our server only passes the locked changes between
+  your devices and keeps the most recent — it can't read a single amount. Linking
+  a computer by QR gives it your recovery key, inside the same locked hand-over as
+  your chats. A wallet name you add that isn't in the list shares
   only that name, its type and its colour, so others who use it can pick it too;
   who uses which name is kept only as a scrambled code that can't be turned back
   into you.
@@ -798,8 +804,9 @@ falls back to plain text (a friend still on an older Aluta, with no keys, gets
 plain text until they update). Photos, videos, voice notes, files of any size and
 songs (with their titles) are locked on your phone before they're sent, with their
 captions and names — and so is anything inside a secret heart. A backup you keep on our server (optional) is locked on your phone with a
-recovery key only you hold — we can't open it; once on, it updates by itself after
-your Wallet Diary changes, at most once a day. Group chats are sealed with a key
+recovery key only you hold — we can't open it; once on, your phone updates it by
+itself after your Wallet Diary changes, at most once a day, and your Wallet Diary
+is kept the same on your devices the same locked way. Group chats are sealed with a key
 only the members' devices
 hold (someone who joins later can't read what came before, unless the admins let
 new members read earlier messages — then members' phones pass them the older keys,

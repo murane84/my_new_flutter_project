@@ -1,0 +1,94 @@
+"""My Wallet Diary kept the same on an account's devices.
+
+Each device sends what changed in its diary as one sealed blob: AES-GCM on
+the device, with a key derived from the account's backup recovery key —
+which never comes here. This server only keeps the sealed bytes, which of
+the account's devices sent them and when, and hands them to the account's
+other devices. It cannot read a single amount.
+
+POST /pochi/sync            {device, full, blob}  → {seq}
+GET  /pochi/sync?after=N&device=D
+                            the account's changes after N from its other
+                            devices (oldest first, a page at a time)
+                            → {events: [{seq, device, full, blob}], last, more}
+
+Kept short: the newest KEEP changes per account. A device now and then sends
+a full copy (full=true), so one joining later still finds everything within
+what's kept. Deleted with the account (routers/users.py).
+"""
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from auth import get_current_user
+from database import get_db
+from models import User, WalletSyncEvent
+
+router = APIRouter(prefix="/pochi", tags=["My Wallet Diary"])
+
+MAX_BLOB = 6 * 1024 * 1024   # base64 chars: a full copy of a big diary
+KEEP = 600                   # changes kept per account
+PAGE = 50
+
+
+class SyncIn(BaseModel):
+    device: str
+    full: bool = False
+    blob: str
+
+
+def _device(d: str) -> str:
+    d = (d or "").strip()
+    if not d or len(d) > 64 or not all(c.isalnum() or c in "-_" for c in d):
+        raise HTTPException(400, "Unknown device")
+    return d
+
+
+@router.post("/sync")
+def push(payload: SyncIn, db: Session = Depends(get_db),
+         current_user: User = Depends(get_current_user)):
+    device = _device(payload.device)
+    blob = (payload.blob or "").strip()
+    if not blob:
+        raise HTTPException(400, "Nothing to keep")
+    if len(blob) > MAX_BLOB:
+        raise HTTPException(413, "Too large")
+    row = WalletSyncEvent(user_id=current_user.id, device=device,
+                          full=bool(payload.full), blob=blob)
+    db.add(row)
+    db.flush()
+    # The newest KEEP only: older ones go.
+    old = (db.query(WalletSyncEvent.id)
+           .filter(WalletSyncEvent.user_id == current_user.id)
+           .order_by(WalletSyncEvent.id.desc())
+           .offset(KEEP).first())
+    if old is not None:
+        db.query(WalletSyncEvent).filter(
+            WalletSyncEvent.user_id == current_user.id,
+            WalletSyncEvent.id <= old[0]).delete(synchronize_session=False)
+    db.commit()
+    return {"seq": row.id}
+
+
+@router.get("/sync")
+def pull(after: int = Query(0, ge=0), device: str = Query(...),
+         db: Session = Depends(get_db),
+         current_user: User = Depends(get_current_user)):
+    device = _device(device)
+    q = (db.query(WalletSyncEvent)
+         .filter(WalletSyncEvent.user_id == current_user.id,
+                 WalletSyncEvent.id > after)
+         .order_by(WalletSyncEvent.id.asc()))
+    rows = q.limit(PAGE + 1).all()
+    more = len(rows) > PAGE
+    rows = rows[:PAGE]
+    last = rows[-1].id if rows else after
+    return {
+        # Its own changes are skipped (it has them), but still move the cursor.
+        "events": [
+            {"seq": r.id, "device": r.device, "full": bool(r.full), "blob": r.blob}
+            for r in rows if r.device != device
+        ],
+        "last": last,
+        "more": more,
+    }

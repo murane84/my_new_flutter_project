@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:pochi/pochi.dart' as pochi;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -66,6 +67,10 @@ class AutoBackup {
           return;
         }
       }
+      // Phones only: the server keeps one backup, and a computer (whose
+      // chats may be fewer) mustn't replace the phone's. The diary itself
+      // reaches the computer by sync.
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
       final backup = LocalBackupService.instance;
       if (await backup.savedRecoveryKey() == null) return; // not set up here
       await backup.cloudBackupNow();

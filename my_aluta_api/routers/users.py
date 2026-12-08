@@ -342,13 +342,16 @@ def hard_delete_user(db: Session, user: User) -> None:
     # key that locked their Wallet Diary on phones, and what they sent as
     # feedback.
     import our_wallet
-    from models import Feedback, WalletVaultKey, WalletFormatVote
+    from models import Feedback, WalletVaultKey, WalletFormatVote, WalletSyncEvent
     our_wallet.forget_user(db, user.id)
     # Their votes on Wallet Diary formats (shapes only, no values) go too;
     # formats already learned by everyone stay.
     db.query(WalletFormatVote).filter(WalletFormatVote.user_id == user.id).delete(
         synchronize_session=False)
     db.query(WalletVaultKey).filter(WalletVaultKey.user_id == user.id).delete(
+        synchronize_session=False)
+    # Their devices' sealed Wallet Diary changes (unreadable here) go too.
+    db.query(WalletSyncEvent).filter(WalletSyncEvent.user_id == user.id).delete(
         synchronize_session=False)
     db.query(Feedback).filter(Feedback.user_id == user.id).delete(
         synchronize_session=False)

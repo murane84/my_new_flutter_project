@@ -1781,6 +1781,24 @@ class PochiWalletNameUse(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class WalletSyncEvent(Base):
+    """One sealed change of an account's My Wallet Diary, for its other
+    devices (routers/wallet_sync.py). The blob is AES-GCM sealed on the
+    device with a key derived from the account's backup recovery key, which
+    the server never has: it holds only the sealed bytes, which device sent
+    them and when. Kept briefly (the newest ones), deleted with the account.
+    Auto-created by create_all; no ALTER."""
+    __tablename__ = "wallet_sync_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     index=True, nullable=False)
+    device = Column(String(64), nullable=False)
+    full = Column(Boolean, nullable=False, default=False)
+    blob = Column(Text, nullable=False)          # base64 of the sealed bytes
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class WalletVaultKey(Base):
     """The key that locks an account's My Wallet Diary on a phone while
     that account is signed out (GET /pochi/vault-key). The locked money

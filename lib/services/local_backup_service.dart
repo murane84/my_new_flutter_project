@@ -285,6 +285,11 @@ class LocalBackupService {
   Future<void> _saveRecoveryKey(List<int> key) async =>
       _secure.write(await _slot(), formatRecoveryKey(key));
 
+  /// The recovery key handed over by the account's phone when this device
+  /// was linked by QR: My Wallet Diary syncs here with it, and server backup
+  /// is set up here too.
+  Future<void> adoptRecoveryKey(List<int> key) => _saveRecoveryKey(key);
+
   Future<void> forgetRecoveryKey() async => _secure.delete(await _slot());
 
   Future<Map<String, String>?> _auth() async {

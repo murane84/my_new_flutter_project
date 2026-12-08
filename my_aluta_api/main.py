@@ -60,6 +60,7 @@ from routers import feedback as feedback_router
 from routers import wallet_formats as wallet_formats_router
 from routers import pochi_names as pochi_names_router
 from routers import our_wallet as our_wallet_router
+from routers import wallet_sync as wallet_sync_router
 from routers import free_music as free_music_router
 from routers import cover_art as cover_art_router
 from routers import e2ee_keys as e2ee_keys_router
@@ -217,6 +218,9 @@ app.include_router(pochi_names_router.router)
 # Our Wallet Diary: a group's or Our Space's shared money record, kept apart
 # from chat (sealed entries, all-yes join votes). our_wallet.py has the rules.
 app.include_router(our_wallet_router.router)
+# My Wallet Diary kept the same on an account's devices: sealed changes only
+# (the key comes from the backup recovery key, never sent here).
+app.include_router(wallet_sync_router.router)
 # "Free music": search songs that are legally free to download (Jamendo CC +
 # Internet Archive CC / public domain). JAMENDO_CLIENT_ID enables Jamendo.
 app.include_router(free_music_router.router)

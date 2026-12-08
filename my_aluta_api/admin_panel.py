@@ -1081,7 +1081,7 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
     import compat
     from models import (AppInstall, OurWallet, OurWalletEntry,
                         OurWalletJoinRequest, OurWalletMember, PochiWalletName,
-                        PochiWalletNameUse)
+                        PochiWalletNameUse, PochiCategoryName)
     now = _now()
     on = db.query(OurWallet).filter(OurWallet.enabled.is_(True))
     groups_on = on.filter(OurWallet.kind == "group").count()
@@ -1153,6 +1153,9 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
     names_hidden = db.query(PochiWalletName).filter(
         PochiWalletName.hidden.is_(True)).count()
     name_adders = db.query(PochiWalletNameUse.user_hash).distinct().count()
+    cat_counts = {s: db.query(PochiCategoryName)
+                  .filter(PochiCategoryName.status == s).count()
+                  for s in ("pending", "live", "hidden", "banned")}
 
     return {
         "shared": {
@@ -1178,6 +1181,7 @@ def metrics_wallets(ctx: AdminCtx = Depends(admin_ctx),
         "reports": reports,
         "names": {"total": names_total, "hidden": names_hidden,
                   "people_adding": name_adders},
+        "categories": cat_counts,
         "generated_at": _iso(now),
         "note": ("Counts only — amounts and notes are locked on people's "
                  "phones, and My Wallet Diary itself stays on each device."),

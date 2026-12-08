@@ -174,6 +174,7 @@ class _AdminShellState extends State<AdminShell> {
         'wallet_formats' => const AdminWalletFormatsPage(),
         'wallets' => AdminWalletsPage(
             onOpenNames: () => _go('wallet_names'),
+            onOpenCategories: () => _go('category_names'),
             onOpenReports: () {
               setState(() => _feedbackArea = 'wallet');
               _go('feedback');

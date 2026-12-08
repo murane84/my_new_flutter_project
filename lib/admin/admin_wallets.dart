@@ -8,8 +8,10 @@ import 'admin_widgets.dart';
 /// Diary itself stays on each device — so this shows how much it's used,
 /// never what's in it.
 class AdminWalletsPage extends StatefulWidget {
-  const AdminWalletsPage({super.key, this.onOpenNames, this.onOpenReports});
+  const AdminWalletsPage(
+      {super.key, this.onOpenNames, this.onOpenCategories, this.onOpenReports});
   final VoidCallback? onOpenNames;
+  final VoidCallback? onOpenCategories;
   /// Feedback, filtered to Wallet Diary's "Report a problem".
   final VoidCallback? onOpenReports;
 
@@ -58,6 +60,7 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
     final ticks = (entries['ticks'] as Map?) ?? const {};
     final req = (m?['requests_30d'] as Map?) ?? const {};
     final names = (m?['names'] as Map?) ?? const {};
+    final cats = (m?['categories'] as Map?) ?? const {};
     final reports = (m?['reports'] as Map?) ?? const {};
     final days = ((entries['days'] as List?) ?? const [])
         .whereType<Map>()
@@ -215,8 +218,9 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
           const SizedBox(height: 12),
           AdminSection(
             title: 'My Wallet Diary',
-            subtitle: 'Kept on each person’s device — the server only sees the '
-                'wallet names people add for others to pick',
+            subtitle: 'Kept on each person’s device — the server sees only the '
+                'wallet and category names people offer for others to pick, '
+                'and sealed sync changes it can’t open',
             icon: Icons.account_balance_wallet_outlined,
             child: AdminStatGrid(children: [
               AdminStat(
@@ -232,6 +236,14 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
                   icon: Icons.person_add_rounded,
                   accent: const Color(0xFF2979FF),
                   hint: 'Counted, never named'),
+              AdminStat(
+                  label: 'Category names shared',
+                  value: _n(cats, 'live'),
+                  icon: Icons.category_rounded,
+                  accent: const Color(0xFF00897B),
+                  hint: '${_n(cats, 'pending')} waiting for 5 · '
+                      '${_n(cats, 'hidden')} hidden · tap to manage',
+                  onTap: widget.onOpenCategories),
             ]),
           ),
           const SizedBox(height: 10),

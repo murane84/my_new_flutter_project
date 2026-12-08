@@ -17,7 +17,7 @@ To publish an update:
 """
 
 # Bump this (and the date) whenever the policy or terms materially change.
-CURRENT_POLICY_VERSION = 12
+CURRENT_POLICY_VERSION = 13
 POLICY_EFFECTIVE_DATE = "8 December 2026"
 
 # The docs are served by the API itself (see main.py), so the client only needs
@@ -130,12 +130,20 @@ POLICY_SUMMARY = {
         "your phone first. \"Help the app learn new formats\" (on unless you "
         "turn it off in the Wallet Diary's Settings) shares the layout of a "
         "format you taught — no values — and once 5 people agree, everyone's "
-        "app reads it; a category you add is offered the same way, shown to "
-        "others only once 5 people made the same one. Your server backup, if you've turned it on, now updates "
+        "app reads it. Your server backup, if you've turned it on, now updates "
         "by itself after your Wallet Diary changes, and keeps your Wallet Diary "
         "the same on your phone and a computer you link by QR — locked with "
         "a key made from your recovery key, so our server can't read it. "
         "Please review and accept to continue."
+    ),
+    13: (
+        "We've updated the Privacy Policy for Wallet Diary. With \"Help the app "
+        "learn new formats\" on, a category you add — its name, icon, colour "
+        "and plain-word keywords, never amounts — is offered to others as a "
+        "suggestion only once 5 different people added the same one on their "
+        "own, so a name only you use stays yours. Who added it is kept only as "
+        "a scrambled code. Offensive names are refused, and anyone can report "
+        "a shared one. Please review and accept to continue."
     ),
 }
 

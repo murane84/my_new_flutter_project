@@ -362,7 +362,9 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(
-                          '${l['people']} ${l['people'] == 1 ? 'person' : 'people'}: '
+                          '${l['people']} ${l['people'] == 1 ? 'person' : 'people'}'
+                          // Accounts that don't count (new, or one person's several).
+                          '${(l['accounts'] ?? l['people']) != l['people'] ? ' (${l['accounts']} accounts)' : ''}: '
                           '${l['kind']}${(l['provider'] ?? '') == '' ? '' : ' · ${l['provider']}'} · '
                           '${_roles(l['roles'] as Map?)}',
                           style: TextStyle(color: p.muted, fontSize: 12)),

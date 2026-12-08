@@ -85,7 +85,9 @@ def move_number(db: Session, c: PhoneClaim) -> None:
         db.add(b)
     b.email_key = phone_binding.email_key(c.email)
     b.user_id = None
-    b.released_at = None
+    # Reserved for the claimant's email for the hold, then free to anyone if
+    # they never sign up with it.
+    b.released_at = datetime.now(timezone.utc)
     c.status = "approved"
     c.decided_at = datetime.now(timezone.utc)
     # Any other open claim on that number is settled by this one.

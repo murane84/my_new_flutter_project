@@ -1773,6 +1773,7 @@ def admin_wallet_formats(ctx: AdminCtx = Depends(admin_ctx),
                          db: Session = Depends(get_db)):
     from models import WalletFormat, WalletFormatVote
     from routers.wallet_formats import AGREE, WINDOW_DAYS, tally
+    import trust
     since = datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)
     fps = {fp for (fp,) in db.query(WalletFormatVote.fp).filter(
         WalletFormatVote.created_at >= since).distinct()}
@@ -1782,7 +1783,10 @@ def admin_wallet_formats(ctx: AdminCtx = Depends(admin_ctx),
     for fp in fps:
         by = tally(db, fp)
         lessons = sorted(
-            ({"people": len({v.user_id for v in vs}),
+            # People as the rules count them (trust.py: established, one
+            # person per number or install), and the raw accounts.
+            ({"people": trust.distinct_people(db, [v.user_id for v in vs]),
+              "accounts": len({v.user_id for v in vs}),
               "roles": json.loads(vs[-1].roles), "kind": vs[-1].kind,
               "provider": vs[-1].provider or "", "shape": vs[-1].shape}
              for vs in by.values()), key=lambda x: -x["people"])

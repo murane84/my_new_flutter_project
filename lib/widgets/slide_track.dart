@@ -265,7 +265,9 @@ class SlideTrackSegment extends StatelessWidget {
                 AnimatedScale(
                   duration: Motion.standard,
                   curve: Curves.easeOutBack,
-                  scale: lit ? 1.12 : 1,
+                  // By the choice, not the layer: the lit copy (on the
+                  // water) and the plain one under it stay the same size.
+                  scale: selected ? 1.12 : 1,
                   child: Icon(icon, size: 15, color: fg),
                 ),
                 if (labelled) ...[
@@ -275,7 +277,9 @@ class SlideTrackSegment extends StatelessWidget {
                       duration: Motion.quick,
                       style: TextStyle(
                           fontSize: 12,
-                          fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
+                          // One weight lit or not: the lit label is drawn
+                          // over the plain one and must line up with it.
+                          fontWeight: FontWeight.w700,
                           color: fg),
                       child: Text(label,
                           maxLines: 1,

@@ -615,7 +615,9 @@ extension _HomeHub on HomePageState {
                 AnimatedScale(
                   duration: Motion.standard,
                   curve: Curves.easeOutBack,
-                  scale: lit ? 1.12 : 1,
+                  // By the choice, not the layer: the lit copy (on the
+                  // water) and the plain one under it stay the same size.
+                  scale: selected ? 1.12 : 1,
                   child: Icon(icon, size: 15, color: fg),
                 ),
                 if (labelled) ...[
@@ -625,8 +627,9 @@ extension _HomeHub on HomePageState {
                       duration: Motion.quick,
                       style: TextStyle(
                           fontSize: 12,
-                          fontWeight:
-                              lit ? FontWeight.w800 : FontWeight.w600,
+                          // One weight lit or not: the lit label is drawn
+                          // over the plain one and must line up with it.
+                          fontWeight: FontWeight.w700,
                           color: fg),
                       child: Text(text,
                           maxLines: 1, overflow: TextOverflow.fade,

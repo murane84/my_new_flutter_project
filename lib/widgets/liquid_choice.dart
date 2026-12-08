@@ -140,12 +140,10 @@ class _LiquidChoiceState extends State<LiquidChoice> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: widget.fontSize,
-                      // Pills sized to their labels: one weight lit or
-                      // not, so the lit labels sit exactly over the resting
-                      // ones (a bolder one would be wider and drift).
-                      fontWeight: lit && widget.expand
-                          ? FontWeight.w700
-                          : FontWeight.w600,
+                      // One weight lit or not, so the lit labels sit
+                      // exactly over the resting ones (a bolder one is
+                      // wider and smears) — full-width pills too.
+                      fontWeight: FontWeight.w600,
                       color: ink)),
             ),
           ),

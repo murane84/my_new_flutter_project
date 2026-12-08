@@ -78,14 +78,15 @@ class _AdminWalletNamesPageState extends State<AdminWalletNamesPage> {
           'hidden': hid + (hidden ? 1 : -1),
         };
       });
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-          content: Text(hidden
+      adminToast(
+          context,
+          hidden
               ? '“${n['name']}” is hidden from everyone’s list'
-              : '“${n['name']}” is back in everyone’s list')));
+              : '“${n['name']}” is back in everyone’s list',
+          kind: hidden ? AdminToastKind.warning : AdminToastKind.success);
     } on AdminApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text(e.message)));
+        adminToast(context, e.message, error: true);
       }
     } finally {
       if (mounted) setState(() => _saving.remove(id));

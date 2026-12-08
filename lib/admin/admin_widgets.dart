@@ -780,10 +780,105 @@ Future<String?> askPassword(BuildContext context,
   );
 }
 
-void adminToast(BuildContext context, String text, {bool error = false}) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(text),
+enum AdminToastKind { success, info, warning, error }
+
+/// The admin's toast: a raised card in the page's own colours (light or
+/// dark), an icon chip and edge in the kind's colour, and an optional
+/// action ("Undo"). Narrow on a wide screen, full width on a phone.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? adminToast(
+  BuildContext context,
+  String text, {
+  bool error = false,
+  AdminToastKind? kind,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration? duration,
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return null;
+  final p = AdminPalette.of(context);
+  final k = kind ?? (error ? AdminToastKind.error : AdminToastKind.success);
+  final (Color c, IconData icon) = switch (k) {
+    AdminToastKind.success => (const Color(0xFF00C853), Icons.check_circle_rounded),
+    AdminToastKind.info => (const Color(0xFF2979FF), Icons.info_rounded),
+    AdminToastKind.warning => (const Color(0xFFFF9100), Icons.warning_amber_rounded),
+    AdminToastKind.error => (kAdminRed, Icons.error_rounded),
+  };
+  final wide = MediaQuery.sizeOf(context).width >= 700;
+  messenger.hideCurrentSnackBar();
+  return messenger.showSnackBar(SnackBar(
     behavior: SnackBarBehavior.floating,
-    backgroundColor: error ? const Color(0xFFB71C1C) : null,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    padding: EdgeInsets.zero,
+    width: wide ? 460 : null,
+    margin: wide ? null : const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    duration: duration ?? (k == AdminToastKind.error ? const Duration(seconds: 6) : const Duration(seconds: 4)),
+    content: Container(
+      decoration: BoxDecoration(
+        color: p.dark ? p.card2 : p.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Color.alphaBlend(c.withValues(alpha: 0.35), p.border)),
+        boxShadow: [
+          BoxShadow(
+            color: p.dark ? Colors.black.withValues(alpha: 0.55) : c.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(width: 4, color: c),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.withValues(alpha: p.dark ? 0.22 : 0.12),
+                  ),
+                  child: Icon(icon, size: 18, color: c),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(text,
+                      style: TextStyle(
+                          color: p.text,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35)),
+                ),
+                if (actionLabel != null && onAction != null)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: c,
+                      textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    onPressed: () {
+                      messenger.hideCurrentSnackBar();
+                      onAction();
+                    },
+                    child: Text(actionLabel),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    color: p.faint,
+                    onPressed: messenger.hideCurrentSnackBar,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    ),
   ));
 }

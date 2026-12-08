@@ -971,8 +971,7 @@ class _AdminRootState extends State<_AdminRoot> {
           const SizedBox(height: 12),
           _pill('Copy all', () {
             Clipboard.setData(ClipboardData(text: _codes.join('\n')));
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('Codes copied')));
+            adminToast(context, 'Codes copied');
           }, outline: true),
           const SizedBox(height: 8),
           CheckboxListTile(

@@ -147,18 +147,17 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     final was = _pending[id]?.$1 ?? now;
     _pending.remove(id)?.$2.cancel();
     _setLocal(id, to);
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (to == was) return; // back where it started: nothing to send
     _pending[id] = (was, Timer(_undoFor, () => _send(id)));
     // Closed by hand when the time is up: a SnackBar with an action may
     // otherwise stay until it's dismissed.
     _undoId = id;
-    _undoBar = messenger.showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      duration: _undoFor,
-      content: Text('${_label(to)} — sent to them in ${_undoFor.inSeconds} s'),
-      action: SnackBarAction(label: 'Undo', onPressed: () => _cancelPending(id)),
-    ));
+    _undoBar = adminToast(context, '${_label(to)} — sent to them in ${_undoFor.inSeconds} s',
+        kind: AdminToastKind.info,
+        duration: _undoFor,
+        actionLabel: 'Undo',
+        onAction: () => _cancelPending(id));
   }
 
   void _setLocal(Object? id, String status) {
@@ -291,7 +290,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
 
   Future<void> _copyForClaude(List<Map<String, dynamic>> list) async {
     if (list.isEmpty) {
-      adminToast(context, 'No open problems in this list');
+      adminToast(context, 'No open problems in this list', kind: AdminToastKind.info);
       return;
     }
     await Clipboard.setData(ClipboardData(text: _claudeText(list)));

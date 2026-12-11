@@ -94,6 +94,42 @@ extension _HomeMenu on HomePageState {
             if (conv != null && mounted) openGroupInPanel(conv);
           },
         ),
+        // Who's online now (the count sits on Circle; the names live here).
+        () {
+          final online = ref.read(presenceProvider).onlineIds;
+          final people = [
+            for (final f in _allFriends)
+              if (online.contains((f['id'] as num?)?.toInt())) f,
+          ];
+          const green = Color(0xFF2FA84F);
+          final dot = Container(
+            width: 8,
+            height: 8,
+            decoration:
+                const BoxDecoration(color: green, shape: BoxShape.circle),
+          );
+          return GenieMenuEntry(
+            icon: Icons.wifi_tethering_rounded,
+            label: people.isEmpty
+                ? "Who's online"
+                : "Who's online · ${people.length}",
+            children: people.isEmpty
+                ? const [
+                    GenieMenuEntry(
+                        label: 'Nobody right now', enabled: false),
+                  ]
+                : [
+                    for (final f in people.take(15))
+                      GenieMenuEntry(
+                        icon: Icons.person_rounded,
+                        label: _contactDisplayName(f['phone']?.toString(),
+                            f['username'] as String? ?? ''),
+                        trailing: dot,
+                        onTap: () => openChat(f),
+                      ),
+                  ],
+          );
+        }(),
         // Friends — the two "grow your circle" actions together.
         GenieMenuEntry(
           icon: Icons.group_add_rounded,

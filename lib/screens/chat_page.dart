@@ -145,6 +145,7 @@ import '../services/song_insights.dart' show SongInsights, SongFeel;
 import '../services/plan_limits.dart';
 import '../utils/image_compress.dart';
 import '../widgets/photo_editor.dart';
+import '../widgets/album_composer.dart';
 import '../services/cover_art.dart';
 import '../widgets/song_art.dart';
 import 'package:cached_network_image/cached_network_image.dart';

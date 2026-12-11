@@ -699,6 +699,10 @@ extension _ChatPageHelpers2 on _ChatPageState {
       List<({Future<Uint8List> Function() load, String name, String mime})>
           photos) async {
     final many = photos.length > 1;
+    if (many) {
+      await _composeAlbum(photos);
+      return;
+    }
     // Picked together → one album: each photo carries the same id, and the
     // chat shows them as one grid (older apps show them one by one).
     final albumId = many
@@ -773,10 +777,91 @@ extension _ChatPageHelpers2 on _ChatPageState {
     // (possibly annotated) bytes, its mime, and the caption.
     if (result == null || !mounted) return _PhotoOutcome.stopped;
     if (result['skip'] == true) return _PhotoOutcome.skipped;
-    final outBytes = (result['bytes'] as Uint8List?) ?? bytes;
-    final outMime = (result['mime'] as String?) ?? mime;
-    final caption = ((result['caption'] as String?) ?? '').trim();
-    final hd = (result['hd'] as bool?) ?? false;
+    await _sendImageOut(
+      bytes: (result['bytes'] as Uint8List?) ?? bytes,
+      filename: filename,
+      mime: (result['mime'] as String?) ?? mime,
+      caption: ((result['caption'] as String?) ?? '').trim(),
+      hd: (result['hd'] as bool?) ?? false,
+      albumId: albumId,
+      albumIndex: albumIndex,
+      albumTotal: albumTotal,
+    );
+    return _PhotoOutcome.sent;
+  }
+
+  /// Several photos picked at once: one screen for all of them (swipe, a
+  /// thumbnail strip, a caption each, ✏ to draw, HD, one Send), then they go
+  /// out in order as one album.
+  Future<void> _composeAlbum(
+      List<({Future<Uint8List> Function() load, String name, String mime})>
+          photos) async {
+    final items = <AlbumItem>[];
+    for (final p in photos) {
+      Uint8List bytes;
+      try {
+        bytes = await p.load();
+      } catch (_) {
+        bytes = Uint8List(0);
+      }
+      if (!mounted) return;
+      if (bytes.isEmpty) {
+        showToast(context, 'Could not read ${p.name}', type: ToastType.error);
+        continue;
+      }
+      items.add(AlbumItem(
+          bytes: bytes, name: p.name, mime: _sniffImageMime(bytes, p.mime)));
+    }
+    if (items.isEmpty || !mounted) return;
+    if (items.length == 1) {
+      // Only one could be read: the normal single-photo preview.
+      final only = items.first;
+      await _previewAndSendImage(only.bytes, only.name, only.mime);
+      return;
+    }
+    final r = await Navigator.of(context).push<AlbumComposerResult?>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) =>
+            AlbumComposer(items: items, friendName: widget.friendName),
+      ),
+    );
+    if (r == null || r.items.isEmpty || !mounted) return;
+    final n = r.items.length;
+    final albumId = n > 1
+        ? 'a${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+            '${math.Random().nextInt(1 << 20).toRadixString(36)}'
+        : null;
+    // Upload side by side, like before; each joins the grid as it's added.
+    await Future.wait([
+      for (var i = 0; i < n; i++)
+        _sendImageOut(
+          bytes: r.items[i].bytes,
+          filename: r.items[i].name,
+          mime: r.items[i].mime,
+          caption: r.items[i].caption,
+          hd: r.hd,
+          albumId: albumId,
+          albumIndex: i,
+          albumTotal: n,
+        ),
+    ]);
+  }
+
+  /// Sends one finished photo: the file name's extension made to match what
+  /// is sent, and (in an album) the album tag joined to its other extras.
+  Future<void> _sendImageOut({
+    required Uint8List bytes,
+    required String filename,
+    required String mime,
+    String caption = '',
+    bool hd = false,
+    String? albumId,
+    int albumIndex = 0,
+    int albumTotal = 0,
+  }) async {
+    final outBytes = bytes;
+    final outMime = mime;
     // The filename's extension matches what's actually sent (a flattened
     // edit is PNG; a GIF/WebP/PNG stays itself).
     var outName = filename;
@@ -815,7 +900,6 @@ extension _ChatPageHelpers2 on _ChatPageState {
       hd: hd,
       meta: meta,
     );
-    return _PhotoOutcome.sent;
   }
 
   // Gallery supports selecting several photos at once. A single pick keeps the

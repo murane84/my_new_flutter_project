@@ -2622,7 +2622,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
     // Turned off (the security-code page / "Don't show these"), and notes
     // hidden one by one, stay out of the thread.
     final pref = SealNotesPref.instance;
-    if (!pref.show.value) return const [];
+    if (!pref.showing) return const [];
     DateTime? at(int i) {
       final ts = (_messages[i]['timestamp'] ?? '').toString();
       return ts.isEmpty ? null : parseServerTime(ts);
@@ -2640,10 +2640,14 @@ extension _ChatPageHelpers3 on _ChatPageState {
   /// showing them in chats.
   Future<void> _codeChangeNoteMenu(SealCodeChange c) async {
     final scheme = Theme.of(context).colorScheme;
-    final pick = await showModalBottomSheet<String>(
+    // The app's own sheet (a centred card on a computer), like the chat's
+    // other menus.
+    final pick = await showAdaptiveSheet<String>(
       context: context,
       showDragHandle: true,
       backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl))),
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(

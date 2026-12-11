@@ -14,11 +14,22 @@ class SealNotesPref {
   static const _kShow = 'seal_change_notes_v1';
   static String _kHidden(int friendId) => 'seal_change_hidden_$friendId';
 
-  /// Show the notes in chats (on by default).
+  /// Show the notes in chats (on by default). Read again from the saved
+  /// setting whenever it's asked before settings had loaded.
   late final ValueNotifier<bool> show =
       ValueNotifier<bool>(prefsNow?.getBool(_kShow) ?? true);
+  bool _synced = false;
+
+  bool get showing {
+    if (!_synced && prefsNow != null) {
+      _synced = true;
+      show.value = prefsNow!.getBool(_kShow) ?? true;
+    }
+    return show.value;
+  }
 
   Future<void> setShow(bool on) async {
+    _synced = true;
     show.value = on;
     final p = await warmPrefsNow();
     await p?.setBool(_kShow, on);

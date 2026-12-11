@@ -773,8 +773,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // state), false = the now-playing bar. Closing returns to whichever it
   // emerged from, so the UI genies back into its origin.
   bool _panelFromPill = false;
-  // Phone-only: user dismissed the now-playing bar → collapses to a small
-  // pill docked in the footer centre that reopens it.
+  // Phone-only: user dismissed the now-playing bar → collapses to the small
+  // record in the lower-left corner that reopens it.
   bool _barDismissed = false;
 
   // Global-space point of the last tap that opens an Our Space (its bond hero /
@@ -6860,9 +6860,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _barDismissed = _panelFromPill;
       });
 
-  // The collapsed music control: a compact pill docked in the footer centre.
-  // Single tap resurfaces the now-playing bar; long-press / double-tap jumps
-  // straight to the full music panel. Shows a marquee of the current title.
   /// The hidden player's way back: a small spinning record in the lower
   /// left corner of the home list (not over a chat's composer), shown when
   /// neither the now-playing bar nor the music pane is on screen — also with

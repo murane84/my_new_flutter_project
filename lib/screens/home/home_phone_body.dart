@@ -26,7 +26,7 @@ extension _HomePhoneBody on HomePageState {
         // The now-playing bar is for the user's OWN music (the live session has
         // its own audio and is surfaced by the top banner). Show it when a
         // personal track is loaded and the user hasn't dismissed it; otherwise
-        // a compact pill docked in the footer centre is the entry point.
+        // the small record in the lower-left corner is the way back.
         final barVisible = hasTrack && !_barDismissed;
         // Reserve just enough chat space for the now-playing bar (grab handle +
         // title + progress row) so it sits flush under the composer with no gap.

@@ -4845,7 +4845,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
   }
 
-  /// Tapped the layer pill that's already lit → that list back to the top.
   /// Double-tap on the header name: open the newest chat (person or
   /// group, muted groups skipped) that has unread messages.
   void _openNextUnread() {
@@ -4886,6 +4885,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
   }
 
+  /// Tapped the layer pill that's already lit → that list back to the top.
   void _scrollLayerToTop(String layer) {
     Haptics.selectionClick();
     switch (layer) {
@@ -7305,8 +7305,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
               waitDuration: const Duration(milliseconds: 800),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => _scrollLayerToTop(
-                    _friendLayer == 'harmony' ? 'harmony' : 'circle'),
+                // (Glow and the Wallet Diary keep their own place.)
+                onTap: () {
+                  if (_friendLayer == 'harmony' || _friendLayer == 'circle') {
+                    _scrollLayerToTop(_friendLayer);
+                  }
+                },
                 onDoubleTap: _openNextUnread,
                 child: Text(
                   'Aluta',

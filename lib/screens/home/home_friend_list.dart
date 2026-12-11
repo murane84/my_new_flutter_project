@@ -634,28 +634,35 @@ extension _HomeFriendListView on HomePageState {
 
   /// "● 3": how many of my people are online now, on the Circle column
   /// beside them (it used to be a wide chip in the top row).
-  Widget _onlineCountPill(int n) {
+  /// [floating]: the solid little badge on a phone's Circle pill corner
+  /// (readable over the pill, no outer margin).
+  Widget _onlineCountPill(int n, {bool floating = false}) {
     const green = Color(0xFF2FA84F);
     return Tooltip(
       message: n == 1 ? '1 friend online now' : '$n friends online now',
       child: Container(
-        margin: const EdgeInsets.only(right: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        margin: floating ? null : const EdgeInsets.only(right: 4),
+        padding: floating
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
+            : const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: green.withAlpha(30),
+          color: floating ? green : green.withAlpha(30),
           borderRadius: BorderRadius.circular(Radii.lg),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 7,
-            height: 7,
-            decoration:
-                const BoxDecoration(color: green, shape: BoxShape.circle),
+            width: floating ? 5 : 7,
+            height: floating ? 5 : 7,
+            decoration: BoxDecoration(
+                color: floating ? Colors.white : green,
+                shape: BoxShape.circle),
           ),
           const SizedBox(width: 4),
           Text('$n',
-              style: const TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w800, color: green)),
+              style: TextStyle(
+                  fontSize: floating ? 10 : 11,
+                  fontWeight: FontWeight.w800,
+                  color: floating ? Colors.white : green)),
         ]),
       ),
     );

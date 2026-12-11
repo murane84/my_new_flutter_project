@@ -1006,8 +1006,9 @@ extension _HomeHub on HomePageState {
             if (online > 0)
               Positioned(
                 bottom: -7,
-                right: -10,
-                child: IgnorePointer(child: _onlineCountPill(online)),
+                right: -6,
+                child: IgnorePointer(
+                    child: _onlineCountPill(online, floating: true)),
               ),
           ],
         ),

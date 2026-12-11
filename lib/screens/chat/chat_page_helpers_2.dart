@@ -1403,8 +1403,11 @@ extension _ChatPageHelpers2 on _ChatPageState {
   /// 2×2 with "+N" on the last tile. Tap a photo → the viewer at it (swipe
   /// for the rest).
   Widget _albumGrid(List<Map<String, dynamic>> photos) {
-    const w = 246.0, gap = 3.0;
-    const half = (w - gap) / 2;
+    // As wide as a single photo's bubble (240 at most), a little less on a
+    // very narrow phone so it never overflows its bubble.
+    final w = math.min(240.0, MediaQuery.sizeOf(context).width * 0.72 - 12);
+    const gap = 3.0;
+    final half = (w - gap) / 2;
     Widget tile(Map<String, dynamic> m, double tw, double th, {int more = 0}) {
       final rel = (m['media_url'] ?? '').toString();
       final local = m['__localBytes'];

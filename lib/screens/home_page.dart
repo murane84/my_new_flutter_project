@@ -4846,6 +4846,46 @@ class HomePageState extends rp.ConsumerState<HomePage>
   }
 
   /// Tapped the layer pill that's already lit → that list back to the top.
+  /// Double-tap on the header name: open the newest chat (person or
+  /// group, muted groups skipped) that has unread messages.
+  void _openNextUnread() {
+    final u = ref.read(unreadProvider);
+    Map<String, dynamic>? best;
+    var bestTs = '';
+    var bestIsGroup = false;
+    for (final f in _allFriends) {
+      final id = (f['id'] as num?)?.toInt();
+      if (id == null || u.countFor(id) <= 0) continue;
+      final ts = (f['last_timestamp'] ?? '').toString();
+      if (best == null || ts.compareTo(bestTs) > 0) {
+        best = f;
+        bestTs = ts;
+        bestIsGroup = false;
+      }
+    }
+    for (final g in _groups) {
+      final gid = (g['id'] as num?)?.toInt();
+      if (gid == null || GroupMeta.instance.isMuted(gid)) continue;
+      if (((g['unread_count'] as num?)?.toInt() ?? 0) <= 0) continue;
+      final ts = (g['last_timestamp'] ?? '').toString();
+      if (best == null || ts.compareTo(bestTs) > 0) {
+        best = g;
+        bestTs = ts;
+        bestIsGroup = true;
+      }
+    }
+    if (best == null) {
+      showToast(context, 'No unread chats', type: ToastType.info);
+      return;
+    }
+    Haptics.selectionClick();
+    if (bestIsGroup) {
+      openGroupInPanel(best);
+    } else {
+      openChat(best);
+    }
+  }
+
   void _scrollLayerToTop(String layer) {
     Haptics.selectionClick();
     switch (layer) {
@@ -7257,15 +7297,52 @@ class HomePageState extends rp.ConsumerState<HomePage>
         titleSpacing: 14,
         title: Row(
           children: [
-            Text(
-              'Aluta',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-                letterSpacing: 1,
+            // The name: tap → the open list back to its top; double-tap →
+            // the next chat with unread messages.
+            Tooltip(
+              message: 'Tap: back to the top · Double-tap: next unread chat',
+              waitDuration: const Duration(milliseconds: 800),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _scrollLayerToTop(
+                    _friendLayer == 'harmony' ? 'harmony' : 'circle'),
+                onDoubleTap: _openNextUnread,
+                child: Text(
+                  'Aluta',
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    letterSpacing: 1,
+                  ),
+                ),
               ),
             ),
+            // While a song plays: a small dancing equaliser beside the name
+            // (tap → the player on a phone).
+            if (ref.watch(nowPlayingProvider).playing)
+              Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Tooltip(
+                  message: 'Now playing: ${ref.watch(nowPlayingProvider).track}',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (MediaQuery.sizeOf(context).width >= 640) return;
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() {
+                        _panelFromPill = false;
+                        _playerExpanded = true;
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child:
+                          PlayingBars(color: accentInk(scheme), scale: 0.75),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
         actions: [

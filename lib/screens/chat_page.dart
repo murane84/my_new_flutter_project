@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/physics.dart' show SpringSimulation, SpringDescription;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 
 import '../services/fcm_service.dart' show ActiveChat;
 import '../services/bond_live.dart';
@@ -552,6 +553,10 @@ class _ChatPageState extends State<ChatPage>
 
   // Per-message keys + highlight id, used to scroll to a quoted original.
   final Map<String, GlobalKey> _msgKeys = {};
+  // Albums worked out during this frame (one bubble asks several times:
+  // its grid, its book, its "seen"); cleared after the frame is drawn so a
+  // change (a photo arriving or deleted) is seen on the next one.
+  Map<Map<String, dynamic>, List<Map<String, dynamic>>?>? _albumMemo;
   String? _highlightedId;
   // Jump-to-message: bumped on every jump → the found bubble emits outward
   // rings in its own shape and colour; the sequence id lets a newer jump

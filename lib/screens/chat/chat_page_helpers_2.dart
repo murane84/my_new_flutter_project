@@ -1363,8 +1363,15 @@ extension _ChatPageHelpers2 on _ChatPageState {
     if (m['message_type'] != 'image' || m['is_deleted'] == true) return null;
     // One that failed to send stands on its own, so its ! retry shows.
     if (m['status'] == 'failed') return null;
-    final a = _metaOf(m)?['album'];
-    return a is Map ? a['id']?.toString() : null;
+    // Read from the message's extras once, then kept on the message (they
+    // never change), so scrolling doesn't decode JSON for every photo.
+    var id = m['__albumId'];
+    if (id is! String) {
+      final a = _metaOf(m)?['album'];
+      id = a is Map ? (a['id']?.toString() ?? '') : '';
+      m['__albumId'] = id;
+    }
+    return id.isEmpty ? null : id;
   }
 
   /// Are the messages at [a] and [b] photos of the same album, by the same
@@ -1399,6 +1406,21 @@ extension _ChatPageHelpers2 on _ChatPageState {
   /// it isn't an album of two or more).
   List<Map<String, dynamic>>? _albumOf(Map<String, dynamic> msg) {
     if (_albumIdOf(msg) == null) return null;
+    // Remembered only while a frame is being built (outside it — a menu
+    // action, a forward — the chat may be about to change: work it out).
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      return _findAlbum(msg);
+    }
+    final memo = _albumMemo ??= () {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _albumMemo = null);
+      return <Map<String, dynamic>, List<Map<String, dynamic>>?>{};
+    }();
+    if (memo.containsKey(msg)) return memo[msg];
+    return memo[msg] = _findAlbum(msg);
+  }
+
+  List<Map<String, dynamic>>? _findAlbum(Map<String, dynamic> msg) {
     final idx = _messages.indexOf(msg);
     if (idx < 0 || _albumHidden(idx)) return null;
     final out = <Map<String, dynamic>>[msg];

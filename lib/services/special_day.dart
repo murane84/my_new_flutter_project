@@ -160,7 +160,7 @@ class _MarkPainter extends CustomPainter {
     final r = Offset.zero & size;
     final c = r.center;
     switch (mark) {
-      case DayMark.heart:
+      case DayMark.heart: {
         final p = Path()
           ..moveTo(c.dx, w * 0.86)
           ..cubicTo(w * 0.1, w * 0.58, w * 0.08, w * 0.22, w * 0.32, w * 0.2)
@@ -169,7 +169,8 @@ class _MarkPainter extends CustomPainter {
           ..cubicTo(w * 0.92, w * 0.22, w * 0.9, w * 0.58, c.dx, w * 0.86)
           ..close();
         canvas.drawPath(p, _shade(r, _red));
-      case DayMark.crescent:
+      }
+      case DayMark.crescent: {
         final outer = Path()
           ..addOval(Rect.fromCircle(center: c, radius: w * 0.36));
         final inner = Path()
@@ -178,7 +179,8 @@ class _MarkPainter extends CustomPainter {
         canvas.drawPath(
             Path.combine(PathOperation.difference, outer, inner),
             _shade(r, _gold));
-      case DayMark.star:
+      }
+      case DayMark.star: {
         final p = Path();
         for (var i = 0; i < 10; i++) {
           final rad = i.isEven ? w * 0.42 : w * 0.18;
@@ -192,7 +194,8 @@ class _MarkPainter extends CustomPainter {
         }
         p.close();
         canvas.drawPath(p, _shade(r, _gold));
-      case DayMark.flower:
+      }
+      case DayMark.flower: {
         final petal = _shade(r, _pink);
         for (var i = 0; i < 5; i++) {
           final a = -math.pi / 2 + i * 2 * math.pi / 5;
@@ -200,7 +203,8 @@ class _MarkPainter extends CustomPainter {
               c + Offset(math.cos(a), math.sin(a)) * w * 0.2, w * 0.16, petal);
         }
         canvas.drawCircle(c, w * 0.12, _shade(r, _gold));
-      case DayMark.flame:
+      }
+      case DayMark.flame: {
         // Nyerere Day: the Uhuru Torch's flame, with a golden heart.
         final p = Path()
           ..moveTo(c.dx, w * 0.06)
@@ -219,6 +223,7 @@ class _MarkPainter extends CustomPainter {
           ..cubicTo(w * 0.36, w * 0.72, w * 0.42, w * 0.62, c.dx, w * 0.5)
           ..close();
         canvas.drawPath(core, _shade(r, _gold));
+      }
     }
   }
 

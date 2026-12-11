@@ -439,8 +439,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     setState(() => _spaceQuery = query.trim().toLowerCase());
   }
 
-  // One listener object, so it can be removed again on dispose.
-  late final VoidCallback _pushTapListener = () => _onPushTapped();
+  // A class method (not the extension's), so its tear-off is equal each
+  // time and removeListener finds it again on dispose.
+  void _pushTapListener() => _onPushTapped();
 
   // Desktop Harmony column: its small 🔍 turns the column's title line into
   // the spaces filter (no always-on box), like Circle's.

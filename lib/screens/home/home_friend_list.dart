@@ -496,33 +496,59 @@ extension _HomeFriendListView on HomePageState {
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
       child: SizedBox(
         height: 38,
-        child: AnimatedSwitcher(
-          duration: Motion.standard,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, a) => FadeTransition(
-            opacity: a,
-            child: SlideTransition(
-              position: Tween(
-                      begin: const Offset(0.04, 0), end: Offset.zero)
-                  .animate(a),
-              child: child,
+        // Both faces stay mounted and cross-fade (like the phone's Circle
+        // row): the box keeps its text, and its one focus node / controller
+        // is never attached twice, however fast it opens and closes.
+        child: Stack(children: [
+          _headerFace(
+            visible: !filterOpen,
+            from: const Offset(-0.04, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _layerTitleRow(scheme, name, icon, tagline, badge,
+                  online: online,
+                  onRefresh: onRefresh,
+                  onTitleTap: onTitleTap,
+                  onSearch: onSearch,
+                  searchTip: searchTip),
             ),
           ),
-          child: filterOpen
-              ? KeyedSubtree(key: const ValueKey('filter'), child: searchBox)
-              : KeyedSubtree(
-                  key: const ValueKey('title'),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _layerTitleRow(scheme, name, icon, tagline, badge,
-                        online: online,
-                        onRefresh: onRefresh,
-                        onTitleTap: onTitleTap,
-                        onSearch: onSearch,
-                        searchTip: searchTip),
-                  ),
-                ),
+          if (searchBox != null)
+            _headerFace(
+              visible: filterOpen,
+              from: const Offset(0.06, 0),
+              child: searchBox,
+            ),
+        ]),
+      ),
+    );
+  }
+
+  /// One face of a column header: shown, or faded out of reach of taps,
+  /// Tab focus and screen readers.
+  Widget _headerFace(
+      {required bool visible, required Offset from, required Widget child}) {
+    const dur = Motion.standard;
+    const curve = Curves.easeOutCubic;
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: ExcludeFocus(
+          excluding: !visible,
+          child: ExcludeSemantics(
+            excluding: !visible,
+            child: AnimatedOpacity(
+              opacity: visible ? 1 : 0,
+              duration: dur,
+              curve: curve,
+              child: AnimatedSlide(
+                offset: visible ? Offset.zero : from,
+                duration: dur,
+                curve: curve,
+                child: child,
+              ),
+            ),
+          ),
         ),
       ),
     );

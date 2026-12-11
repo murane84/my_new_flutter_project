@@ -74,7 +74,6 @@ def test_album_followup_finds_an_earlier_photo():
 
 
 def test_resent_of_kept_when_a_positive_id():
-    import json
-    assert json.loads(_m(resent_of=42)) == {"resent_of": 42}
+    assert _m(resent_of=42) == {"resent_of": 42}
     assert _m(resent_of=0) is None
     assert _m(resent_of="nope") is None

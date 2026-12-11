@@ -10,6 +10,10 @@ const String kOzilyDotless = 'Ozıly';
 /// the glyph's left edge and 0.655 above the baseline; it's 0.145 across.
 const double _dotCx = 0.127, _dotCy = 0.655, _dotD = 0.145;
 
+/// Nunito Bold's O, in em: centre 0.393 right of its left edge and 0.3525
+/// above the baseline; 0.725 tall. The record drawn in its place is 0.72.
+const double _oCx = 0.393, _oCy = 0.3525, _oD = 0.72;
+
 /// The square the red dot fills, for an 'ı' whose left edge is at [left] on
 /// a line whose alphabetic baseline is at [baseline], at [fontSize].
 Rect ozilyDotRect(double left, double baseline, double fontSize) {
@@ -62,6 +66,7 @@ class OzilyWordmark extends StatelessWidget {
     this.letterSpacing = 0.4,
     this.colors,
     this.dot,
+    this.spinning = false,
   });
 
   final double fontSize;
@@ -72,6 +77,9 @@ class OzilyWordmark extends StatelessWidget {
 
   /// Something in the dot's place (a special day's mark); same spot.
   final Widget? dot;
+
+  /// Listening together: the O turns into a small spinning record.
+  final bool spinning;
 
   @override
   Widget build(BuildContext context) {
@@ -97,8 +105,16 @@ class OzilyWordmark extends StatelessWidget {
     final baseline = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     final boxes = tp.getBoxesForSelection(
         const TextSelection(baseOffset: 2, extentOffset: 3));
+    final oBoxes = tp.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 1));
     final size = tp.size;
     tp.dispose();
+    final oLeft = oBoxes.isEmpty ? 0.0 : oBoxes.first.left;
+    final oRect = Rect.fromCenter(
+      center: Offset(oLeft + _oCx * fs, baseline - _oCy * fs),
+      width: _oD * fs,
+      height: _oD * fs,
+    );
     final dotRect = ozilyDotRect(
         boxes.isEmpty ? size.width * 0.42 : boxes.first.left, baseline, fs);
     final ink = colors ??
@@ -121,14 +137,27 @@ class OzilyWordmark extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: ink,
                 ).createShader(r),
-                child: Text(
-                  kOzilyDotless,
-                  style: style,
+                // While spinning, the O is left out (same width, no ink)
+                // and the record takes its place.
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: 'O',
+                        style: spinning
+                            ? style.copyWith(color: const Color(0x00000000))
+                            : null),
+                    const TextSpan(text: 'zıly'),
+                  ], style: style),
                   maxLines: 1,
                   softWrap: false,
                   textScaler: TextScaler.noScaling,
                 ),
               ),
+              if (spinning)
+                Positioned.fromRect(
+                  rect: oRect,
+                  child: _SpinningRecord(ink: ink, size: oRect.width),
+                ),
               Positioned.fromRect(
                 rect: dotRect,
                 child: dot ?? OzilyDot(size: dotRect.width),
@@ -139,4 +168,92 @@ class OzilyWordmark extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The O as a small record while people listen together: grooves in the
+/// wordmark's ink, a logo-red label, turning slowly (still when the phone
+/// asks for less motion).
+class _SpinningRecord extends StatefulWidget {
+  const _SpinningRecord({required this.ink, required this.size});
+
+  final List<Color> ink;
+  final double size;
+
+  @override
+  State<_SpinningRecord> createState() => _SpinningRecordState();
+}
+
+class _SpinningRecordState extends State<_SpinningRecord>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _spin.stop();
+    } else if (!_spin.isAnimating) {
+      _spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disc = widget.ink.last;
+    final groove = widget.ink.first.withValues(alpha: 0.35);
+    return RotationTransition(
+      turns: _spin,
+      child: CustomPaint(
+        size: Size.square(widget.size),
+        painter: _RecordPainter(disc: disc, groove: groove),
+      ),
+    );
+  }
+}
+
+class _RecordPainter extends CustomPainter {
+  _RecordPainter({required this.disc, required this.groove});
+
+  final Color disc;
+  final Color groove;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    canvas.drawCircle(c, r, Paint()..color = disc);
+    final g = Paint()
+      ..color = groove
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.06;
+    for (final k in const [0.82, 0.66]) {
+      canvas.drawCircle(c, r * k, g);
+    }
+    // The label, and a light catching one side so the turn shows.
+    canvas.drawCircle(c, r * 0.38, Paint()..color = kOzilyRed);
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.9),
+      -2.4,
+      0.9,
+      false,
+      Paint()
+        ..color = groove.withValues(alpha: 0.9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.09
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(c, r * 0.08, Paint()..color = disc);
+  }
+
+  @override
+  bool shouldRepaint(_RecordPainter old) =>
+      old.disc != disc || old.groove != groove;
 }

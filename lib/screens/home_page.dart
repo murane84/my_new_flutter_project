@@ -7354,8 +7354,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   }
                 },
                 onDoubleTap: _openNextUnread,
-                // Black ink (silver in dark mode) with the logo-red dot.
-                child: const OzilyWordmark(),
+                // Black ink (silver in dark mode) with the logo-red dot;
+                // while listening together the O is a spinning record (it
+                // eases back into the letter when the session ends).
+                child: AnimatedSwitcher(
+                  duration: Motion.standard,
+                  child: OzilyWordmark(
+                    key: ValueKey(ref.watch(liveSessionProvider).active),
+                    spinning: ref.watch(liveSessionProvider).active,
+                  ),
+                ),
               ),
             ),
             // While a song plays: a small dancing equaliser beside the name

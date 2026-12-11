@@ -68,8 +68,12 @@ int _edits(String a, String b, int cap) {
 List<TextSpan> matchSpans(String text, String query, TextStyle mark) {
   final q = query.trim();
   if (q.isEmpty) return [TextSpan(text: text)];
-  final i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return [TextSpan(text: text)];
+  final low = text.toLowerCase();
+  // A few letters change length when lowercased ("İ"): the positions would
+  // no longer line up with the name, so such a name just shows plain.
+  if (low.length != text.length) return [TextSpan(text: text)];
+  final i = low.indexOf(q.toLowerCase());
+  if (i < 0 || i + q.length > text.length) return [TextSpan(text: text)];
   return [
     if (i > 0) TextSpan(text: text.substring(0, i)),
     TextSpan(text: text.substring(i, i + q.length), style: mark),

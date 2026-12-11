@@ -1251,6 +1251,11 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     final style =
         base ?? TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant);
     var t = text.replaceAll('\n', ' ');
+    // A few letters change length when lowercased ("İ"): the positions
+    // would no longer line up, so such text just shows plain.
+    if (t.toLowerCase().length != t.length) {
+      return TextSpan(text: t, style: style);
+    }
     final lower = t.toLowerCase(), k = q.toLowerCase();
     final first = lower.indexOf(k);
     if (first > 40) {

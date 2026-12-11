@@ -834,6 +834,60 @@ Future<void> syncWalletReminders(List<DateTime> at, String title, String body) a
   } catch (_) {}
 }
 
+const int _walletNoteBase = 4100100;
+const int _walletNoteMax = 4100199;
+
+/// My Wallet Diary's one-off notifications, each its own words (a loan due
+/// today, or still unpaid three days on): replaces the ones scheduled
+/// before. Tapped → the Wallet Diary. Best-effort; not on the web.
+Future<void> syncWalletNotes(List<({DateTime at, String title, String body})> notes) async {
+  if (kIsWeb) return;
+  try {
+    if (!_ready) await initNotifications();
+    _ensureTimeZones();
+    try {
+      final pending = await _fln.pendingNotificationRequests();
+      for (final req in pending) {
+        if (req.id >= _walletNoteBase && req.id <= _walletNoteMax) {
+          await _fln.cancel(id: req.id);
+        }
+      }
+    } catch (_) {
+      for (var i = _walletNoteBase; i <= _walletNoteMax; i++) {
+        try {
+          await _fln.cancel(id: i);
+        } catch (_) {}
+      }
+    }
+    final now = tz.TZDateTime.now(tz.UTC);
+    var i = 0;
+    for (final n in notes) {
+      final when = tz.TZDateTime.from(n.at.toUtc(), tz.UTC);
+      if (!when.isAfter(now) || _walletNoteBase + i > _walletNoteMax) continue;
+      try {
+        await _fln.zonedSchedule(
+          id: _walletNoteBase + i++,
+          title: n.title,
+          body: n.body,
+          scheduledDate: when,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              _walletChannelId,
+              _walletChannelName,
+              channelDescription: 'Reminders from My Wallet Diary (the evening log, loans due)',
+              importance: Importance.defaultImportance,
+              priority: Priority.defaultPriority,
+              icon: '@mipmap/launcher_icon',
+            ),
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: '{"type":"aluta","kind":"wallet_day"}',
+        );
+      } catch (_) {/* best-effort */}
+    }
+  } catch (_) {}
+}
+
 /// Reconcile the OS's scheduled diary reminders to exactly [plans]: schedule the
 /// ones that should exist, and cancel any previously-scheduled diary reminder
 /// (in our id namespace) that's no longer pinned — so unpinning on either

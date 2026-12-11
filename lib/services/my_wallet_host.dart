@@ -17,7 +17,7 @@ import 'receipt_reader.dart';
 import 'wallet_sync_service.dart';
 import 'wallet_vault.dart';
 import 'native_dictate.dart';
-import 'notif_service.dart' show syncWalletReminders;
+import 'notif_service.dart' show syncWalletNotes, syncWalletReminders;
 import 'web_dictate.dart' as webdictate;
 import 'wallet_outbox.dart';
 
@@ -57,6 +57,10 @@ pochi.PochiHost myWalletHost(int uid,
       // local notifications on Android; tapped → My Wallet Diary.
       scheduleReminders: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
           ? syncWalletReminders
+          : null,
+      // Loans due (on the day, and three days on if still open).
+      scheduleNotes: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? syncWalletNotes
           : null,
       // Formats learned from people confirming a reading (no values):
       // shared once 5 agree, no one disagreeing, within 30 days.

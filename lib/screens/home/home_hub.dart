@@ -30,18 +30,28 @@ extension _HomeHub on HomePageState {
     if (lay == 'glow') return const GlowFeed();
     if (lay == 'pochi') return _pochiLayer();
 
-    // HARMONY layer is unchanged: contextual search + a single scrolling list.
+    // HARMONY layer: a slim title line whose small 🔍 turns it into the
+    // spaces filter (the same as the computer's column), then one list.
     // (Swiping between pages is the SectionSwipePath around all of this.)
     if (harmony) {
       return Column(
         children: [
-          _friendSearchField(
-            scheme,
-            _spaceSearchCtrl,
-            'Search your spaces…',
-            _filterSpaces,
-          ),
-          const SizedBox(height: 10),
+          _layerColumnHeader(scheme, 'Harmony', Icons.favorite_rounded,
+              'your closest, in tune', 0,
+              onTitleTap: () => _scrollLayerToTop('harmony'),
+              onSearch: _openHarmonySearch,
+              searchTip: 'Search your spaces',
+              searching: _harmonySearching || _spaceSearchCtrl.text.isNotEmpty,
+              searchBox: _columnFilterBox(
+                scheme,
+                controller: _spaceSearchCtrl,
+                focus: _harmonySearchFocus,
+                hint: 'Search your spaces…',
+                icon: Icons.favorite_rounded,
+                onChanged: _filterSpaces,
+                onClose: _closeHarmonySearch,
+              )),
+          const SizedBox(height: 2),
           Expanded(
             child: Stack(children: [
               RefreshIndicator(
@@ -870,7 +880,10 @@ extension _HomeHub on HomePageState {
   /// active and calm when not. Tapping switches the whole friend body to it.
   Widget _layerTab(ColorScheme scheme, String key, String label, IconData icon,
       int badge,
-      {bool compact = false, VoidCallback? onTap, GlobalKey? pillKey}) {
+      {bool compact = false,
+      VoidCallback? onTap,
+      GlobalKey? pillKey,
+      int online = 0}) {
     final active = _friendLayer == key;
     // In the phone row the lit look (tint, rim, glow) is the water drop that
     // flows between the pills (LiquidPillRow), so the pill itself stays bare.
@@ -987,6 +1000,14 @@ extension _HomeHub on HomePageState {
                 top: -6,
                 right: -6,
                 child: _hubBadgePill(scheme, badge),
+              ),
+            // How many of my people are online now: a small green count on
+            // the pill's lower corner (floating, so it adds no width).
+            if (online > 0)
+              Positioned(
+                bottom: -7,
+                right: -10,
+                child: IgnorePointer(child: _onlineCountPill(online)),
               ),
           ],
         ),

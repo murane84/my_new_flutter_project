@@ -6395,7 +6395,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                     SizedBox(width: tight ? 6 : 10),
                     _layerTab(scheme, 'circle', 'Circle', Icons.forum_rounded,
                         _circleBadge(),
-                        compact: tight, pillKey: k['circle']),
+                        compact: tight,
+                        pillKey: k['circle'],
+                        online: _serverReachable ? onlineN : 0),
                     SizedBox(width: tight ? 6 : 10),
                     _layerTab(scheme, 'glow', 'Glow',
                         Icons.auto_awesome_rounded, 0,
@@ -6455,8 +6457,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
         //  • online but the network is slow (the busy loader stepped
         //    aside): a grey "Slow network" chip with a small spinner, while
         //    the work carries on
-        //  • online: the phone keeps its green "N online" chip; on the
-        //    computer just a green dot (the count sits on the Circle column)
+        //  • online: just a green dot — the count of friends online sits
+        //    with them: the Circle pill (phone) / the Circle column (computer)
         // Tap the online signal for the server settings, as before.
         ValueListenableBuilder<bool>(
           valueListenable: slowNetwork,
@@ -6497,37 +6499,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
                             onLongPress: () =>
                                 _discoverServer(forceReset: true),
                             behavior: HitTestBehavior.opaque,
-                            child: phone
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: Colors.green.withAlpha(28),
-                                      borderRadius:
-                                          BorderRadius.circular(Radii.lg),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        _statusDot(const Color(0xFF2FA84F)),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          '$onlineN online',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: scheme.onSurface
-                                                .withAlpha(200),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child:
-                                        _statusDot(const Color(0xFF2FA84F)),
-                                  ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: _statusDot(const Color(0xFF2FA84F)),
+                            ),
                           ),
                         ),
                       ),

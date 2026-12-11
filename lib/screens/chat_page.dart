@@ -5435,7 +5435,11 @@ class _ChatPageState extends State<ChatPage>
     // carrier, hidden here and there); anything else arrives as a new copy.
     final inPlace =
         !_isGroup && (msg['message_type'] ?? 'text') == 'text';
-    _showPill("$who doesn't have this $kind anymore · Resend",
+    _showPill(
+        inPlace
+            // a text is never swept: it's a device set up after it
+            ? "$who can't open this on their new device · Resend"
+            : "$who doesn't have this $kind anymore · Resend",
         Icons.send_rounded, () async {
       await _forwardTo(msg, {'id': _isGroup ? requester : widget.friendId},
           doneToast: 'Sent it again to $who 💌',

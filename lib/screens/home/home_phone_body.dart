@@ -87,7 +87,7 @@ extension _HomePhoneBody on HomePageState {
             ),
 
             // Collapsed now-playing bar. Kept mounted while a track is loaded so
-            // it can genie-scale DOWN into the footer pill on dismiss and back
+            // it can genie-scale DOWN toward the corner record on dismiss and back
             // OUT of it on resume (bottom-centre anchor, no bounce).
             if (hasTrack && !_playerExpanded)
               Positioned(

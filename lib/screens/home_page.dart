@@ -769,7 +769,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   bool _isDragging = false;
   // Phone-only: whether the slide-up full player sheet is expanded.
   bool _playerExpanded = false;
-  // Where the full panel was opened FROM: true = the footer pill (collapsed
+  // Where the full panel was opened FROM: true = the corner record (collapsed
   // state), false = the now-playing bar. Closing returns to whichever it
   // emerged from, so the UI genies back into its origin.
   bool _panelFromPill = false;
@@ -6854,7 +6854,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   }
 
   // Close the full panel and return to wherever it emerged from: back to the
-  // footer pill if it opened from there, otherwise back to the now-playing bar.
+  // corner record if it opened from there, otherwise back to the now-playing bar.
   void _closePanel() => setState(() {
         _playerExpanded = false;
         _barDismissed = _panelFromPill;
@@ -6894,9 +6894,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
             _playerExpanded = true;
           });
       final a = scheme.primary;
-      return Tooltip(
-        message: hasRealTrack
-            ? '${np.track}\nTap: the player bar · hold: the full player'
+      // (A label, not a Tooltip: a tooltip's own long-press would fight
+      // the record's "hold → the full player".)
+      return Semantics(
+        button: true,
+        label: hasRealTrack
+            ? 'Music: ${np.track}. Tap for the player bar, hold for the full player'
             : 'Music',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -6991,7 +6994,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
             _playerExpanded = true;
           });
         } else if (v > 120) {
-          // Swipe DOWN → collapse the bar into the footer pill.
+          // Swipe DOWN → collapse the bar into the corner record.
           setState(() => _barDismissed = true);
         }
       },
@@ -7172,7 +7175,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       _barIcon(Icons.skip_next_rounded, scheme.onSurface,
                           'Next', () => playbackBus.onNext?.call(),
                           size: 22),
-                      // Close → genies down into the footer pill.
+                      // Close → the bar hides; the corner record brings it
+                      // back (_musicCornerRecord).
                       _barIcon(
                           Icons.close_rounded,
                           scheme.onSurface.withAlpha(140),

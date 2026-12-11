@@ -13,6 +13,7 @@ import '../widgets/skeleton.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../utils/keyboard.dart';
+import '../utils/search_match.dart';
 
 /// The music-player toggle for broadcasting "listening now" to friends.
 /// Tap flips sharing on/off; long-press opens the audience sheet (who can see).
@@ -170,7 +171,7 @@ class _ListeningAudienceSheetState extends State<_ListeningAudienceSheet> {
     final selectedMode = _presence.shareToSelected;
     final shown = _friends
         .where((f) =>
-            _query.isEmpty || _nameOf(f).toLowerCase().contains(_query))
+            _query.isEmpty || looseMatch(_nameOf(f), _query))
         .toList();
     final String summary = !on
         ? 'Your listening is private'

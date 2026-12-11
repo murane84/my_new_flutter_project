@@ -552,7 +552,7 @@ class _SongPickSheetState extends State<_SongPickSheet> {
     final list = q.isEmpty
         ? widget.options
         : widget.options
-            .where((p) => widget.labelOf(p).toLowerCase().contains(q))
+            .where((p) => looseMatch(widget.labelOf(p), q))
             .toList();
     return DraggableScrollableSheet(
       initialChildSize: 0.8,

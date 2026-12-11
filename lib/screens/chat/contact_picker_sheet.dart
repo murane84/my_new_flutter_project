@@ -4,6 +4,7 @@ import '../../utils/readable.dart' show accentInk;
 import '../../widgets/pill_search.dart';
 import '../../utils/radii.dart';
 import '../../utils/keyboard.dart';
+import '../../utils/search_match.dart';
 
 /// Fast, searchable phone-book picker for sharing a contact.
 ///
@@ -153,7 +154,7 @@ class _ContactPickerSheetState extends State<ContactPickerSheet> {
     final filtered = q.isEmpty
         ? _all!
         : _all!
-            .where((c) => c.displayName.toLowerCase().contains(q))
+            .where((c) => looseMatch(c.displayName, q))
             .toList();
     if (filtered.isEmpty) {
       return Center(

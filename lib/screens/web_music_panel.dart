@@ -44,6 +44,7 @@ import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../utils/keyboard.dart';
 import '../utils/prefs_now.dart';
+import '../utils/search_match.dart';
 
 /// Web-only replacement for the native [MusicControls] panel.
 ///
@@ -1006,7 +1007,7 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
     final q = _sheetQuery;
     final hits = <int>[
       for (var i = 0; i < _queue.length; i++)
-        if (q.isEmpty || _cleanTitle(_queue[i].name).toLowerCase().contains(q))
+        if (q.isEmpty || looseMatch(_cleanTitle(_queue[i].name), q))
           i,
     ];
     final now = (_index >= 0 && _index < _queue.length)

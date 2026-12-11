@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/contact_names.dart';
 import '../utils/adaptive_sheet.dart';
 import 'relationship_space_page.dart' show deriveSpaceName;
+import '../utils/search_match.dart';
 
 /// Where a file shared into Aluta (a bank / mobile-money receipt, a photo,
 /// a PDF) should go — several places at once, or just one:
@@ -288,11 +289,11 @@ class _ShareDestinationsState extends State<_ShareDestinations> {
     final q = _q.text.trim().toLowerCase();
     final friends = [
       for (final f in widget.friends)
-        if (q.isEmpty || _friendName(f).toLowerCase().contains(q)) f,
+        if (q.isEmpty || looseMatch(_friendName(f), q)) f,
     ];
     final groups = [
       for (final g in widget.groups)
-        if (q.isEmpty || _groupName(g).toLowerCase().contains(q)) g,
+        if (q.isEmpty || looseMatch(_groupName(g), q)) g,
     ];
     final recent = [
       for (final k in _recent)

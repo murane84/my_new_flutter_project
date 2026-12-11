@@ -30,6 +30,7 @@ import '../widgets/pill_search.dart';
 import '../utils/radii.dart';
 import '../widgets/skeleton.dart';
 import '../utils/keyboard.dart';
+import '../utils/search_match.dart';
 
 // Groups are presented as CARD POPUPS (AppPopupShell) — not full-window routes —
 // so on desktop they never hide the music/chat panels. Selecting or creating a
@@ -250,12 +251,11 @@ class _GroupCreateScreenState extends State<GroupCreateScreen> {
     return _friends
         // Match how I saved them OR their registered name.
         .where((f) =>
-            ContactNames.instance
-                .displayName(
-                    of: f, registered: (f['username'] ?? '').toString())
-                .toLowerCase()
-                .contains(q) ||
-            (f['username'] ?? '').toString().toLowerCase().contains(q))
+            looseMatch(
+                ContactNames.instance.displayName(
+                    of: f, registered: (f['username'] ?? '').toString()),
+                q) ||
+            looseMatch((f['username'] ?? '').toString(), q))
         .toList();
   }
 
@@ -1174,8 +1174,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ? all
         : all
             .where((m) =>
-                _shownName(m).toLowerCase().contains(q) ||
-                (m['username'] ?? '').toString().toLowerCase().contains(q))
+                looseMatch(_shownName(m), q) ||
+                looseMatch((m['username'] ?? '').toString(), q))
             .toList();
     return [
       SliverPadding(

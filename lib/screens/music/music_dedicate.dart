@@ -704,7 +704,7 @@ class _DedicateFriendPickerState extends State<_DedicateFriendPicker> {
                         final list = snap.data!
                             .where((f) =>
                                 _q.isEmpty ||
-                                nameOf(f).toLowerCase().contains(_q))
+                                looseMatch(nameOf(f), _q))
                             .toList();
                         if (list.isEmpty) {
                           return Padding(

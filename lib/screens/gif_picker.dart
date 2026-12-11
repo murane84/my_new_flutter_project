@@ -157,6 +157,37 @@ class _GifPickerState extends State<GifPicker> {
     widget.onSelected(g);
   }
 
+  // GIPHY understands English: common Swahili words are turned into theirs
+  // before asking ("furaha" → happy, "nakupenda" → love); anything else is
+  // sent as typed.
+  static const _sw = {
+    'furaha': 'happy', 'nafurahi': 'happy', 'huzuni': 'sad',
+    'upendo': 'love', 'mapenzi': 'love', 'nakupenda': 'i love you',
+    'moyo': 'heart', 'asante': 'thank you', 'shukrani': 'thank you',
+    'hongera': 'congratulations', 'kicheko': 'laugh', 'cheka': 'laugh',
+    'kucheka': 'laugh', 'lia': 'cry', 'kulia': 'cry', 'hasira': 'angry',
+    'usingizi': 'sleepy', 'lala': 'sleep', 'njaa': 'hungry',
+    'sherehe': 'party', 'karibu': 'welcome', 'pole': 'sorry',
+    'samahani': 'sorry', 'jambo': 'hello', 'mambo': 'hello',
+    'habari': 'hello', 'kwaheri': 'bye', 'densi': 'dance', 'cheza': 'dance',
+    'poa': 'cool', 'safi': 'cool', 'mshangao': 'surprised',
+    'hofu': 'scared', 'uchovu': 'tired', 'nimechoka': 'tired',
+    'mpira': 'football', 'goli': 'goal', 'chakula': 'food', 'kahawa': 'coffee',
+    'mvua': 'rain', 'jua': 'sun', 'usiku': 'night', 'asubuhi': 'good morning',
+    'mtoto': 'baby', 'paka': 'cat', 'mbwa': 'dog', 'bata': 'duck',
+    'pesa': 'money', 'hela': 'money', 'harusi': 'wedding',
+    'siku ya kuzaliwa': 'happy birthday', 'kuzaliwa': 'birthday',
+  };
+
+  static String _giphyTerms(String query) {
+    final q = query.toLowerCase().trim();
+    final whole = _sw[q];
+    if (whole != null) return whole;
+    final words = q.split(RegExp(r'\s+'));
+    final out = [for (final w in words) _sw[w] ?? w];
+    return out.join(' ');
+  }
+
   Future<void> _fetch(String query, {bool more = false}) async {
     if (more) {
       if (_loadingMore || _loading || !_hasMore) return;
@@ -182,7 +213,7 @@ class _GifPickerState extends State<GifPicker> {
           : 'https://api.giphy.com/v1/$kind/search';
       final uri = Uri.parse(endpoint).replace(queryParameters: {
         'api_key': kGiphyApiKey,
-        if (query.isNotEmpty) 'q': query,
+        if (query.isNotEmpty) 'q': _giphyTerms(query),
         'limit': '$_pageSize',
         'offset': '$offset',
         'rating': 'pg-13',

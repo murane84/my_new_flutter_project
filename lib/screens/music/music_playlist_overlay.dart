@@ -553,9 +553,10 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
         _activeGroup == null ? null : (widget.groups[_activeGroup] ?? const []);
 
     var entries = widget.playlist.asMap().entries.where((e) {
+      // Forgiving: "ali kiba" finds "AliKiba", a slip of a key is fine.
       if (q.isNotEmpty &&
-          !_effTitle(e.value).toLowerCase().contains(q) &&
-          !_effArtist(e.value).toLowerCase().contains(q)) {
+          !looseMatch(_effTitle(e.value), q) &&
+          !looseMatch(_effArtist(e.value), q)) {
         return false;
       }
       // Smart lists override the favourite/group filter with a stats filter.

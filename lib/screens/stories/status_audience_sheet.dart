@@ -10,6 +10,7 @@ import '../../utils/radii.dart';
 import '../../widgets/skeleton.dart';
 import '../../utils/adaptive_sheet.dart';
 import '../../utils/keyboard.dart';
+import '../../utils/search_match.dart';
 
 /// "Who can see my status": My circle / Bonds only, plus friends to hide it
 /// from either way. Saved to the account; the server applies it.
@@ -64,7 +65,7 @@ class _StatusAudienceSheetState extends State<_StatusAudienceSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shown = _friends
-        .where((f) => _q.isEmpty || _name(f).toLowerCase().contains(_q))
+        .where((f) => _q.isEmpty || looseMatch(_name(f), _q))
         .toList();
     return SafeArea(
       child: Padding(

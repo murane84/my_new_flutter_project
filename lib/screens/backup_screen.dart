@@ -367,7 +367,8 @@ class _BackupScreenState extends State<BackupScreen> {
           .toIso8601String()
           .replaceAll(RegExp(r'[:.]'), '-')
           .substring(0, 19);
-      final name = 'aluta-backup-$ts.alutabak';
+      // (Restore reads any file name: older backups end in .alutabak.)
+      final name = 'ozily-backup-$ts.ozilybak';
       final bytes = Uint8List.fromList(utf8.encode(content));
       final isDesktop = !kIsWeb &&
           (Platform.isWindows || Platform.isLinux || Platform.isMacOS);

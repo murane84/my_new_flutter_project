@@ -94,7 +94,7 @@ class AlutaCallFgService : Service() {
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
         else @Suppress("DEPRECATION") Notification.Builder(this)
-        b.setSmallIcon(R.mipmap.launcher_icon)
+        b.setSmallIcon(R.drawable.ic_stat_ozily)
             .setContentTitle(name)
             .setContentText(if (muted) "Ozily call · muted" else "Ozily call")
             .setOngoing(true)

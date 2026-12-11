@@ -505,7 +505,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
           ? Uri.parse(url).pathSegments.last
           : '';
       if (name.isEmpty || !name.contains('.')) {
-        name = 'aluta_image_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        name = 'ozily_image_${DateTime.now().millisecondsSinceEpoch}.jpg';
       }
       // Phone → gallery; desktop → a proper Save As… dialog.
       await _saveBytesToDevice(bytes, name, image: true);

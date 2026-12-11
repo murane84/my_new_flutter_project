@@ -187,6 +187,11 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="aluta_messages" />
+        <!-- …and the status-bar icon for a push Android shows by itself: the
+             logo's white silhouette (the app icon would be a plain blob). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_ozily" />
 
         <!-- audio_service: media session (car / Bluetooth / lock-screen
              controls) + foreground playback service. -->

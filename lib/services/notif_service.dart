@@ -179,7 +179,7 @@ Future<void> _showPersonSummary(
         android: AndroidNotificationDetails(
           channel,
           _channelNames[channel] ?? 'Ozily',
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
           groupKey: personGroupKey(personKey),
           setAsGroupSummary: true,
           onlyAlertOnce: true,
@@ -239,7 +239,7 @@ Future<void> showAlutaNotification({
           importance: hush ? Importance.low : Importance.high,
           priority: hush ? Priority.low : Priority.high,
           silent: hush,
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
           groupKey: group,
           styleInformation: picture != null
               ? BigPictureStyleInformation(
@@ -499,7 +499,7 @@ Future<void> _sendInlineReply(Map<String, dynamic> p, String? input) async {
             _channelName,
             importance: Importance.high,
             priority: Priority.high,
-            icon: '@mipmap/launcher_icon',
+            icon: '@drawable/ic_stat_ozily',
             groupKey: _msgGroupKey,
           ),
         ),
@@ -630,7 +630,7 @@ Future<void> initNotifications() async {
   try {
     _ensureTimeZones();
     const android =
-        AndroidInitializationSettings('@mipmap/launcher_icon');
+        AndroidInitializationSettings('@drawable/ic_stat_ozily');
     await _fln.initialize(
       settings: const InitializationSettings(android: android),
       onDidReceiveNotificationResponse: _onNotifResponse,
@@ -764,7 +764,7 @@ Future<void> _scheduleDiaryReminder(PlanReminder p) async {
           channelDescription: 'Reminders for plans you pinned in Our Diary',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -823,7 +823,7 @@ Future<void> syncWalletReminders(List<DateTime> at, String title, String body) a
               channelDescription: 'The evening reminder to log the day in My Wallet Diary',
               importance: Importance.defaultImportance,
               priority: Priority.defaultPriority,
-              icon: '@mipmap/launcher_icon',
+              icon: '@drawable/ic_stat_ozily',
             ),
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -877,7 +877,7 @@ Future<void> syncWalletNotes(List<({DateTime at, String title, String body})> no
               channelDescription: 'Reminders from My Wallet Diary (the evening log, loans due)',
               importance: Importance.defaultImportance,
               priority: Priority.defaultPriority,
-              icon: '@mipmap/launcher_icon',
+              icon: '@drawable/ic_stat_ozily',
             ),
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -1034,7 +1034,7 @@ Future<void> showMessageNotification({
           importance: hush ? Importance.low : Importance.high,
           priority: hush ? Priority.low : Priority.high,
           silent: hush,
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
           // Bundled per person (see personKey); the per-conversation id keeps
           // one banner per sender.
           groupKey:
@@ -1154,7 +1154,7 @@ Future<void> showCallNotification({
           timeoutAfter: 45000,
           visibility: NotificationVisibility.public,
           ticker: 'Incoming call',
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
           // The whole point of this change: give the receiver working call
           // controls right on the notification, even when the app isn't on
           // screen. Decline cancels the ring locally; Accept brings the app
@@ -1301,7 +1301,7 @@ Future<void> showDownloadProgress(String key, String name, int? percent) async {
           indeterminate: percent == null,
           maxProgress: 100,
           progress: percent ?? 0,
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
         ),
       ),
     );
@@ -1324,7 +1324,7 @@ Future<void> finishDownloadNotif(String key, String name, bool ok) async {
           priority: Priority.low,
           onlyAlertOnce: true,
           autoCancel: true,
-          icon: '@mipmap/launcher_icon',
+          icon: '@drawable/ic_stat_ozily',
         ),
       ),
     );

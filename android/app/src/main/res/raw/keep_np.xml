@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The media notification's heart icons are looked up by NAME at runtime
-     (audio_service), so resource shrinking must keep them. -->
+<!-- Looked up by NAME at runtime, so resource shrinking must keep them: the
+     media notification's heart icons (audio_service) and the logo silhouette
+     every notification shows in the status bar (flutter_local_notifications,
+     and the server's "is ready" push). -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_np_fav,@drawable/ic_np_fav_on" />
+    tools:keep="@drawable/ic_np_fav,@drawable/ic_np_fav_on,@drawable/ic_stat_ozily" />

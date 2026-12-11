@@ -305,9 +305,12 @@ def _serve(platform: str, channel: str = "public"):
         raise HTTPException(status_code=404, detail="Not published yet")
     m = _meta(platform, channel) or {}
     v = m.get("version")
-    # A versioned file name in the browser's download list.
+    # A versioned file name in the browser's download list, under the app's
+    # name (the stored file and its address keep "aluta", which links and
+    # older apps use).
     stem, ext = os.path.splitext(PLATFORMS[platform])
-    name = f"{stem}-{v}{ext}" if v else PLATFORMS[platform]
+    stem = stem.replace("aluta", "ozily", 1)
+    name = f"{stem}-{v}{ext}" if v else f"{stem}{ext}"
     resp = FileResponse(path, media_type=_MIME[platform], filename=name)
     resp.headers["Cache-Control"] = "no-cache"
     return resp
@@ -838,7 +841,7 @@ def _push_android(data: dict, beta_only: bool = False) -> None:
         }
         android_notification = {
             "channel_id": "aluta_team",
-            "icon": "ic_notification",
+            "icon": "ic_stat_ozily",
             "tag": "app_update",
         }
         for uid in uids:

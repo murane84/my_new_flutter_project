@@ -274,7 +274,7 @@ extension _HomeFriendListView on HomePageState {
     }
     if (step == 'harmony' || step == 'circle') {
       return _friendHubMobile(harmonyEntries, circleEntries, scheme, textColor,
-          layer: step);
+          layer: step, neighbour: true);
     }
     return _friendHubMobile(harmonyEntries, circleEntries, scheme, textColor,
         layer: 'circle', view: step);

@@ -24,7 +24,8 @@ extension _HomeHub on HomePageState {
       ColorScheme scheme,
       Color textColor,
       {String? layer,
-      String? view}) {
+      String? view,
+      bool neighbour = false}) {
     final lay = layer ?? _friendLayer;
     final harmony = lay == 'harmony';
     if (lay == 'glow') return const GlowFeed();
@@ -42,7 +43,9 @@ extension _HomeHub on HomePageState {
               onSearch: _openHarmonySearch,
               searchTip: 'Search your spaces',
               searching: _harmonySearching || _spaceSearchCtrl.text.isNotEmpty,
-              searchBox: _columnFilterBox(
+              // A page sliding in under a swipe shows the title only: the
+              // filter box (one focus node) lives on the real page alone.
+              searchBox: neighbour ? null : _columnFilterBox(
                 scheme,
                 controller: _spaceSearchCtrl,
                 focus: _harmonySearchFocus,

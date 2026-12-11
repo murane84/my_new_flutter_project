@@ -827,16 +827,22 @@ class SplashScreenState extends State<SplashScreen>
         return Center(
           child: Transform.translate(
             offset: Offset(0, -_kLogoRise * g),
-            child: Container(
-              width: r * 2,
-              height: r * 2,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [
-                  kOzilyRed.withValues(alpha: 0.85 - 0.6 * t),
-                  scheme.primary.withValues(alpha: 0.35 * (1 - t)),
-                  Colors.transparent,
-                ], stops: const [0.0, 0.55, 1.0]),
+            // Bigger than the screen at the end, so it may overflow.
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              maxHeight: double.infinity,
+              child: Container(
+                width: r * 2,
+                height: r * 2,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(colors: [
+                    // Ends faint: the logo is red too.
+                    kOzilyRed.withValues(alpha: 0.85 - 0.73 * t),
+                    scheme.primary.withValues(alpha: 0.35 * (1 - t)),
+                    Colors.transparent,
+                  ], stops: const [0.0, 0.55, 1.0]),
+                ),
               ),
             ),
           ),

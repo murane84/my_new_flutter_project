@@ -71,3 +71,10 @@ def test_album_followup_finds_an_earlier_photo():
     meta = '{"album":{"id":"abc123","i":1,"n":3}}'
     assert album_followup(_DB(True), _Msg(meta)) is True
     assert album_followup(_DB(False), _Msg(meta, conv=5)) is False
+
+
+def test_resent_of_kept_when_a_positive_id():
+    import json
+    assert json.loads(_m(resent_of=42)) == {"resent_of": 42}
+    assert _m(resent_of=0) is None
+    assert _m(resent_of="nope") is None

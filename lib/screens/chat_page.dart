@@ -5430,10 +5430,15 @@ class _ChatPageState extends State<ChatPage>
       return;
     }
     _jumpToMessage(id, flash: true);
+    // A text in our chat goes back into its own place on their side (a
+    // carrier, hidden here and there); anything else arrives as a new copy.
+    final inPlace =
+        !_isGroup && (msg['message_type'] ?? 'text') == 'text';
     _showPill("$who doesn't have this $kind anymore · Resend",
         Icons.send_rounded, () async {
       await _forwardTo(msg, {'id': _isGroup ? requester : widget.friendId},
-          doneToast: 'Sent it again to $who 💌');
+          doneToast: 'Sent it again to $who 💌',
+          meta: inPlace ? jsonEncode({'resent_of': int.tryParse(id) ?? id}) : null);
     }, hold: const Duration(seconds: 15));
   }
 
@@ -6527,6 +6532,14 @@ class _ChatPageState extends State<ChatPage>
 
     // Tombstone: delete-for-everyone keeps the row but blanks its content.
     final tomb = msg['is_deleted'] == true;
+    // 🔒 Sent before this device was set up: the friend who has it can send
+    // it again — it then shows right here, marked "Resent".
+    final lockedHere = !tomb &&
+        !_isGroup &&
+        (msg['message_type'] ?? 'text') == 'text' &&
+        content.trim() == SealIngress.lockedNoKey;
+    final resent = lockedHere ? _resentTextFor(msg['id'].toString()) : null;
+    if (resent != null) mainText = resent;
     final reactions = tomb ? const <String>[] : _reactionsOf(msg);
     // Media attachment?
     final msgType = (msg['message_type'] as String?) ?? 'text';
@@ -7155,6 +7168,30 @@ class _ChatPageState extends State<ChatPage>
                           ),
                         // Someone nudged you about their status: answer in
                         // one tap (shown while it's the newest message).
+                        if (lockedHere)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: resent != null
+                                ? Text('↻ Resent by $_peerFirst',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontStyle: FontStyle.italic,
+                                        color: textColor.withValues(alpha: 0.7)))
+                                : InkWell(
+                                    borderRadius: BorderRadius.circular(Radii.md),
+                                    onTap: () => _askResendFor(msg),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 3),
+                                      child: Text(
+                                          'Ask $_peerFirst to send it again',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: linkColor)),
+                                    ),
+                                  ),
+                          ),
                         if (!isMe &&
                             !tomb &&
                             quotedText != null &&
@@ -8454,7 +8491,9 @@ class _ChatPageState extends State<ChatPage>
                               Builder(builder: (_) {
                                 // An album photo shown in its album's grid
                                 // (on the newest one's bubble).
-                                if (_albumHidden(msgIdx)) {
+                                if (_albumHidden(msgIdx) ||
+                                    _resentOf(msg) != null) {
+                                  // (a resend shows in its original's place)
                                   return const SizedBox.shrink();
                                 }
                                 final bubble = _animateInWrap(

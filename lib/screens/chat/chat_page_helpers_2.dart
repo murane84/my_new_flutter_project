@@ -1449,6 +1449,31 @@ extension _ChatPageHelpers2 on _ChatPageState {
   // ── Albums: photos sent together, shown as one grid ──────────────────────
 
   /// The album id a photo carries (meta.album.id), or null.
+  /// A resend of a message this phone couldn't open ("Sent before this
+  /// device was set up"): the original's id, else null. It's shown in the
+  /// original's place, never as a bubble of its own. Read once per message.
+  String? _resentOf(Map<String, dynamic> m) {
+    final cached = m['__resentOf'];
+    if (cached is String) return cached.isEmpty ? null : cached;
+    String id = '';
+    if ((m['message_type'] ?? 'text') == 'text' && m['is_deleted'] != true) {
+      final r = _metaOf(m)?['resent_of'];
+      if (r != null) id = r.toString();
+    }
+    m['__resentOf'] = id;
+    return id.isEmpty ? null : id;
+  }
+
+  /// The text a resend brought for the message [id], if one is in the chat.
+  String? _resentTextFor(String id) {
+    for (final m in _messages) {
+      if (_resentOf(m) != id) continue;
+      final t = _stripQuote((m['content'] as String?) ?? '').trim();
+      if (t.isNotEmpty && t != SealIngress.lockedNoKey) return t;
+    }
+    return null;
+  }
+
   String? _albumIdOf(Map<String, dynamic> m) {
     if (m['message_type'] != 'image' || m['is_deleted'] == true) return null;
     // One that failed to send stands on its own, so its ! retry shows.

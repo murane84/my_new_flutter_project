@@ -7,6 +7,7 @@
   quiet — sent while they sleep: the push arrives without sound
   duo   — a photo sent as half of a duo status ("add your half")
   album — photos sent together, shown as one grid: {"id": str, "i": n, "n": n}
+  resent_of — a text sent again for a phone set up after the original
 Anything else is dropped, and the whole thing stays tiny.
 """
 from __future__ import annotations
@@ -75,6 +76,14 @@ def clean_meta(raw) -> Optional[str]:
             if lo <= v <= hi:
                 a[k] = v
         out["album"] = a
+    # A message sent again for a phone that couldn't open the original (it
+    # was set up after): the app shows it in the original's place.
+    try:
+        ro = int(data.get("resent_of"))
+        if ro > 0:
+            out["resent_of"] = ro
+    except (TypeError, ValueError):
+        pass
     return json.dumps(out, separators=(",", ":")) if out else None
 
 

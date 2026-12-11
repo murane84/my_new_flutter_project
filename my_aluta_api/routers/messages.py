@@ -207,6 +207,8 @@ def send_message(message: schemas.MessageCreate, background: BackgroundTasks, db
                 **({"quiet": "1"}
                    if '"quiet"' in (getattr(db_message, "meta", None) or "")
                    or message_meta.album_followup(db, db_message)
+                   # a resend fills a message they already have a bubble for
+                   or '"resent_of"' in (getattr(db_message, "meta", None) or "")
                    else {}),
                 # Sealed text: the phone opens its own copy for the banner.
                 **e2ee_msgs.push_fields(db_message, int(message.receiver_id)),

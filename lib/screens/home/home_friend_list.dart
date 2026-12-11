@@ -334,41 +334,6 @@ extension _HomeFriendListView on HomePageState {
     );
   }
 
-  /// The rounded search field — reused by each desktop column and the mobile
-  /// contextual search. The controller, hint and handler change per context
-  /// (Circle: _searchCtrl/_filterFriends; Harmony: _spaceSearchCtrl/_filterSpaces)
-  /// so the two searches never mirror each other.
-  Widget _friendSearchField(ColorScheme scheme, TextEditingController controller,
-      String hint, ValueChanged<String> onChanged) {
-    return TextField(
-      // Key on the controller so the mobile hub (which swaps the controller when
-      // you switch layers) treats Harmony's and Circle's search as DISTINCT
-      // fields — otherwise Flutter reuses the one element and focus/keyboard
-      // carries from one layer's box onto the other's.
-      key: ValueKey(controller),
-      controller: controller,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        // Pill, like every search box (theme borders are 12 px boxes).
-        border: pillSearchBorder(scheme),
-        enabledBorder: pillSearchBorder(scheme),
-        focusedBorder: pillSearchBorder(scheme, focused: true),
-        // One compact height for every search pill (38 px, like Circle's).
-        isDense: true,
-        constraints: const BoxConstraints(minHeight: 38, maxHeight: 38),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 38, maxHeight: 38),
-        suffixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38, maxHeight: 38),
-        hintText: hint,
-        prefixIcon: const Icon(Icons.search, size: 20),
-
-        filled: true,
-        fillColor: scheme.surfaceContainerHighest,
-
-      ),
-    );
-  }
-
   /// Wide (desktop / web) friend-list layout: the two named layers side by side
   /// — HARMONY (Our Space, Your Spaces, Live Room) on the left, CIRCLE (Stories,
   /// Listening now, Your circle) on the right — each under its own header, split

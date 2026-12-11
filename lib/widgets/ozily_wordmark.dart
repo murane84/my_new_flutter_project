@@ -208,12 +208,18 @@ class _SpinningRecordState extends State<_SpinningRecord>
   @override
   Widget build(BuildContext context) {
     final disc = widget.ink.last;
-    final groove = widget.ink.first.withValues(alpha: 0.35);
-    return RotationTransition(
-      turns: _spin,
-      child: CustomPaint(
-        size: Size.square(widget.size),
-        painter: _RecordPainter(disc: disc, groove: groove),
+    // Grooves in the opposite tone, so they show on a black or a silver disc.
+    final groove = (disc.computeLuminance() < 0.5 ? Colors.white : Colors.black)
+        .withValues(alpha: 0.28);
+    // Its own layer: a session can last an hour, and only this tiny disc
+    // should repaint each frame — not the whole header.
+    return RepaintBoundary(
+      child: RotationTransition(
+        turns: _spin,
+        child: CustomPaint(
+          size: Size.square(widget.size),
+          painter: _RecordPainter(disc: disc, groove: groove),
+        ),
       ),
     );
   }
@@ -245,7 +251,7 @@ class _RecordPainter extends CustomPainter {
       0.9,
       false,
       Paint()
-        ..color = groove.withValues(alpha: 0.9)
+        ..color = groove.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
         ..strokeWidth = r * 0.09
         ..strokeCap = StrokeCap.round,

@@ -96,8 +96,19 @@ class OzilyWordmark extends StatelessWidget {
       letterSpacing: letterSpacing,
       color: Colors.white,
     );
+    // While spinning, the O is left out (same width, no ink) and the record
+    // takes its place. Measured with the very spans drawn below, so a
+    // colour change at the O can't nudge the letters after it.
+    final span = TextSpan(children: [
+      TextSpan(
+          text: 'O',
+          style: spinning
+              ? style.copyWith(color: const Color(0x00000000))
+              : null),
+      const TextSpan(text: 'zıly'),
+    ], style: style);
     final tp = TextPainter(
-      text: TextSpan(text: kOzilyDotless, style: style),
+      text: span,
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,
       maxLines: 1,
@@ -137,17 +148,8 @@ class OzilyWordmark extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: ink,
                 ).createShader(r),
-                // While spinning, the O is left out (same width, no ink)
-                // and the record takes its place.
                 child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                        text: 'O',
-                        style: spinning
-                            ? style.copyWith(color: const Color(0x00000000))
-                            : null),
-                    const TextSpan(text: 'zıly'),
-                  ], style: style),
+                  span,
                   maxLines: 1,
                   softWrap: false,
                   textScaler: TextScaler.noScaling,

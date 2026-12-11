@@ -1353,6 +1353,15 @@ class _DotBarsPainter extends CustomPainter {
     if (amount <= 0) return;
     final d = _d * size.width;
     final bottom = _cy * size.height + d / 2;
+    // Fades in over the logo's own dot as the dance starts (and out as it
+    // ends), so the hand-over between the two can't be seen. Baked into the
+    // colours: a paint's own alpha isn't applied to a shader everywhere.
+    final a = (amount * 5).clamp(0.0, 1.0);
+    final colors = [
+      Color.lerp(kOzilyRed, Colors.white, 0.35)!.withValues(alpha: a),
+      kOzilyRed.withValues(alpha: a),
+      Color.lerp(kOzilyRed, Colors.black, 0.3)!.withValues(alpha: a),
+    ];
     for (var i = 0; i < 3; i++) {
       // Each bar on its own rhythm; the middle one reaches highest.
       final wave = 0.5 +
@@ -1362,17 +1371,10 @@ class _DotBarsPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(r, Radius.circular(d / 2)),
         Paint()
-          // Fades in over the logo's own dot as the dance starts (and out as
-          // it ends), so the hand-over between the two can't be seen.
-          ..color = Color.fromRGBO(0, 0, 0, (amount * 5).clamp(0.0, 1.0))
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(kOzilyRed, Colors.white, 0.35)!,
-              kOzilyRed,
-              Color.lerp(kOzilyRed, Colors.black, 0.3)!,
-            ],
+            colors: colors,
           ).createShader(r),
       );
     }

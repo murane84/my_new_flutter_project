@@ -1,12 +1,5 @@
-⏰ Loans with a due date: write "hadi 30/12" in the note or tap Due. Aluta reminds you that morning, and again 3 days later while it's still open (Android). Turn it off in Wallet Diary Settings → Loans due.
-👤 A page per person: what's left both ways, their debts and the money with them. Open it from Debts & Loans, or an entry's More menu.
-👥 Saved groups for splitting: pick the group in one tap in the Split sheet, or type "split team".
-✅ After importing a statement or many messages, the likely repayments are listed: tick them to link them to their debts.
-💳 While you type an entry, the amount as read and its wallet show beside the box. Tap to choose another wallet.
-🏦 Import a statement again into its bank's wallet and what an earlier reading got wrong is put right (charges, money in and out swapped, copies), never an entry you recorded yourself. Each import has its own Undo.
-🔎 Search forgives you: typos, capitals and spaces don't matter ("nema" finds Neema, "ali kiba" finds AliKiba), in chats, pickers, music and Spaces. GIF search understands Kiswahili.
-📅 Add a day to your search: "jana", "wiki iliyopita", "Novemba".
-👥 The full search opens with your people, and finds your Spaces too (they still open only after your fingerprint or password).
-🟢 A calmer header: a small green dot when you're online (your friends' count sits on Circle), and a grey chip only when you're offline or the network is slow.
-🎧 Listen Together and calls sit in the header as small capsules: tap to go back, hold to leave.
-✨ Double-tap the name for your next unread chat. The music panel is now called Player, and the Queue shows what's Now and Up next.
+🔔 New versions now announce themselves reliably on Android, even with battery saver on. Tap the notification to go straight to the update.
+🔴 A small dot on ⋮ waits until you've updated, so a missed message is never the only sign.
+👀 ⋮ → Who's online: see which friends are here now and open their chat in one tap.
+💞 Our Space wears your colour: its title and your names on the Harmony card take your space's own colour.
+📏 More room for your chats: the bottom bar is gone (Profile is in ⋮ → Account), and a hidden player waits as a small spinning record in the corner. Tap it for the player bar, hold it for the full player.

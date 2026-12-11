@@ -1255,10 +1255,10 @@ extension _HomeFriendListView on HomePageState {
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTuneIn,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               child: Text(tuneInLabel,
-                  style: TextStyle(
+                  style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
                       fontWeight: FontWeight.w800)),

@@ -289,6 +289,13 @@ class WalletGate extends StatefulWidget {
   /// The locked page paints its own background (a whole page, like Our
   /// Space, rather than a panel inside one).
   final bool opaque;
+  /// Asks only while this is true (the Wallet Diary section is the one in
+  /// view): a gate kept, or redrawn during a move to another section, never
+  /// pops its prompt over Glow or Harmony.
+  final bool Function()? askWhile;
+  /// The prompt was cancelled (or failed): go back where you were, instead
+  /// of staying on the locked page.
+  final VoidCallback? onCancel;
   const WalletGate({
     super.key,
     required this.child,
@@ -299,6 +306,8 @@ class WalletGate extends StatefulWidget {
     this.lock,
     this.secure = true,
     this.opaque = false,
+    this.askWhile,
+    this.onCancel,
   });
 
   @override
@@ -364,8 +373,13 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
 
   Future<void> _ask({bool password = false}) async {
     if (!mounted || _lock.isOpen) return;
+    if (widget.askWhile?.call() == false) return; // not the section in view
     if (ModalRoute.of(context)?.isCurrent == false) return; // something's over it
-    await _lock.ensureUnlocked(context, widget.reason, password: password);
+    final ok =
+        await _lock.ensureUnlocked(context, widget.reason, password: password);
+    if (ok || !mounted || _lock.isOpen) return;
+    if (widget.askWhile?.call() == false) return; // already moved away
+    widget.onCancel?.call();
   }
 
   @override

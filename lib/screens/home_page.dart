@@ -429,6 +429,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // conversations are the first thing in view. (setState lives here in the main
   // class; the hub builder in home_hub.dart just calls _setFriendLayer.)
   String _friendLayer = 'circle';
+  /// Where you were before the Wallet Diary (its lock's Cancel goes back).
+  String _beforePochi = 'circle';
   // The phone header's layer pills, in order — measured so the lit drop can
   // flow between them (LiquidPillRow).
   static const _layerOrder = ['harmony', 'circle', 'glow', 'pochi'];
@@ -614,6 +616,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// (the desktop Glow toggle: always from the button, both ways).
   void _setFriendLayer(String layer, {bool? forward, double? rippleFrom}) {
     if (_friendLayer == layer) return;
+    if (layer == 'pochi') _beforePochi = _friendLayer;
     _layerForward = forward ??
         (_kLayers.indexOf(layer) > _kLayers.indexOf(_friendLayer));
     _layerRippleFrom = rippleFrom;

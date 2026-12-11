@@ -104,6 +104,9 @@ Future<void> openPairWallet(BuildContext context, int friendId,
       desktopMaxWidth: 1240,
       builder: (context, isWide) => WalletGate(
         reason: 'Open Our Wallet Diary',
+        // Locked again while open: "Not now" or a cancelled check closes it.
+        onBack: () => Navigator.of(context).maybePop(),
+        onCancel: () => Navigator.of(context).maybePop(),
         child: OurWalletView(
           kind: 'pair',
           ref: friendId,
@@ -134,6 +137,9 @@ Future<void> openGroupWallet(BuildContext context, int cid,
       desktopMaxWidth: 1240,
       builder: (context, isWide) => WalletGate(
         reason: 'Open Our Wallet Diary',
+        // Locked again while open: "Not now" or a cancelled check closes it.
+        onBack: () => Navigator.of(context).maybePop(),
+        onCancel: () => Navigator.of(context).maybePop(),
         child: OurWalletView(
           kind: 'group',
           ref: cid,

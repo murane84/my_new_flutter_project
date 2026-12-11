@@ -288,6 +288,14 @@ extension _HomeMenu on HomePageState {
       key: ValueKey('pochi-gate-$uid'),
       prompt: !preview,
       onBack: () => _setFriendLayer('circle'),
+      // Only while the Wallet Diary is the section in view; Cancel goes back
+      // to the section you came from.
+      askWhile: () => mounted && _friendLayer == 'pochi',
+      onCancel: () {
+        if (mounted && _friendLayer == 'pochi') {
+          _setFriendLayer(_beforePochi == 'pochi' ? 'circle' : _beforePochi);
+        }
+      },
       child: pochi.PochiPage(
         key: ValueKey('pochi-$uid'),
         host: myWalletHost(uid,

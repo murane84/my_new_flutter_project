@@ -75,12 +75,16 @@ extension _HomeSpaceActions on HomePageState {
         navigatorKey.currentContext ?? context,
         // Locked again while open (Aluta went to the background): covered
         // until the same check passes — the Space is kept as it was.
-        WalletGate(
+        Builder(builder: (gateCtx) => WalletGate(
           lock: WalletLock.space,
           reason: 'Unlock Our Space',
           title: 'Our Space is locked',
           secure: false,
           opaque: true,
+          // The locked page covers the Space's own header: "Not now", and a
+          // cancelled check, close the Space (minimise it back to its tile).
+          onBack: () => Navigator.of(gateCtx).maybePop(),
+          onCancel: () => Navigator.of(gateCtx).maybePop(),
           child: RelationshipSpacePage(
             space: space,
             apiBase: _apiBase,
@@ -102,7 +106,7 @@ extension _HomeSpaceActions on HomePageState {
               Theme.of(menuCtx).colorScheme,
             ),
           ),
-        ),
+        )),
         // Dismiss reads as "minimize" — and when we know where it was opened from,
         // it genies straight back into that bond point instead of sliding down.
         // [origin] seeds the spot; [originResolver] keeps it live as the tile moves.

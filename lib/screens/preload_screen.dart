@@ -285,7 +285,23 @@ class _PreloadScreenState extends State<PreloadScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 14),
+                  // The name, white on black here; it flies up into the home
+                  // header's (black ink there) when Home opens.
+                  const Hero(
+                    tag: kOzilyNameHero,
+                    flightShuttleBuilder: ozilyCrossFadeShuttle,
+                    child: OzilyWordmark(
+                      fontSize: 30,
+                      letterSpacing: 1,
+                      colors: [
+                        Color(0xFFFFFFFF),
+                        Color(0xFFE4E4EA),
+                        Color(0xFFB4B4C0),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   // Greeting + stage + progress rise and fade in after the mark.
                   AnimatedBuilder(
                     animation: _reveal,
@@ -308,7 +324,7 @@ class _PreloadScreenState extends State<PreloadScreen>
                           child: Text(
                             _greeting.isNotEmpty
                                 ? _greeting
-                                : (first.isEmpty ? 'Ozily' : 'Welcome back, $first'),
+                                : (first.isEmpty ? 'Karibu' : 'Welcome back, $first'),
                             key: ValueKey('$first|$_greeting'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(

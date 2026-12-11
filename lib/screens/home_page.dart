@@ -7357,11 +7357,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 // Black ink (silver in dark mode) with the logo-red dot;
                 // while listening together the O is a spinning record (it
                 // eases back into the letter when the session ends).
-                child: AnimatedSwitcher(
-                  duration: Motion.standard,
-                  child: OzilyWordmark(
-                    key: ValueKey(ref.watch(liveSessionProvider).active),
-                    spinning: ref.watch(liveSessionProvider).active,
+                // (The loading screen's name flies up into this one.)
+                child: Hero(
+                  tag: kOzilyNameHero,
+                  flightShuttleBuilder: ozilyCrossFadeShuttle,
+                  child: AnimatedSwitcher(
+                    duration: Motion.standard,
+                    child: OzilyWordmark(
+                      key: ValueKey(ref.watch(liveSessionProvider).active),
+                      spinning: ref.watch(liveSessionProvider).active,
+                    ),
                   ),
                 ),
               ),

@@ -7,6 +7,39 @@ const Color kOzilyRed = Color(0xFFF50B0A);
 /// (Preload, Lock, sign-in) instead of fading out and popping back in.
 const String kOzilyLogoHero = 'ozily-logo';
 
+/// The name's Hero tag: the loading screen's "Ozily" flies up into the
+/// home header's.
+const String kOzilyNameHero = 'ozily-name';
+
+/// A flight that cross-fades from one look of the name to the other (white
+/// on the loading screen → black ink in the header) while it travels.
+Widget ozilyCrossFadeShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection direction,
+  BuildContext fromContext,
+  BuildContext toContext,
+) {
+  var from = (fromContext.widget as Hero).child;
+  var to = (toContext.widget as Hero).child;
+  // On a pop the animation runs backwards: keep "from" fading out.
+  if (direction == HeroFlightDirection.pop) {
+    final t = from;
+    from = to;
+    to = t;
+  }
+  return Stack(
+    alignment: Alignment.center,
+    children: [
+      FadeTransition(
+        opacity: ReverseAnimation(animation),
+        child: FittedBox(child: from),
+      ),
+      FadeTransition(opacity: animation, child: FittedBox(child: to)),
+    ],
+  );
+}
+
 /// "Ozily" with a dotless i, so the dot can be drawn on its own in red.
 const String kOzilyDotless = 'Ozıly';
 

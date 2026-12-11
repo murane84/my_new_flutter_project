@@ -172,7 +172,99 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     _debounce = Timer(const Duration(milliseconds: 300), () => _run(v));
   }
 
-  Future<void> _run(String term) async {
+  // ── Day words: "jana", "wiki iliyopita", "Novemba", "yesterday"… ───────
+  // Typed beside other words ("jana rambirambi"), a day word becomes the
+  // date filter (its chip lights up, the word leaves the box), so the
+  // search looks for the rest within that time. On its own it's left as
+  // typed — "leo" could be the start of a name.
+
+  static const _monthsSw = [
+    'januari', 'februari', 'machi', 'aprili', 'mei', 'juni',
+    'julai', 'agosti', 'septemba', 'oktoba', 'novemba', 'desemba',
+  ];
+  static const _monthsEn = [
+    'january', 'february', 'march', 'april', '', 'june', // "may" is a word
+    'july', 'august', 'september', 'october', 'november', 'december',
+  ];
+
+  /// The range a day phrase means, from today.
+  static DateTimeRange? _dayRange(String phrase) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTimeRange day(DateTime d) => DateTimeRange(start: d, end: d);
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    switch (phrase) {
+      case 'leo':
+      case 'today':
+        return day(today);
+      case 'jana':
+      case 'yesterday':
+        return day(today.subtract(const Duration(days: 1)));
+      case 'juzi':
+        return day(today.subtract(const Duration(days: 2)));
+      case 'wiki hii':
+      case 'this week':
+        return DateTimeRange(start: monday, end: today);
+      case 'wiki iliyopita':
+      case 'last week':
+        return DateTimeRange(
+            start: monday.subtract(const Duration(days: 7)),
+            end: monday.subtract(const Duration(days: 1)));
+      case 'mwezi huu':
+      case 'this month':
+        return DateTimeRange(
+            start: DateTime(today.year, today.month), end: today);
+      case 'mwezi uliopita':
+      case 'last month':
+        final first = DateTime(today.year, today.month - 1);
+        return DateTimeRange(
+            start: first,
+            end: DateTime(today.year, today.month)
+                .subtract(const Duration(days: 1)));
+    }
+    var m = _monthsSw.indexOf(phrase);
+    if (m < 0) m = phrase.isEmpty ? -1 : _monthsEn.indexOf(phrase);
+    if (m < 0) return null;
+    // That month this year — or last year's, when it hasn't come yet.
+    var year = today.year;
+    if (m + 1 > today.month) year--;
+    final start = DateTime(year, m + 1);
+    final endOfMonth =
+        DateTime(year, m + 2).subtract(const Duration(days: 1));
+    return DateTimeRange(
+        start: start, end: endOfMonth.isAfter(today) ? today : endOfMonth);
+  }
+
+  /// A day phrase among other words → (its range, the words left), or null.
+  static (DateTimeRange, String)? _takeDayWords(String text) {
+    final words = text.trim().split(RegExp(r'\s+'));
+    if (words.length < 2) return null;
+    for (final len in const [2, 1]) {
+      for (var i = 0; i + len <= words.length; i++) {
+        final phrase = words.sublist(i, i + len).join(' ').toLowerCase();
+        final r = _dayRange(phrase);
+        if (r == null) continue;
+        final rest = [...words.sublist(0, i), ...words.sublist(i + len)]
+            .join(' ')
+            .trim();
+        if (rest.length < 2) return null;
+        return (r, rest);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _run(String typed) async {
+    var term = typed;
+    // A day word beside other words → the date filter.
+    final day = _takeDayWords(term);
+    if (day != null) {
+      term = day.$2;
+      _ctrl.value = TextEditingValue(
+          text: term, selection: TextSelection.collapsed(offset: term.length));
+      _range = day.$1;
+      _sinceDays = null;
+    }
     final q = term.trim();
     if (q.length < 2 && _kind == null) {
       setState(() {
@@ -1180,11 +1272,68 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
         anchor: rect, width: 260, maxHeight: 360, entries: entries);
   }
 
-  /// Before typing: recent searches and one-tap browsing by kind.
+  /// The chats I've talked in most recently (people and groups), for the
+  /// start screen — often the one I'm looking for is right there.
+  List<(Map<String, dynamic>, String, bool)> _recentChats() {
+    final all = <(Map<String, dynamic>, String, bool, String)>[
+      for (final f in widget.people)
+        (
+          f,
+          ContactNames.instance.displayName(
+              of: f, registered: (f['username'] ?? '').toString()),
+          false,
+          (f['last_timestamp'] ?? '').toString(),
+        ),
+      for (final g in widget.groups)
+        (g, (g['title'] ?? 'Group').toString(), true,
+            (g['last_timestamp'] ?? '').toString()),
+    ].where((e) => e.$4.isNotEmpty).toList()
+      ..sort((a, b) => b.$4.compareTo(a.$4));
+    return [for (final e in all.take(5)) (e.$1, e.$2, e.$3)];
+  }
+
+  /// Before typing: the chats I talk in most, recent searches and one-tap
+  /// browsing by kind.
   Widget _startScreen(ColorScheme scheme) {
+    final top = _recentChats();
     return ListView(
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
       children: [
+        if (top.isNotEmpty) ...[
+          _sectionLabel(scheme, 'Your people'),
+          SizedBox(
+            height: 88,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: top.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final (c, name, isGroup) = top[i];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(Radii.lg),
+                  onTap: () => _openChat(c, isGroup),
+                  child: SizedBox(
+                    width: 70,
+                    child: Column(children: [
+                      const SizedBox(height: 4),
+                      InitialsAvatar(
+                          name: name,
+                          radius: 24,
+                          imageUrl: widget.avatarOf?.call(c['avatar_url'])),
+                      const SizedBox(height: 6),
+                      Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12, color: scheme.onSurface)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
         if (_recent.isNotEmpty) ...[
           Row(children: [
             Expanded(child: _sectionLabel(scheme, 'Recent')),
@@ -1230,7 +1379,8 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
           child: Text(
               'Or type at least 2 letters to search messages, people and '
-              'groups.',
+              'groups. Add a day to narrow it: “jana”, “wiki iliyopita”, '
+              '“Novemba”.',
               style: TextStyle(color: scheme.onSurfaceVariant)),
         ),
       ],

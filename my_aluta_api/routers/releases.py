@@ -826,8 +826,25 @@ def _push_android(data: dict, beta_only: bool = False) -> None:
             uids = [r[0] for r in q.distinct().all()]
         finally:
             db.close()
+        # A real notification, not only data: Android shows it by itself
+        # even when a battery saver (MIUI and the like) keeps Aluta asleep
+        # and the app can't wake to show its own. Apps from 1.0.35 on skip
+        # their own copy when this one is there; the tag keeps one per phone.
+        note = str(data.get("note") or "").strip()
+        notification = {
+            "title": f"✨ Aluta {data.get('version', '')} is ready",
+            "body": f"{note} · tap to update" if note
+            else "Tap to update — your chats stay as they are",
+        }
+        android_notification = {
+            "channel_id": "aluta_team",
+            "icon": "ic_notification",
+            "tag": "app_update",
+        }
         for uid in uids:
-            send_push_to_user(uid, data, platform="android")
+            send_push_to_user(uid, data, platform="android",
+                              notification=notification,
+                              android_notification=android_notification)
         print(f"[release] pushed build {data['build']} to {len(uids)} user(s)")
     except Exception as e:  # noqa: BLE001
         print(f"[release] push announce failed: {e}")

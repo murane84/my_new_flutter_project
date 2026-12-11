@@ -142,7 +142,7 @@ String _swapName(String text, String registered, String knownAs) =>
 /// terminated. The server sends DATA-only pushes, so the client always controls
 /// how they're displayed.
 Future<void> handleFcmData(Map<String, dynamic> data,
-    {bool foreground = false}) async {
+    {bool foreground = false, bool systemShown = false}) async {
   try {
     // 🔒 Sealed text: the phone reads its own copy for the banner.
     data = await SealIngress.openPush(data);
@@ -377,6 +377,9 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       await p.setInt(AppUpdater.kPushed, build);
       // The cycle picks it up next time Aluta runs (6-hour reminders).
       await AppUpdater.rememberPushed(build);
+      // The push carried its own notification (shown by Android even when a
+      // battery saver keeps Aluta asleep): don't show a second one.
+      if (systemShown) return;
       final note = (data['note'] ?? '').toString().trim();
       await showAlutaNotification(
         channel: alutaTeamChannel,

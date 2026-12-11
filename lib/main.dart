@@ -133,7 +133,8 @@ Future<void> consumeInitialSharedMedia() async {
 Future<void> _fcmBackgroundHandler(RemoteMessage message) async {
   try {
     await Firebase.initializeApp();
-    await handleFcmData(message.data);
+    await handleFcmData(message.data,
+        systemShown: message.notification != null);
   } catch (_) {/* best-effort */}
 }
 

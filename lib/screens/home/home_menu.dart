@@ -25,7 +25,31 @@ extension _HomeMenu on HomePageState {
     // Genie menu (widgets/genie_menu.dart): grows out of the ⋮ button and
     // folds back into it; submenus open inline with the same motion.
     return GenieMenuButton(
-      icon: Icon(Icons.more_vert_rounded, color: scheme.onSurface),
+      // A newer Aluta waiting → a small dot on ⋮ until it's installed, so
+      // a missed "is ready" toast is never the only sign (⋮ → Update to …).
+      icon: ValueListenableBuilder<Map<String, dynamic>?>(
+        valueListenable: AppUpdater.instance.available,
+        builder: (_, rel, child) => rel == null
+            ? child!
+            : Stack(clipBehavior: Clip.none, children: [
+                child!,
+                Positioned(
+                  right: -1,
+                  top: -1,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: scheme.surfaceContainerHighest, width: 1.5),
+                    ),
+                  ),
+                ),
+              ]),
+        child: Icon(Icons.more_vert_rounded, color: scheme.onSurface),
+      ),
       tooltip: 'Menu',
       width: 252,
       entries: () => [

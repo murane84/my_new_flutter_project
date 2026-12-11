@@ -177,6 +177,7 @@ def send_push_to_user(
     data: dict,
     notification: Optional[dict] = None,
     platform: Optional[str] = None,
+    android_notification: Optional[dict] = None,
 ) -> None:
     """Best-effort FCM data push to every registered device of {user_id}. Never
     raises. Data values are coerced to strings (FCM v1 requirement). Tokens FCM
@@ -255,6 +256,10 @@ def send_push_to_user(
             }
             if notification:
                 body["message"]["notification"] = notification
+            if android_notification:
+                # Channel / icon / tag for the notification Android shows by
+                # itself (even when a battery saver keeps the app asleep).
+                body["message"]["android"]["notification"] = android_notification
             try:
                 resp = requests.post(
                     url, headers=headers, data=json.dumps(body), timeout=10)

@@ -171,7 +171,9 @@ extension _HomePhoneBody on HomePageState {
                     // Theme-aware so the title stays legible in dark mode (an
                     // uncoloured Text here fell back to black → invisible on the
                     // dark panel surface).
-                    Text('Now Playing',
+                    // "Player": the control deck — the full screen is
+                    // "Now Playing", so the two never share a name.
+                    Text('Player',
                         style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 16,

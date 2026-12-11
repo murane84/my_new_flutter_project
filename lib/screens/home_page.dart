@@ -5477,8 +5477,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
         const SizedBox(width: 10),
         Icon(Icons.music_note_rounded, color: accentInk(scheme), size: 20),
         const SizedBox(width: 6),
+        // "Player": the control deck. (The full screen is "Now Playing".)
         const Text(
-          'Music',
+          'Player',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
         ),
       ],

@@ -1206,6 +1206,24 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
     );
   }
 
+  /// A small tag on a Queue row: "Now" (lit) on the playing song, "Up next"
+  /// on the one after it.
+  Widget _queueTag(String label, Color accent, {bool strong = false}) {
+    return Container(
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: strong ? accent : accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(Radii.lg),
+      ),
+      child: Text(label,
+          style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: strong ? readableOn(accent) : accent)),
+    );
+  }
+
   Widget _queueRow(int i, ColorScheme scheme, Color accent, bool isDark,
       StateSetter setFull) {
     final path = _playlist[i];
@@ -1318,11 +1336,11 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                   ],
                 ),
               ),
+              // The tape at a glance: what's playing and what comes next.
               if (isNow)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(Icons.volume_up_rounded, size: 16, color: accent),
-                ),
+                _queueTag('Now', accent, strong: true)
+              else if (i == _currentIndex + 1)
+                _queueTag('Up next', accent),
               GeniePopupMenuButton<String>(
                 tooltip: 'Track options',
                 padding: EdgeInsets.zero,

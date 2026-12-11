@@ -200,6 +200,7 @@ import '../widgets/avatar_flight.dart';
 import '../widgets/song_art.dart';
 import '../widgets/ozily_wordmark.dart';
 import '../widgets/dot_reveal.dart';
+import '../services/special_day.dart';
 import '../utils/prefs_now.dart';
 import '../utils/keyboard.dart';
 
@@ -7441,6 +7442,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                     child: OzilyWordmark(
                       key: ValueKey(ref.watch(liveSessionProvider).active),
                       spinning: ref.watch(liveSessionProvider).active,
+                      // A special day: the dot becomes its mark (a heart on
+                      // Valentine's, a crescent at Eid, a star at Christmas…).
+                      dot: todayMarkBuilder(),
                     ),
                   ),
                 ),

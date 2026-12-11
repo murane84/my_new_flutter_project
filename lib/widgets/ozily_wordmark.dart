@@ -112,8 +112,9 @@ class OzilyWordmark extends StatelessWidget {
   /// The ink, top left → bottom right (default: black ink / light silver).
   final List<Color>? colors;
 
-  /// Something in the dot's place (a special day's mark); same spot.
-  final Widget? dot;
+  /// Something in the dot's place (a special day's mark), given the dot's
+  /// width; same spot.
+  final Widget Function(double dotSize)? dot;
 
   /// Listening together: the O turns into a small spinning record.
   final bool spinning;
@@ -199,7 +200,7 @@ class OzilyWordmark extends StatelessWidget {
                 ),
               Positioned.fromRect(
                 rect: dotRect,
-                child: dot ?? OzilyDot(size: dotRect.width),
+                child: dot?.call(dotRect.width) ?? OzilyDot(size: dotRect.width),
               ),
             ],
           ),

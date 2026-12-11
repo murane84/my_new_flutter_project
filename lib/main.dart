@@ -59,6 +59,7 @@ import 'utils/emoji_field.dart' show startPointerTracking;
 import 'utils/depth.dart';
 import 'widgets/ozily_wordmark.dart';
 import 'services/splash_style.dart';
+import 'services/special_day.dart';
 import 'services/emoji_font.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -724,9 +725,24 @@ class SplashScreenState extends State<SplashScreen>
     final rnd = math.Random();
     final sw = WidgetsBinding.instance.platformDispatcher.locale.languageCode
         .toLowerCase() == 'sw';
+    // One of Ozily's days: its greeting is the line, every open that day.
+    final day = specialDayOn(DateTime.now());
+    if (day != null) return day.greeting(sw: sw);
     final home = sw ? _linesSw : _linesEn;
     final other = sw ? _linesEn : _linesSw;
-    final pool = rnd.nextDouble() < 0.75 ? home : other;
+    var pool = rnd.nextDouble() < 0.75 ? home : other;
+    // Reopening into an Our Space (see HomePage's resume): a love line.
+    final place = prefsNow?.getString('resume_place') ?? '';
+    final at = prefsNow?.getInt('resume_at') ?? 0;
+    if (place.startsWith('space:') &&
+        DateTime.now().millisecondsSinceEpoch - at <
+            const Duration(hours: 12).inMilliseconds) {
+      pool = sw
+          ? const ['Moyo kwa moyo', 'Wimbo mmoja, moyo mmoja',
+              'Same song, same heart']
+          : const ['Same song, same heart', 'Moyo kwa moyo',
+              'Wimbo mmoja, moyo mmoja'];
+    }
     final last = prefsNow?.getString(_kLastLine);
     final choices = pool.where((l) => l != last).toList();
     final line = choices[rnd.nextInt(choices.length)];
@@ -916,6 +932,7 @@ class SplashScreenState extends State<SplashScreen>
     const boxH = 46.0;
     final top = (boxH - lineH) / 2; // the Row centres the letters
     final drop = _style == SplashStyle.drop;
+    final dayMark = specialDayOn(DateTime.now())?.mark;
 
     Widget shaded(String ch) => ShaderMask(
           blendMode: BlendMode.srcIn,
@@ -986,7 +1003,10 @@ class SplashScreenState extends State<SplashScreen>
                       rect: dotRect,
                       child: Transform.scale(
                         scale: d,
-                        child: OzilyDot(size: dotRect.width),
+                        // On one of Ozily's days, the day's mark pops on.
+                        child: dayMark == null
+                            ? OzilyDot(size: dotRect.width)
+                            : DayMarkGlyph(mark: dayMark, size: dotRect.width),
                       ),
                     ),
                   ],
@@ -1013,7 +1033,12 @@ class SplashScreenState extends State<SplashScreen>
                 Positioned(
                   left: cx - size / 2,
                   top: cy - size / 2,
-                  child: OzilyDot(size: size),
+                  width: size,
+                  height: size,
+                  // Landed on one of Ozily's days: it becomes the day's mark.
+                  child: dayMark != null && land >= 1
+                      ? DayMarkGlyph(mark: dayMark, size: size)
+                      : OzilyDot(size: size),
                 ),
             ],
           );

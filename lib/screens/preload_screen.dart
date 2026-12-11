@@ -18,6 +18,7 @@ import '../utils/motion.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
 import '../widgets/ozily_wordmark.dart';
+import '../services/special_day.dart';
 
 /// The post-unlock warm-up gate.
 ///
@@ -288,17 +289,19 @@ class _PreloadScreenState extends State<PreloadScreen>
                   const SizedBox(height: 14),
                   // The name, white on black here; it flies up into the home
                   // header's (black ink there) when Home opens.
-                  const Hero(
+                  Hero(
                     tag: kOzilyNameHero,
                     flightShuttleBuilder: ozilyCrossFadeShuttle,
                     child: OzilyWordmark(
                       fontSize: 30,
                       letterSpacing: 1,
-                      colors: [
+                      colors: const [
                         Color(0xFFFFFFFF),
                         Color(0xFFE4E4EA),
                         Color(0xFFB4B4C0),
                       ],
+                      // One of Ozily's days: the day's mark on the i.
+                      dot: todayMarkBuilder(),
                     ),
                   ),
                   const SizedBox(height: 18),

@@ -198,15 +198,20 @@ async def relay_report(request: Request, db: Session = Depends(get_db)):
     except Exception:
         raise HTTPException(400, "Bad JSON")
     name = str(data.get("name") or "turn")[:40]
-    row = db.query(RelayStatus).filter(RelayStatus.name == name).first()
-    now = datetime.now(timezone.utc)
     body = raw.decode("utf-8")
-    if row is None:
-        db.add(RelayStatus(name=name, reported_at=now, payload=body))
-    else:
-        row.reported_at = now
-        row.payload = body
-    db.commit()
+
+    def _save():  # in the thread pool: never block the event loop on the DB
+        row = db.query(RelayStatus).filter(RelayStatus.name == name).first()
+        now = datetime.now(timezone.utc)
+        if row is None:
+            db.add(RelayStatus(name=name, reported_at=now, payload=body))
+        else:
+            row.reported_at = now
+            row.payload = body
+        db.commit()
+
+    from starlette.concurrency import run_in_threadpool
+    await run_in_threadpool(_save)
     return {"ok": True}
 
 

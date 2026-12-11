@@ -394,7 +394,7 @@ def _can_access(
 
 
 @router.post("/upload/media")
-async def upload_media(
+def upload_media(
     file: UploadFile = File(...),
     ephemeral: bool = False,
     kind: Optional[str] = None,
@@ -407,8 +407,12 @@ async def upload_media(
     When `ephemeral=true` (a shared song), the bytes are marked for early purge:
     the recipient caches the file locally and acks via /attachments/<id>/cached,
     which empties the bytes here; a 7-day TTL is the fallback. This keeps big
-    audio files off the server long-term while the message keeps a reference."""
-    data = await file.read()
+    audio files off the server long-term while the message keeps a reference.
+
+    A plain (sync) route on purpose: it runs in the thread pool, so storing
+    the bytes never holds up the server's event loop (an album uploads
+    several photos at once)."""
+    data = file.file.read()
     if not data:
         raise HTTPException(status_code=400, detail="Empty file")
     _mime = (file.content_type or "").lower()

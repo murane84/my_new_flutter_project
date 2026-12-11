@@ -49,7 +49,9 @@ _LAPSE_BLOCK = re.compile(
     r"/spaces/(\d+)/(moments|playlist|dedications|capsules|diary|background)/?$")
 
 
-async def _lapse_guard(request: Request, db: Session = Depends(get_db)):
+def _lapse_guard(request: Request, db: Session = Depends(get_db)):
+    # sync on purpose: its database work runs in the thread pool, never on
+    # the event loop
     if request.method != "POST":
         return
     m = _LAPSE_BLOCK.search(request.url.path)
@@ -3598,7 +3600,7 @@ def _sealed_or_none(v):
 
 
 @router.post("/{space_id}/background")
-async def set_space_background(
+def set_space_background(
     space_id: int,
     file: UploadFile = File(...),
     key: Optional[str] = Form(None),
@@ -3609,7 +3611,7 @@ async def set_space_background(
     view. Per-user: changes only the requester's own Space row. The image is
     stored as a MediaAsset and background_url points at it."""
     space = _owned_space_or_404(db, space_id, current_user.id)
-    data = await file.read()
+    data = file.file.read()
     if not data:
         raise HTTPException(status_code=400, detail="Empty image")
     if len(data) > 12 * 1024 * 1024:

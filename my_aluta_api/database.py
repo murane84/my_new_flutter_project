@@ -11,9 +11,16 @@ if DATABASE_URL.startswith("sqlite"):
         connect_args={"check_same_thread": False},
     )
 else:
+    # 10 kept + 20 extra: a busy moment (the admin's first load, a group
+    # filling up) has room; Railway's Postgres allows 100 connections.
+    # A request that can't get one gives up after 15 s, not 30.
     engine = create_engine(
         DATABASE_URL,
         pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+        pool_timeout=15,
+        pool_recycle=1800,
     )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

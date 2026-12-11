@@ -39,6 +39,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from starlette.concurrency import run_in_threadpool
 from jose import JWTError, jwt
 from pydantic import BaseModel
 from sqlalchemy import bindparam, func as sa_func, or_, text
@@ -646,6 +647,16 @@ class AdminCtx:
 
 
 async def admin_ctx(request: Request, db: Session = Depends(get_db)) -> AdminCtx:
+    # Only reading the body needs the event loop. The database work runs in
+    # the thread pool: done here (async), a wait for a free connection froze
+    # the whole loop — so the other requests could never hand theirs back,
+    # and a burst (the admin page loads ~25 things at sign-in) deadlocked
+    # until every waiter timed out with "QueuePool limit … reached" → 500s.
+    body = await request.body()
+    return await run_in_threadpool(_admin_ctx_sync, request, db, body)
+
+
+def _admin_ctx_sync(request: Request, db: Session, body: bytes) -> AdminCtx:
     auth = request.headers.get("authorization") or ""
     if not auth.startswith("Admin "):
         raise HTTPException(401, "Admin session required")
@@ -670,7 +681,6 @@ async def admin_ctx(request: Request, db: Session = Depends(get_db)) -> AdminCtx
         raise HTTPException(401, "Bad signature")
     if abs(time.time() * 1000 - ts_ms) > SIG_WINDOW_S * 1000:
         raise HTTPException(401, "Request too old — check the device clock")
-    body = await request.body()
     path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
     msg = "\n".join([request.method.upper(), path, ts, nonce,
                      hashlib.sha256(body).hexdigest()])

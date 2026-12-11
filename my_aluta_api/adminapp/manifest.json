@@ -1,11 +1,11 @@
 {
-    "name":  "Aluta Admin",
-    "short_name":  "Aluta Admin",
+    "name":  "Ozily Admin",
+    "short_name":  "Ozily Admin",
     "start_url":  "/admin/",
     "display":  "standalone",
     "background_color":  "#0F0F14",
     "theme_color":  "#0F0F14",
-    "description":  "Aluta backoffice (owner only)",
+    "description":  "Ozily backoffice (owner only)",
     "orientation":  "any",
     "prefer_related_applications":  false,
     "icons":  [

@@ -1691,6 +1691,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     final shell = AppPopupShell(
       title: 'Our Space',
       icon: Icons.favorite_rounded,
+      // The couple's own colour on the title (the ribbon look).
+      titleTint:
+          spaceThemeColor(_previewTheme ?? _space['theme'] as String?),
       // Our Space takes the WHOLE screen — an immersive, focused surface for the
       // couple, not a card floating over the app. The minimize control (below)
       // + the minimize-down animation bring you back out.

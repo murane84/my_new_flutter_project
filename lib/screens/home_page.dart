@@ -32,6 +32,7 @@ import 'package:marquee/marquee.dart';
 import '../utils/toast_helper.dart';
 import '../utils/smooth_wheel.dart';
 import '../utils/search_match.dart';
+import '../utils/ribbon_text.dart';
 import '../utils/app_reload.dart';
 import '../utils/connection_status.dart';
 import '../utils/session_events.dart';

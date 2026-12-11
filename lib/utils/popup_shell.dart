@@ -3,6 +3,7 @@ import 'readable.dart' show accentInk;
 import 'motion.dart';
 import 'radii.dart';
 import 'depth.dart';
+import 'ribbon_text.dart';
 
 /// The global-space position of the most recent pointer-down anywhere in the
 /// app, recorded by [GlobalTapOrigin] near the app root. Every [showAppPopup]
@@ -283,6 +284,11 @@ class AppPopupShell extends StatelessWidget {
   /// supplies its own (e.g. folded into a grouped [headerAction] cluster).
   final bool showClose;
 
+  /// A page's own colour (Our Space: the couple's): the title takes it in
+  /// the ribbon look (light at the top left → the colour → deep), the icon
+  /// tile and the bar a faint wash of it.
+  final Color? titleTint;
+
   const AppPopupShell({
     super.key,
     required this.title,
@@ -297,6 +303,7 @@ class AppPopupShell extends StatelessWidget {
     this.backdrop,
     this.raisedActions = true,
     this.showClose = true,
+    this.titleTint,
   });
 
   /// The shared header bar (icon + title + optional action + close/minimize).
@@ -307,7 +314,11 @@ class AppPopupShell extends StatelessWidget {
         // The same tint, made solid: a photo backdrop (Our Space) never
         // shows through behind the title.
         color: Color.alphaBlend(
-            scheme.surfaceContainerHighest.withAlpha(120), scheme.surface),
+            titleTint == null
+                ? scheme.surfaceContainerHighest.withAlpha(120)
+                : Color.alphaBlend(titleTint!.withAlpha(22),
+                    scheme.surfaceContainerHighest.withAlpha(120)),
+            scheme.surface),
         border: Border(
           bottom: BorderSide(color: scheme.outlineVariant.withAlpha(70)),
         ),
@@ -318,18 +329,26 @@ class AppPopupShell extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: scheme.primary.withAlpha(28),
+              color: (titleTint ?? scheme.primary).withAlpha(28),
               borderRadius: BorderRadius.circular(Radii.md),
             ),
-            child: Icon(icon, size: 19, color: accentInk(scheme)),
+            child: Icon(icon,
+                size: 19, color: titleTint ?? accentInk(scheme)),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                  fontSize: 16.5, fontWeight: FontWeight.w700),
-            ),
+            child: titleTint == null
+                ? Text(
+                    title,
+                    style: const TextStyle(
+                        fontSize: 16.5, fontWeight: FontWeight.w700),
+                  )
+                : ribbonText(
+                    title,
+                    titleTint!,
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    dark: scheme.brightness == Brightness.dark,
+                  ),
           ),
           ?headerAction,
           if (showClose)

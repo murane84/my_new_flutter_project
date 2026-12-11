@@ -1098,16 +1098,17 @@ extension _HomeFriendListView on HomePageState {
                         ],
                       ),
                       const SizedBox(height: 7),
-                      Text(
+                      // The couple's names in the ribbon look, in their
+                      // own colour (white → a soft tint on a deep card).
+                      ribbonText(
                         title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        accent,
+                        const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.2,
                         ),
+                        onCard: true,
                       ),
                       if (meta.isNotEmpty) ...[
                         const SizedBox(height: 5),

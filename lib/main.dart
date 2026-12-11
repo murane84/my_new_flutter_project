@@ -1122,10 +1122,11 @@ class SplashScreenState extends State<SplashScreen>
       if (still) {
         _entrance.value = 1;
       } else if (_plan.quick) {
-        // Already opened today: everything in place, one soft fade in.
-        _entrance.value = 1;
-        _exit.value = 1;
-        _exit.reverse();
+        // Already opened today: the same moves, in half a second (it still
+        // starts from the launch screen's logo, so nothing jumps).
+        _entrance.animateTo(1,
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOutCubic);
       } else {
         _entrance.forward();
         // Feel the heartbeat on phones.
@@ -1149,7 +1150,11 @@ class SplashScreenState extends State<SplashScreen>
     final forCall = callLaunch != null &&
         callLaunch.actionId != kCallDecline &&
         callLaunch.payload['group'] != true;
-    if (forCall) unawaited(cancelCallNotification());
+    if (forCall) {
+      unawaited(cancelCallNotification());
+      // Straight to the call: today's full opening wasn't really seen.
+      SplashPrefs.giveBack();
+    }
     // Run the heavy service bootstrap WHILE this splash (a live, animating frame)
     // is on screen — not before runApp, where it froze the native launch image
     // on a cold first start. Wait for BOTH a short brand-minimum (no flash on

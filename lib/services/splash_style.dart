@@ -49,9 +49,32 @@ class SplashPrefs {
   static final ValueNotifier<String> choice =
       ValueNotifier<String>(prefsNow?.getString(_kChoice) ?? 'surprise');
 
+  /// Picking an opening shows it on the next open, even if today's full
+  /// one already played.
   static void setChoice(String v) {
     choice.value = v;
     prefsNow?.setString(_kChoice, v);
+    if (v != 'quick') prefsNow?.remove(_kDay);
+  }
+
+  // What the day marker was before [pick] spent today's full opening, so
+  // [giveBack] can return it (an open that skipped the opening for a call).
+  static String? _dayBefore;
+  static bool _spent = false;
+
+  /// This open didn't really show the full opening (it went straight to a
+  /// call): the next open still gets it.
+  static void giveBack() {
+    if (!_spent) return;
+    _spent = false;
+    final p = prefsNow;
+    if (p == null) return;
+    final d = _dayBefore;
+    if (d == null) {
+      p.remove(_kDay);
+    } else {
+      p.setString(_kDay, d);
+    }
   }
 
   static String _today() {
@@ -79,6 +102,8 @@ class SplashPrefs {
           SplashStyle.values.where((s) => s.name != last).toList();
       style = pool[math.Random().nextInt(pool.length)];
     }
+    _dayBefore = p?.getString(_kDay);
+    _spent = true;
     p?.setString(_kDay, today);
     p?.setString(_kLast, style.name);
     return SplashPlan.full(style);

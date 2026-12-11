@@ -4,6 +4,7 @@
 // and one slip of a key once the query is 4+ letters ("nema" finds "Neema").
 
 import 'package:coin_core/coin_core.dart' show foldText;
+import 'package:flutter/painting.dart';
 
 /// Does [text] match what was typed in [query]? Empty query matches all.
 bool looseMatch(String text, String query) {
@@ -60,4 +61,18 @@ int _edits(String a, String b, int cap) {
     prev = cur;
   }
   return prev[n];
+}
+
+/// [text] as spans with the typed [query] marked (when it appears as is,
+/// any letter case) — a name found by a looser match just shows plain.
+List<TextSpan> matchSpans(String text, String query, TextStyle mark) {
+  final q = query.trim();
+  if (q.isEmpty) return [TextSpan(text: text)];
+  final i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return [TextSpan(text: text)];
+  return [
+    if (i > 0) TextSpan(text: text.substring(0, i)),
+    TextSpan(text: text.substring(i, i + q.length), style: mark),
+    if (i + q.length < text.length) TextSpan(text: text.substring(i + q.length)),
+  ];
 }

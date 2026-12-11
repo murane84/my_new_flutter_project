@@ -456,7 +456,13 @@ extension _HomeFriendListView on HomePageState {
                   onTitleTap: () => _scrollLayerToTop('circle'),
                   online: ref.watch(presenceProvider).onlineCount,
                   onSearch: _openCircleSearch,
-                  searchTip: 'Search chats & people',
+                  // Says what it will search (the open section), like the
+                  // box's hint, and the shortcut.
+                  searchTip: '${switch (_circleView) {
+                    'stories' => 'Search statuses',
+                    'listening' => "Search who's listening",
+                    _ => 'Search chats & people',
+                  }}  (${defaultTargetPlatform == TargetPlatform.macOS ? '⌘F' : 'Ctrl+F'})',
                   searching: _circleSearching || _searchCtrl.text.isNotEmpty,
                   searchBox: _circleSearchBar(scheme, _circleView,
                       scheme.brightness == Brightness.dark)),
@@ -2123,8 +2129,12 @@ extension _HomeFriendListView on HomePageState {
                 children: [
                   Row(children: [
                     Flexible(
-                      child: Text(
-                        name,
+                      // The letters a search matched, marked.
+                      child: Text.rich(
+                        TextSpan(
+                            children: matchSpans(name, _searchQuery,
+                                const TextStyle(
+                                    backgroundColor: Color(0x66FFC107)))),
                         style: TextStyle(
                           fontWeight:
                               hasUnread ? FontWeight.bold : FontWeight.w500,
@@ -2762,8 +2772,11 @@ extension _HomeFriendListView on HomePageState {
                       // members count after it — smaller, muted, so it reads
                       // as a detail of the name, not part of it: Family · 👥 4
                       Flexible(
-                        child: Text(
-                          name,
+                        child: Text.rich(
+                          TextSpan(
+                              children: matchSpans(name, _searchQuery,
+                                  const TextStyle(
+                                      backgroundColor: Color(0x66FFC107)))),
                           style: TextStyle(
                             fontWeight:
                                 hasUnread ? FontWeight.bold : FontWeight.w500,

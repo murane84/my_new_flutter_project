@@ -215,15 +215,15 @@ extension _HomeHub on HomePageState {
     if (view == 'stories') {
       // The one Circle search box filters whichever section is maximised —
       // here, statuses by the name I know them by.
-      final q = _searchQuery.trim().toLowerCase();
+      final q = _searchQuery.trim();
       final groups = q.isEmpty
           ? _storyGroups
           : _storyGroups.where((g) {
               if (g.isMe) return true;
               final saved =
                   ContactNames.instance.nameFor((g.phone ?? '').trim()) ?? '';
-              return g.username.toLowerCase().contains(q) ||
-                  saved.toLowerCase().contains(q);
+              // Same forgiving match as the chats.
+              return looseMatch(g.username, q) || looseMatch(saved, q);
             }).toList();
       return RefreshIndicator(
         onRefresh: _fetchStories,

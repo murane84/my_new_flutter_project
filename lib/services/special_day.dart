@@ -116,13 +116,18 @@ class DayMarkGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = size * 2.1;
+    // Big enough for its shape to read at header size (the dot is only ~3
+    // px there), and lifted a little so it clears the top of the i's stem.
+    final s = size * 2.6;
     return OverflowBox(
       maxWidth: s,
       maxHeight: s,
-      child: SizedBox.square(
-        dimension: s,
-        child: CustomPaint(painter: _MarkPainter(mark)),
+      child: Transform.translate(
+        offset: Offset(0, -size * 0.35),
+        child: SizedBox.square(
+          dimension: s,
+          child: CustomPaint(painter: _MarkPainter(mark)),
+        ),
       ),
     );
   }

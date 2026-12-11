@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../utils/prefs_now.dart';
+import 'account_prefs.dart';
 
 /// How Ozily opens. The full, animated opening plays on the first open of
 /// the day; every other open that day is a quick half-second fade, so the
@@ -55,9 +56,27 @@ class SplashPrefs {
   /// Picking an opening shows it on the next open, even if today's full
   /// one already played.
   static void setChoice(String v) {
+    _hook();
     choice.value = v;
-    prefsNow?.setString(_kChoice, v);
     if (v != 'quick') prefsNow?.remove(_kDay);
+    // Saved even if settings were still loading, and it follows the account
+    // (kept through updates, sign-out and a new phone).
+    warmPrefsNow().then((p) async {
+      await p?.setString(_kChoice, v);
+      AccountPrefs.touch();
+    });
+  }
+
+  static bool _hooked = false;
+
+  /// The account's copy arrived (after sign-in): its opening choice wins.
+  static void _hook() {
+    if (_hooked) return;
+    _hooked = true;
+    AccountPrefs.onRestore(() {
+      final v = prefsNow?.getString(_kChoice);
+      if (v != null) choice.value = v;
+    });
   }
 
   // What the day marker was before [pick] spent today's full opening, so
@@ -88,6 +107,7 @@ class SplashPrefs {
   /// Decide (and remember) what this open shows. [reduceMotion]: the phone
   /// asks for less motion → always the quick fade.
   static SplashPlan pick({required bool reduceMotion}) {
+    _hook();
     final p = prefsNow;
     final c = p?.getString(_kChoice) ?? 'surprise';
     if (reduceMotion || c == 'quick') return const SplashPlan.quick();

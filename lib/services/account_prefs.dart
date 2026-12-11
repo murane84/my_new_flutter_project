@@ -80,6 +80,11 @@ class AccountPrefs {
     'text_style_v1',
     // Vibration: all on/off, and the tick on tab switches (services/haptics)
     'haptics_on_v1', 'haptics_tabs_v1',
+    // Appearance → Opening animation (services/splash_style)
+    'splash_choice_v1',
+    // "Security code changed" notes in chats: off, and the ones hidden
+    // (utils/seal_notes_pref)
+    'seal_change_notes_v1', 'seal_change_hidden_v1',
   ];
 
   static final List<FutureOr<void> Function()> _reloaders = [];

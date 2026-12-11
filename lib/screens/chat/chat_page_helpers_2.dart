@@ -1384,6 +1384,17 @@ extension _ChatPageHelpers2 on _ChatPageState {
   /// own row is left empty. (The list is newest-first.)
   bool _albumHidden(int msgIdx) => msgIdx > 0 && _sameAlbum(msgIdx, msgIdx - 1);
 
+  /// Does the "seen" avatar sit under the message at [msgIdx]? An album's
+  /// photos share one bubble, so a "seen" on any of them shows under it.
+  bool _seenHere(int msgIdx) {
+    final seen = _seenByFriendId;
+    if (seen == null || _albumHidden(msgIdx)) return false;
+    final msg = _messages[msgIdx];
+    if (msg['id'].toString() == seen) return true;
+    final album = _albumOf(msg);
+    return album != null && album.any((m) => m['id'].toString() == seen);
+  }
+
   /// For an album's newest photo: every photo in it, oldest first (null when
   /// it isn't an album of two or more).
   List<Map<String, dynamic>>? _albumOf(Map<String, dynamic> msg) {

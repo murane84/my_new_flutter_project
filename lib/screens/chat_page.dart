@@ -7376,8 +7376,10 @@ class _ChatPageState extends State<ChatPage>
     // Mine: bottom-RIGHT corner, with the friend's "seen" photo right
     // beside it on the same compact line (dipping only a little into the
     // bubble, below the time + ticks). Theirs: bottom-left, past the tail.
-    final seen =
-        isMe && !_isGroup && msg['id'].toString() == _seenByFriendId;
+    final at = _messages.indexOf(msg);
+    final seen = isMe &&
+        !_isGroup &&
+        (at >= 0 ? _seenHere(at) : msg['id'].toString() == _seenByFriendId);
     return Stack(clipBehavior: Clip.none, children: [
       Padding(
           padding: EdgeInsets.only(bottom: isMe ? 18 : 14), child: bubble),
@@ -8465,12 +8467,13 @@ class _ChatPageState extends State<ChatPage>
                               }),
                               if (isMe &&
                                   !_isGroup &&
-                                  msg['id'].toString() == _seenByFriendId &&
+                                  _seenHere(msgIdx) &&
                                   (msg['is_deleted'] == true ||
                                       _reactionsOf(msg).isEmpty))
                                 _buildSeenAvatar(scheme),
                               // Sent with our song · sent while you slept.
-                              ?_bondNotes(msg, isMe),
+                              // (Once per album: on its grid.)
+                              if (!_albumHidden(msgIdx)) ?_bondNotes(msg, isMe),
                               // 🔒 The safety code changed after this one.
                               for (final c in _codeChangesAfter(msgIdx))
                                 _buildCodeChangeNote(c),

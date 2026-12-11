@@ -317,6 +317,9 @@ class _AlbumComposerState extends State<AlbumComposer> {
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
               itemCount: n,
+              // Same callback as the music queue (onReorderItem is only on
+              // very recent channels).
+              // ignore: deprecated_member_use
               onReorder: _reorder,
               proxyDecorator: (child, _, _) =>
                   Material(color: Colors.transparent, child: child),

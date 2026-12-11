@@ -1464,6 +1464,21 @@ extension _ChatPageHelpers2 on _ChatPageState {
     return id.isEmpty ? null : id;
   }
 
+  /// What a message says as shown: a text this phone couldn't open shows
+  /// (and copies, forwards, quotes) the resend's words once one came.
+  String _textOf(Map<String, dynamic> m) {
+    final c = (m['content'] as String?) ?? '';
+    if (c.trim() != SealIngress.lockedNoKey) return c;
+    return _resentTextFor(m['id'].toString()) ?? c;
+  }
+
+  /// This phone can't read it (sent before it was set up), and no resend
+  /// filled it in.
+  bool _cantOpen(Map<String, dynamic> m) {
+    final t = _textOf(m).trim();
+    return t == SealIngress.lockedNoKey || t == SealIngress.lockedGroup;
+  }
+
   /// The text a resend brought for the message [id], if one is in the chat.
   String? _resentTextFor(String id) {
     for (final m in _messages) {

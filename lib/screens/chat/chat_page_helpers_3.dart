@@ -2995,7 +2995,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
       return '❤️ Secret heart · '
           '${DateFormat('d MMM, h:mm a').format(parseServerTime(ts))}';
     }
-    final caption = _stripQuote((msg['content'] as String?) ?? '').trim();
+    final caption = _stripQuote(_textOf(msg)).trim();
     final isMedia =
         type != 'text' && (msg['media_url'] as String? ?? '').isNotEmpty;
     // A song quotes as its bubble reads (tidy title — artist).

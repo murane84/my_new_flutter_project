@@ -2196,7 +2196,7 @@ class _ChatPageState extends State<ChatPage>
     final fidInt = fid is int ? fid : int.tryParse(fid.toString());
     if (fidInt == null) return false;
     final type = (msg['message_type'] as String?) ?? 'text';
-    final content = _stripQuote((msg['content'] as String?) ?? '');
+    final content = _stripQuote(_textOf(msg));
     // Forward media as a FRESH copy (cache-first, re-uploaded): the new
     // recipient was never a party to the original message, so re-uploading
     // makes them the authorized recipient and survives the original's purge.
@@ -4566,7 +4566,7 @@ class _ChatPageState extends State<ChatPage>
           Clipboard.setData(ClipboardData(
               text: album != null
                   ? _albumCaptions(album)
-                  : _stripQuote(content)));
+                  : _stripQuote(_textOf(msg))));
           showToast(context, 'Copied');
         }),
         if (!deleted && !isHeart)
@@ -5318,6 +5318,8 @@ class _ChatPageState extends State<ChatPage>
     final empty = (m['content'] ?? '').toString().trim().isEmpty &&
         (m['media_url'] ?? '').toString().isEmpty;
     if (m['purged'] == true && empty) return null;
+    // Locked here too (this phone was set up after it): nothing to resend.
+    if (_cantOpen(m)) return null;
     return m;
   }
 
@@ -8486,7 +8488,8 @@ class _ChatPageState extends State<ChatPage>
                               if (sealNote != null)
                                 _buildSealNote(again: sealNote),
                               if (_unreadAnchorId != null &&
-                                  msg['id'].toString() == _unreadAnchorId)
+                                  msg['id'].toString() == _unreadAnchorId &&
+                                  _resentOf(msg) == null)
                                 _buildUnreadDivider(scheme, isDark),
                               Builder(builder: (_) {
                                 // An album photo shown in its album's grid

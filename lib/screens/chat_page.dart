@@ -5606,6 +5606,13 @@ class _ChatPageState extends State<ChatPage>
       }
       id = _messages[at]['id'].toString();
     }
+    // A resend has no bubble either: go to the message it filled in.
+    if (at != -1) {
+      final orig = _resentOf(_messages[at]);
+      if (orig != null && _messages.any((m) => m['id'].toString() == orig)) {
+        id = orig;
+      }
+    }
     var ctx = _msgKeys[id]?.currentContext;
     if (ctx == null && _scrollCtrl.hasClients) {
       final idx = _messages.indexWhere((m) => m['id'].toString() == id);

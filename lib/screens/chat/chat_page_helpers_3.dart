@@ -2245,10 +2245,57 @@ extension _ChatPageHelpers3 on _ChatPageState {
   // book opens into (both tuned to stay legible on this bubble).
   Widget _buildStatusIcon(Map<String, dynamic> msg,
       {required Color muted, required Color read}) {
-    final status = msg['status']?.toString();
     final type = (msg['message_type'] ?? 'text').toString();
     final music = type == 'song' || type == 'voice' || type == 'audio';
     final newest = _isNewestMine(msg);
+    // An album's grid carries ONE book for all its photos: it stands where
+    // the least-far photo is (still sending → sending; all received →
+    // lands; all read → opens), so it never flies or opens early.
+    var (state, fraction, opened) = _bookStateOf(msg);
+    for (final m in _albumOf(msg) ?? const <Map<String, dynamic>>[]) {
+      final b = _bookStateOf(m);
+      if (_bookRank(b) < _bookRank((state, fraction, opened))) {
+        (state, fraction, opened) = b;
+      }
+    }
+    final s = state;
+    return Builder(
+      builder: (_) => BookTick(
+        state: s,
+        muted: muted,
+        color: read,
+        kind: music ? BookKind.music : BookKind.text,
+        animate: newest,
+        // One heart at a time (newest only), and only with my bond; songs
+        // and voice notes float a note in any chat. Groups never a heart.
+        heart: newest && (music || (!_isGroup && _bondedHere)),
+        openFraction: fraction,
+        openedCount: opened,
+        onTap: s == BookState.failed ? () => _retrySend(msg) : null,
+        times: (s == BookState.sending ||
+                s == BookState.queued ||
+                s == BookState.failed)
+            ? null
+            : () => _bookTimes(msg, music),
+      ),
+    );
+  }
+
+  /// How far along a book state is (for picking an album's least-far
+  /// photo): sending < queued < sent < delivered (more by share opened in a
+  /// group) < read. A failed photo isn't in a grid.
+  double _bookRank((BookState, double?, int?) b) => switch (b.$1) {
+        BookState.sending => 0,
+        BookState.queued => 1,
+        BookState.failed => 1,
+        BookState.sent => 2,
+        BookState.delivered => 3 + (b.$2 ?? 0),
+        BookState.read => 5,
+      };
+
+  /// One message's book: its state, and in a group how much of it is open.
+  (BookState, double?, int?) _bookStateOf(Map<String, dynamic> msg) {
+    final status = msg['status']?.toString();
     var state = BookState.sent;
     double? fraction;
     int? opened;
@@ -2282,27 +2329,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
     } else if (msg['delivered'] == true) {
       state = BookState.delivered;
     }
-    final s = state;
-    return Builder(
-      builder: (_) => BookTick(
-        state: s,
-        muted: muted,
-        color: read,
-        kind: music ? BookKind.music : BookKind.text,
-        animate: newest,
-        // One heart at a time (newest only), and only with my bond; songs
-        // and voice notes float a note in any chat. Groups never a heart.
-        heart: newest && (music || (!_isGroup && _bondedHere)),
-        openFraction: fraction,
-        openedCount: opened,
-        onTap: s == BookState.failed ? () => _retrySend(msg) : null,
-        times: (s == BookState.sending ||
-                s == BookState.queued ||
-                s == BookState.failed)
-            ? null
-            : () => _bookTimes(msg, music),
-      ),
-    );
+    return (state, fraction, opened);
   }
 
   /// A secret heart I sent: the book opens when THEY open it (not when the

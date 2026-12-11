@@ -617,13 +617,17 @@ extension _HomeFriendListView on HomePageState {
           borderRadius: BorderRadius.circular(Radii.lg),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: floating ? 5 : (inline ? 6 : 7),
-            height: floating ? 5 : (inline ? 6 : 7),
-            decoration: BoxDecoration(
-                color: floating ? Colors.white : green,
-                shape: BoxShape.circle),
-          ),
+          // People, not a dot: the header's lone green dot already means
+          // "you're online" — this counts your friends who are.
+          if (floating)
+            Container(
+              width: 5,
+              height: 5,
+              decoration: const BoxDecoration(
+                  color: Colors.white, shape: BoxShape.circle),
+            )
+          else
+            Icon(Icons.group_rounded, size: inline ? 12 : 13, color: green),
           const SizedBox(width: 4),
           Text('$n',
               style: TextStyle(

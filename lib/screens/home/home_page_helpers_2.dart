@@ -669,34 +669,6 @@ extension _HomePageHelpers2 on HomePageState {
     );
   }
 
-  /// The header status dot. Normally a solid [color] dot; while any background
-  /// task is running (see [appBusy]) it becomes a small spinner in the same
-  /// colour, so the user can see the app IS working (not frozen). Fixed 11×11
-  /// footprint so the pill doesn't jump between states.
-  Widget _statusDot(Color color) {
-    return SizedBox(
-      width: 11,
-      height: 11,
-      child: ValueListenableBuilder<int>(
-        valueListenable: appBusy.count,
-        builder: (_, busy, _) {
-          if (busy > 0) {
-            return CircularProgressIndicator(
-              strokeWidth: 1.6,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-            );
-          }
-          return Center(
-            child: Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   // mm:ss (or h:mm:ss for long tracks).
   String _fmtClock(Duration d) {

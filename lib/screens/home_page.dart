@@ -266,6 +266,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // ── Server discovery state ────────────────────────────────────────────────
   String _serverIp = 'discovering…';
   bool _serverReachable = false;
+  // The header's connection signal (see _netSignal): online says nothing;
+  // back after a real outage, a green "Online" for a moment.
+  bool _everOnline = false;
+  DateTime? _offlineSince;
+  bool _backOnline = false;
+  bool? _lastSeenReach;
+  Timer? _backOnlineTimer;
   bool _isDiscovering = false;
 
   // ── Current user online status ────────────────────────────────────────────
@@ -1226,6 +1233,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   @override
   void dispose() {
+    _backOnlineTimer?.cancel();
     SealHandover.instance.arrived.removeListener(_onSealHandover);
     if (HomePage.openDm == _openDmHook) HomePage.openDm = null;
     BlockList.instance.removeListener(_onBlockList);
@@ -5707,6 +5715,56 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   /// The grey network chip in the header (offline / connecting / slow):
   /// a small icon — or a spinner when [icon] is null — and a word.
+  /// Online: nothing — except a green "✓ Online" for a moment after coming
+  /// back from a real outage (not the first connect at start-up).
+  Widget _netSignalOnline(ColorScheme scheme) {
+    if (!_backOnline) {
+      return const SizedBox(key: ValueKey('net-on'), width: 0, height: 0);
+    }
+    const green = Color(0xFF2FA84F);
+    return KeyedSubtree(
+      key: const ValueKey('net-back'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: green.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(Radii.lg),
+          border: Border.all(color: green.withValues(alpha: 0.45)),
+        ),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.check_rounded, size: 13, color: green),
+          SizedBox(width: 4),
+          Text('Online',
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w800, color: green)),
+        ]),
+      ),
+    );
+  }
+
+  /// Watches the connection for the header: remembers when it went away and
+  /// flashes "Online" when it comes back after more than a few seconds.
+  void _noteReachable(bool reachable) {
+    final now = DateTime.now();
+    if (!reachable) {
+      _offlineSince ??= now;
+      _backOnline = false;
+      return;
+    }
+    final since = _offlineSince;
+    _offlineSince = null;
+    if (_everOnline &&
+        since != null &&
+        now.difference(since) > const Duration(seconds: 4)) {
+      _backOnline = true;
+      _backOnlineTimer?.cancel();
+      _backOnlineTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (mounted) setState(() => _backOnline = false);
+      });
+    }
+    _everOnline = true;
+  }
+
   Widget _netChip(ColorScheme scheme, IconData? icon, String label) {
     final ink = scheme.onSurfaceVariant;
     return Container(
@@ -6476,6 +6534,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
         // Read here, in this builder (as before), not inside the network
         // chip's own builder below.
         final onlineN = ref.watch(presenceProvider).onlineCount;
+        // The connection's signal: note each change (an outage → a moment
+        // of "✓ Online" when it's back).
+        if (_lastSeenReach != _serverReachable) {
+          _lastSeenReach = _serverReachable;
+          _noteReachable(_serverReachable);
+        }
         return Row(
       children: [
         if (phone) ...[
@@ -6591,9 +6655,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
         //  • online but the network is slow (the busy loader stepped
         //    aside): a grey "Slow network" chip with a small spinner, while
         //    the work carries on
-        //  • online: just a green dot — the count of friends online sits
-        //    with them: the Circle pill (phone) / the Circle column (computer)
-        // Tap the online signal for the server settings, as before.
+        //  • online: nothing at all (the friends-online count sits with
+        //    them, and the name's red dot is the sign) — after a real
+        //    outage, a green "✓ Online" for a moment, then gone
+        // Server settings: hold the name.
         ValueListenableBuilder<bool>(
           valueListenable: slowNetwork,
           builder: (context, slow, _) => AnimatedSwitcher(
@@ -6623,23 +6688,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                           child: _netChip(scheme, null, 'Slow network'),
                         ),
                       )
-                    : KeyedSubtree(
-                        key: const ValueKey('net-on'),
-                        child: Tooltip(
-                          message: 'You\'re online\n'
-                              'Connected to $_serverIp\nTap to configure · long-press to rediscover',
-                          child: GestureDetector(
-                            onTap: _showServerSettings,
-                            onLongPress: () =>
-                                _discoverServer(forceReset: true),
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: _statusDot(const Color(0xFF2FA84F)),
-                            ),
-                          ),
-                        ),
-                      ),
+                    : _netSignalOnline(scheme),
           ),
         ),
       ],
@@ -7431,6 +7480,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   }
                 },
                 onDoubleTap: _openNextUnread,
+                // Hold the name: the server settings (they lived on the
+                // green dot, which is gone).
+                onLongPress: _showServerSettings,
                 // Black ink (silver in dark mode) with the logo-red dot;
                 // while listening together the O is a spinning record (it
                 // eases back into the letter when the session ends).
@@ -7445,9 +7497,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
                     child: OzilyWordmark(
                       key: ValueKey(ref.watch(liveSessionProvider).active),
                       spinning: ref.watch(liveSessionProvider).active,
-                      // A special day: the dot becomes its mark (a heart on
-                      // Valentine's, a crescent at Eid, a star at Christmas…).
-                      dot: todayMarkBuilder(),
+                      // Offline: the i's dot goes grey (red again the
+                      // moment Ozily's connected). Otherwise a special day
+                      // turns it into its mark (a heart on Valentine's, a
+                      // crescent at Eid, a star at Christmas…).
+                      dot: _serverReachable
+                          ? todayMarkBuilder()
+                          : (s) => OzilyDot(
+                              size: s, color: const Color(0xFF9A9396)),
                     ),
                   ),
                 ),

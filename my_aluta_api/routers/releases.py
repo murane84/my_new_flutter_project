@@ -468,7 +468,7 @@ def download_page(request: Request):
     # The QR only ever points at our own address — never at whatever a
     # request's Host header claims.
     ok = {h.strip() for h in os.getenv(
-        "PUBLIC_HOSTS", "aluta.ozilane.com").split(",") if h.strip()}
+        "PUBLIC_HOSTS", "aluta.ozilane.com,ozily.ozilane.com").split(",") if h.strip()}
     if not (host in ok or host.endswith(".up.railway.app")
             or host.split(":")[0] in ("localhost", "127.0.0.1")):
         host, scheme = sorted(ok)[0], "https"
@@ -488,16 +488,16 @@ def download_page(request: Request):
                if (notes or story_html) else "")
         and_card = f"""<div class="card" id="c-and">
     <div class="app"><img src="/icons/Icon-192.png" alt="">
-      <div><h2>Aluta for Android</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
+      <div><h2>Ozily for Android</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
     {_facts(a, 'Android', 'f_and_min', '7.0 and above')}
     <a class="btn" data-get="android" href="/download/aluta.apk">{_ANDROID_SVG}<span data-i18n="btn_and">Download for Android</span></a>
     {uni}{new}{_trust(a)}
   </div>"""
         and_tile = f"""<a class="tile t-and" data-get="android" href="/download/aluta.apk">
     <span class="ic">{_ANDROID_SVG}</span>
-    <span><b>Aluta for Android</b><small><span data-i18n="f_version">Version</span> {e(str(a.get('version', '')))} · {_mb(a.get('size'))}</small></span>
+    <span><b>Ozily for Android</b><small><span data-i18n="f_version">Version</span> {e(str(a.get('version', '')))} · {_mb(a.get('size'))}</small></span>
     <span class="go" data-i18n="nav_dl">Download</span></a>"""
-        bar = (f'<div class="sbar" id="sbar"><span><b>Aluta {e(str(a.get("version", "")))}</b>'
+        bar = (f'<div class="sbar" id="sbar"><span><b>Ozily {e(str(a.get("version", "")))}</b>'
                f'<small>{_mb(a.get("size"))} · Android</small></span>'
                f'<a class="chip" data-get="android" href="/download/aluta.apk" data-i18n="nav_dl">Download</a></div>')
     else:
@@ -511,15 +511,15 @@ def download_page(request: Request):
                    if wn else "")
         win_card = f"""<div class="card" id="c-win">
     <div class="app"><span class="winic">{_WINDOWS_SVG}</span>
-      <div><h2>Aluta for Windows</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
+      <div><h2>Ozily for Windows</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
     {_facts(w, 'Windows', 'f_win_min', '10 and 11')}
     <a class="btn" data-get="windows" href="/download/aluta-windows.zip">{_WINDOWS_SVG}<span data-i18n="btn_win">Download for Windows</span></a>
-    <p class="sub" data-i18n="win_how">Unzip it and open Aluta.exe. To update, unzip over your old Aluta folder.</p>
+    <p class="sub" data-i18n="win_how">Unzip it and open Aluta.exe. To update, unzip over your old folder.</p>
     {win_new}{_trust(w)}
   </div>"""
         win_tile = f"""<a class="tile t-win" data-get="windows" href="/download/aluta-windows.zip">
     <span class="ic">{_WINDOWS_SVG}</span>
-    <span><b>Aluta for Windows</b><small><span data-i18n="f_version">Version</span> {e(str(w.get('version', '')))} · {_mb(w.get('size'))} · <span data-i18n="win_short">unzip and open Aluta</span></small></span>
+    <span><b>Ozily for Windows</b><small><span data-i18n="f_version">Version</span> {e(str(w.get('version', '')))} · {_mb(w.get('size'))} · <span data-i18n="win_short">unzip and open Aluta.exe</span></small></span>
     <span class="go" data-i18n="nav_dl">Download</span></a>"""
     else:
         win_card = win_tile = ""
@@ -566,7 +566,7 @@ def uploader_page():
 label{{display:block;margin:12px 0 4px;font-weight:700}} input,select,textarea{{width:100%;padding:9px;font:inherit}}
 button{{margin-top:16px;padding:12px 18px;font:inherit;font-weight:800;background:#e0103a;color:#fff;border:0;border-radius:10px}}
 progress{{width:100%;margin-top:12px}}</style></head><body>
-<h2>Publish an Aluta release</h2>{vol}
+<h2>Publish an Ozily release</h2>{vol}
 <form id="f">
 <label>Release key</label><input name="key" type="password" required>
 <label>Platform</label><select name="platform">
@@ -832,7 +832,7 @@ def _push_android(data: dict, beta_only: bool = False) -> None:
         # their own copy when this one is there; the tag keeps one per phone.
         note = str(data.get("note") or "").strip()
         notification = {
-            "title": f"✨ Aluta {data.get('version', '')} is ready",
+            "title": f"✨ Ozily {data.get('version', '')} is ready",
             "body": f"{note} · tap to update" if note
             else "Tap to update — your chats stay as they are",
         }

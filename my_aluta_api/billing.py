@@ -31,7 +31,7 @@ FREE_SPACE_MB = int(os.environ.get("SPACE_CAP_MB", "150"))
 
 # First-run catalog; prices and the rest are edited in the admin panel.
 DEFAULT_PLANS = [
-    dict(code="together", name="Aluta Together", scope="person",
+    dict(code="together", name="Ozily Together", scope="person",
          price_tzs=3000, year_months=10, space_mb=None, sort=0),
     dict(code="space_plus", name="Bigger Our Space", scope="pair",
          price_tzs=5000, year_months=10, space_mb=1024, sort=2),
@@ -53,7 +53,7 @@ METERS = [
          unit="min"),
     dict(key="recognize_day", label="Song recognitions a day", unit="a day"),
     # A perk, not an amount: 0 = off, anything else = on.
-    dict(key="harmony_font", label="Harmony font (Aluta's own)",
+    dict(key="harmony_font", label="Harmony font (Ozily's own)",
          unit="on/off"),
 ]
 LEVELS = ["free", "together", "together_plus"]
@@ -356,7 +356,7 @@ def use_daily(db: Session, user: User, meter: str) -> tuple:
 def upgrade_hint(db: Session, user: User) -> str:
     lv = level_of(user, db)
     if lv == "free":
-        return "Aluta Together gives you more."
+        return "Ozily Together gives you more."
     if lv == "together":
         return "Together Plus gives you more."
     return ""

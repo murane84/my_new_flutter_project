@@ -92,7 +92,7 @@ def _notify_owner(text: str) -> None:
         for uid in ids:
             send_push_to_user(uid, {
                 "type": "admin_feedback",
-                "title": "💬 New Aluta feedback",
+                "title": "💬 New Ozily feedback",
                 "body": text,
             })
     except Exception as e:  # noqa: BLE001

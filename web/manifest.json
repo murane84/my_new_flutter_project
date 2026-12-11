@@ -1,11 +1,11 @@
 {
-    "name": "Aluta",
-    "short_name": "Aluta",
+    "name": "Ozily",
+    "short_name": "Ozily",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#C62828",
     "theme_color": "#C62828",
-    "description": "Aluta — Closer, in harmony: music, chat & shared moments",
+    "description": "Ozily — Closer, cozily: music, chat & shared moments",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

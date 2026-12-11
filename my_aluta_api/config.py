@@ -68,7 +68,7 @@ FIREBASE_SERVICE_ACCOUNT_FILE = os.getenv("FIREBASE_SERVICE_ACCOUNT_FILE")
 # users can recover via authenticator instead).
 ZEPTOMAIL_TOKEN = os.getenv("ZEPTOMAIL_TOKEN")
 ZEPTOMAIL_FROM = os.getenv("ZEPTOMAIL_FROM")
-ZEPTOMAIL_FROM_NAME = os.getenv("ZEPTOMAIL_FROM_NAME", "Aluta")
+ZEPTOMAIL_FROM_NAME = os.getenv("ZEPTOMAIL_FROM_NAME", "Ozily")
 ZEPTOMAIL_API_URL = os.getenv(
     "ZEPTOMAIL_API_URL", "https://api.zeptomail.com/v1.1/email"
 )

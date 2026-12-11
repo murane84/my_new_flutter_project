@@ -530,7 +530,7 @@ def lookup_user(
             .first()
         )
     if user is None:
-        raise HTTPException(status_code=404, detail="No Aluta user with that username or number")
+        raise HTTPException(status_code=404, detail="No Ozily user with that username or number")
     friend = crud.are_mutual(db, current_user.id, user.id)
     added = _is_friend(db, current_user.id, user.id)
     by_phone = bool(query.startswith("+") or len(digits) >= 8)

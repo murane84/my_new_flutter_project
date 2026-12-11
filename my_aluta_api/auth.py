@@ -24,7 +24,7 @@ oauth2_scheme_optional = OAuth2PasswordBearer(
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Label shown for the account inside the authenticator app (e.g. "Aluta").
-TOTP_ISSUER = "Aluta"
+TOTP_ISSUER = "Ozily"
 
 def _digits_only(code: str | None) -> str:
     """Strip spaces/dashes users often paste, keep just the digits."""
@@ -293,7 +293,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
     if invite is None and invites.invite_only():
         raise HTTPException(
             status_code=403,
-            detail="Aluta is opening in waves — join with a friend's invite, "
+            detail="Ozily is opening in waves — join with a friend's invite, "
                    "or join the waiting list at aluta.ozilane.com")
 
     hashed_password = get_password_hash(user.password)
@@ -343,7 +343,7 @@ def login_user(user: UserLogin, request: Request, db: Session = Depends(get_db))
     # two-step is off, no phone is linked, the device is trusted, or the service
     # is unreachable/unconfigured — so nobody is ever locked out.
     from ozkey_identity import maybe_two_step
-    ctx: dict = {"place": "Aluta · sign in"}
+    ctx: dict = {"place": "Ozily · sign in"}
     if request.client:
         ctx["ip"] = request.client.host
     ua = request.headers.get("user-agent")
@@ -1017,8 +1017,8 @@ def mail_test(
     from mailer import send_email_debug
     return send_email_debug(
         payload.email,
-        "Aluta mail test",
-        "<p>This is a diagnostic test from Aluta. If you received it, "
+        "Ozily mail test",
+        "<p>This is a diagnostic test from Ozily. If you received it, "
         "ZeptoMail sending is working.</p>",
-        text_body="Aluta mail test — ZeptoMail sending is working.",
+        text_body="Ozily mail test — ZeptoMail sending is working.",
     )

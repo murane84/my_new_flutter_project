@@ -31,13 +31,13 @@ TERMS_PATH = "/terms"
 # Keyed by the version being accepted. Version 1 is the first formal consent.
 POLICY_SUMMARY = {
     1: (
-        "Please review and accept Aluta's Privacy Policy and Terms of Use to "
-        "continue. They explain what data Aluta handles (note: messages and "
+        "Please review and accept Ozily's Privacy Policy and Terms of Use to "
+        "continue. They explain what data Ozily handles (note: messages and "
         "media are not end-to-end encrypted in this beta build), the third-party "
         "services it uses, and the rules for using the app."
     ),
     2: (
-        "We've updated Aluta's Privacy Policy and Terms to cover new features: "
+        "We've updated Ozily's Privacy Policy and Terms to cover new features: "
         "\"Our Space\" (a private space you share with one partner — a shared "
         "playlist, pinned moments, and live Listen Together) and \"Our Diary\" "
         "(shared memories and future plans you can both react to and comment on, "
@@ -46,7 +46,7 @@ POLICY_SUMMARY = {
         "to continue."
     ),
     3: (
-        "We've refreshed Aluta's Privacy Policy and Terms to match the app today: "
+        "We've refreshed Ozily's Privacy Policy and Terms to match the app today: "
         "secret hearts, groups, polls and reactions; your settings, song details "
         "and listening history following your account; the device type and app "
         "version your app reports; the new Send feedback page; how long shared "
@@ -55,17 +55,17 @@ POLICY_SUMMARY = {
         "continue."
     ),
     4: (
-        "We've updated Aluta's Privacy Policy and Terms: your app reports its "
+        "We've updated Ozily's Privacy Policy and Terms: your app reports its "
         "version so we can tell you about updates, and while you're on an older "
-        "Aluta your Our Space partner can see that and invite you to update; a "
+        "Ozily your Our Space partner can see that and invite you to update; a "
         "bond only starts once the other person accepts; Free music (songs "
         "artists give away through Jamendo and the Internet Archive); song "
-        "identification by AudD and AcoustID; calls now use Aluta's own relay; "
+        "identification by AudD and AcoustID; calls now use Ozily's own relay; "
         "and how updates and app versions work. Please review and accept to "
         "continue."
     ),
     5: (
-        "We've updated Aluta's Privacy Policy and Terms for end-to-end "
+        "We've updated Ozily's Privacy Policy and Terms for end-to-end "
         "encryption: your 1:1 text messages, secret-heart notes, Our Space "
         "words and Listen Together chat are now locked on your device so only "
         "the people they're for can read them — not our server. Photos, voice "
@@ -73,14 +73,14 @@ POLICY_SUMMARY = {
         "accept to continue."
     ),
     6: (
-        "We've updated Aluta's Privacy Policy and Terms: photos, videos, voice "
+        "We've updated Ozily's Privacy Policy and Terms: photos, videos, voice "
         "notes and files in 1:1 chats are now end-to-end encrypted too — locked "
         "on your phone before they're sent, so our server keeps only copies it "
         "can't open. Songs, group chats and Stories aren't encrypted yet. Please "
         "review and accept to continue."
     ),
     7: (
-        "We've updated Aluta's Privacy Policy and Terms: group chats of up to "
+        "We've updated Ozily's Privacy Policy and Terms: group chats of up to "
         "32 people are now end-to-end encrypted too — messages, photos, voice "
         "notes and files are locked with a key only the members' phones hold. "
         "Someone who joins later can't read what came before, unless the "
@@ -90,7 +90,7 @@ POLICY_SUMMARY = {
         "aren't encrypted yet. Please review and accept to continue."
     ),
     8: (
-        "We've updated Aluta's Privacy Policy and Terms: songs (with their "
+        "We've updated Ozily's Privacy Policy and Terms: songs (with their "
         "titles) and files of any size are now end-to-end encrypted, and so "
         "are polls, secret hearts and reactions in encrypted chats, group names "
         "and photos, and Our Space names, photos, videos, voice notes, songs "
@@ -100,7 +100,7 @@ POLICY_SUMMARY = {
         "and accept to continue."
     ),
     9: (
-        "We've updated Aluta's Privacy Policy and Terms: Stories are now "
+        "We've updated Ozily's Privacy Policy and Terms: Stories are now "
         "end-to-end encrypted — their words, photos, videos and songs are "
         "locked so only the people who may see them can — and so are group "
         "chats of any size. A newcomer to a group reads only what comes after "
@@ -108,19 +108,19 @@ POLICY_SUMMARY = {
         "and accept to continue."
     ),
     10: (
-        "We've updated Aluta's Privacy Policy: Aluta now has invitations. If "
+        "We've updated Ozily's Privacy Policy: Ozily now has invitations. If "
         "you joined with a friend's invite, we keep who invited you — shown "
         "only to the two of you — and the invite codes you create; your member "
         "number is your place in the order accounts were made. Deleting your "
         "account removes them. Please review and accept to continue."
     ),
     11: (
-        "We've updated Aluta's Privacy Policy for Wallet Diary. My Wallet "
+        "We've updated Ozily's Privacy Policy for Wallet Diary. My Wallet "
         "Diary keeps your money records only on your device and in your own "
         "backups. Our Wallet Diary is a shared money record for a group, for "
         "the two of you in Our Space, or for you and a friend who both agree: amounts and notes are locked so only its members "
         "can read them — our server sees who is in it and who added what, "
-        "never the amounts. Aluta only keeps records; it never moves money. "
+        "never the amounts. Ozily only keeps records; it never moves money. "
         "Please review and accept to continue."
     ),
     12: (

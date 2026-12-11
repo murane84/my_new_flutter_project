@@ -756,7 +756,7 @@ def _invite_group(db: Session, place: _Place, me: User) -> int:
     to this version). Returns how many were invited now."""
     who = me.username or "A member"
     g = _group_name_for_old_apps(place)
-    line = f"{who} turned on {TITLE} in {g} — update Aluta to see it"
+    line = f"{who} turned on {TITLE} in {g} — update Ozily to see it"
     note = (f"{TITLE}: the group's shared money in one place — contributions, "
             "expenses, who paid, loans — locked so only its members can read it")
     n = 0
@@ -798,9 +798,9 @@ def pair_invite_update(fid: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=409,
                             detail="You've already invited them — it's waiting for them")
     who = me.username or "Your friend"
-    line = (f"{who} invited you to {TITLE} — update Aluta to start it together"
+    line = (f"{who} invited you to {TITLE} — update Ozily to start it together"
             if not place.bonded else
-            f"{who} wants to share {TITLE} with you — update Aluta to see it")
+            f"{who} wants to share {TITLE} with you — update Ozily to see it")
     note = (f"{TITLE}: keep shared money straight with {who} — contributions, "
             "expenses, who paid, loans — locked so only you two can read it")
     _send_update_invite(db, me, fid, line, note)
@@ -821,7 +821,7 @@ def pair_propose(fid: int, db: Session = Depends(get_db),
     if not _has_wallet(db, fid):
         raise HTTPException(
             status_code=409,
-            detail=f"{_name(db, fid)}'s Aluta needs updating first — use "
+            detail=f"{_name(db, fid)}'s Ozily needs updating first — use "
                    "\"Invite to update\"")
     try:
         on = ow.pair_propose(db, place.wallet, me.id, fid)

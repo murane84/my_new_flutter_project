@@ -559,7 +559,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         None, app_installs.record, uid, ver,
                         data.get("build"), data.get("slot"))
                     for f in inviters:
-                        line = f"{caller_name} is on Aluta {ver} now ✨"
+                        line = f"{caller_name} is on Ozily {ver} now ✨"
                         await notify_user(f, {
                             "type": "partner_updated",
                             "data": {"from_id": uid,
@@ -572,7 +572,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                                 "type": "partner_updated",
                                 # (an Our Space partner, or a friend invited
                                 # to update for Our Wallet Diary)
-                                "title": "Aluta ✨",
+                                "title": "Ozily ✨",
                                 "body": line,
                                 "from_id": str(uid),
                                 "from_name": caller_name,

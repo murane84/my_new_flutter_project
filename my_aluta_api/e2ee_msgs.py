@@ -44,7 +44,7 @@ LOCKED_PREVIEW = "🔒 Message"   # what lists / pushes show for an encrypted te
 # note instead; the sealed message itself stays, and the same phone opens
 # it once updated (its key copy was made for it), or a member's phone
 # hands a new one its keys.
-UPDATE_NOTE = "🔒 Encrypted message — update Aluta to read it"
+UPDATE_NOTE = "🔒 Encrypted message — update Ozily to read it"
 SEAL_HEADER = "x-aluta-seal"   # sent by every Aluta that opens them
 
 

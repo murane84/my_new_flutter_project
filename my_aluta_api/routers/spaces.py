@@ -1762,7 +1762,7 @@ def update_nudge(
     got = _partner_behind(db, space, current_user.id)
     if got is None:
         raise HTTPException(
-            status_code=409, detail="They're already on the newest Aluta 💞")
+            status_code=409, detail="They're already on the newest Ozily 💞")
     partner, _inst, rel = got
     ver = str(rel["version"])
     if db.query(UpdateNudge).filter(
@@ -1771,13 +1771,13 @@ def update_nudge(
             UpdateNudge.version == ver).first() is not None:
         raise HTTPException(
             status_code=409,
-            detail=f"You've already invited them to Aluta {ver}")
+            detail=f"You've already invited them to Ozily {ver}")
     db.add(UpdateNudge(from_user_id=current_user.id, to_user_id=partner,
                        version=ver))
     db.commit()
     who = current_user.username or "Someone"
     note = rel.get("note") or ""
-    line = f"{who} is on Aluta {ver} and wants you there too 💞"
+    line = f"{who} is on Ozily {ver} and wants you there too 💞"
     try:
         safe_notify_user(partner, {
             "type": "update_nudge",
@@ -1791,7 +1791,7 @@ def update_nudge(
         try:
             send_push_to_user(partner, {
                 "type": "update_nudge",
-                "title": f"Aluta {ver} 💞",
+                "title": f"Ozily {ver} 💞",
                 "body": line,
                 "note": note,
                 "version": ver,

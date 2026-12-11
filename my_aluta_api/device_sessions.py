@@ -74,7 +74,7 @@ def describe(request) -> tuple[str, str]:
     if not platform:
         platform = "web" if "Mozilla/" in ua else "desktop"
     if not label and "dart:io" in ua:
-        label = "Aluta app"  # an app from before 1.0.27 doesn't say which
+        label = "Ozily app"  # an app from before 1.0.27 doesn't say which
     return (label or "Device", platform)
 
 
@@ -190,7 +190,7 @@ def _announce(user_id: int, sid: str, label: str, platform: str,
             send_push_to_user(user_id, {
                 "type": "new_signin", "sid": sid,
                 "title": "New sign-in 🔐",
-                "body": f"{label} just signed in to your Aluta. Not you? "
+                "body": f"{label} just signed in to your Ozily. Not you? "
                         "Open Linked devices to sign it out."})
         except Exception:
             pass

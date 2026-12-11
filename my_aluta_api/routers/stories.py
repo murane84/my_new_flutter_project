@@ -654,7 +654,7 @@ def keep_story_in_space(
             artist = str((body or {}).get("artist") or "")[:300]
             if not title:
                 raise HTTPException(status_code=400,
-                                    detail="Update Aluta to keep this status")
+                                    detail="Update Ozily to keep this status")
         ref = (pair_ref if title is None
                else _json.dumps({"title": title, "artist": artist}))
     elif story.kind == "sticker" and story.music_art_url:
@@ -667,7 +667,7 @@ def keep_story_in_space(
                     f"🔒s1.{min(me, author)},{max(me, author)}.")
                     and len(pr) <= 4000):
                 raise HTTPException(status_code=400,
-                                    detail="Update Aluta to keep this status")
+                                    detail="Update Ozily to keep this status")
             ref = pr
     elif story.kind == "text" and (story.caption or "").strip():
         kind = "note"
@@ -687,7 +687,7 @@ def keep_story_in_space(
         # (a note is nothing but its words: the app must send them).
         if kind == "note":
             raise HTTPException(status_code=400,
-                                detail="Update Aluta to keep this status")
+                                detail="Update Ozily to keep this status")
         caption = None
     # Already kept → don't pin it twice. A photo / song / GIF is known by its
     # ref; a note by its words — unless they're sealed (they differ each
@@ -712,7 +712,7 @@ def keep_story_in_space(
     elif kind in ("photo", "video") and getattr(story, "media_key", None):
         # Without its key the kept photo couldn't be opened in Our Space.
         raise HTTPException(status_code=400,
-                            detail="Update Aluta to keep this status")
+                            detail="Update Ozily to keep this status")
     moment = PinnedMoment(space_id=space.id, author_id=me, kind=kind,
                           ref=ref, ref_key=ref_key, caption=caption)
     db.add(moment)

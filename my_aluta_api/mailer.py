@@ -52,7 +52,7 @@ def send_email_debug(
         }
 
     payload = {
-        "from": {"address": ZEPTOMAIL_FROM, "name": ZEPTOMAIL_FROM_NAME or "Aluta"},
+        "from": {"address": ZEPTOMAIL_FROM, "name": ZEPTOMAIL_FROM_NAME or "Ozily"},
         "to": [
             {
                 "email_address": {
@@ -114,11 +114,11 @@ def send_email(
 def send_password_reset_code(to_email: str, username: str | None, code: str) -> bool:
     """Compose + send the password-reset code email."""
     name = username or "there"
-    subject = "Your Aluta password reset code"
+    subject = "Your Ozily password reset code"
     html_body = f"""\
 <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:auto;
             padding:24px;color:#1a1a1a">
-  <h2 style="margin:0 0 8px">Reset your Aluta password</h2>
+  <h2 style="margin:0 0 8px">Reset your Ozily password</h2>
   <p style="color:#555;font-size:14px;margin:0 0 20px">Hi {name}, use the code
      below to reset your password. It expires in 15 minutes.</p>
   <div style="font-size:34px;font-weight:700;letter-spacing:10px;
@@ -128,7 +128,7 @@ def send_password_reset_code(to_email: str, username: str | None, code: str) -> 
      this, you can safely ignore this email — your password won't change.</p>
 </div>"""
     text_body = (
-        f"Hi {name}, your Aluta password reset code is {code}. "
+        f"Hi {name}, your Ozily password reset code is {code}. "
         "It expires in 15 minutes. If you didn't request this, ignore this email."
     )
     ok = send_email(

@@ -266,12 +266,12 @@ def _send_alert(user_id: int, email: str, username: str, lock_url: str,
             f"<p>Time: {_now().strftime('%Y-%m-%d %H:%M UTC')}</p>"
             "<p>If this wasn't you, lock the admin panel right away — it "
             "ends every admin session and blocks admin sign-in until you change "
-            "your Aluta password:</p>"
+            "your Ozily password:</p>"
             f'<p><a href="{lock_url}" style="background:#c62828;color:#fff;'
             'padding:10px 16px;border-radius:8px;text-decoration:none">'
             "Not me — lock admin</a></p>"
         )
-        send_email(email, f"Aluta Admin: {title}", html,
+        send_email(email, f"Ozily Admin: {title}", html,
                    text_body=f"{title}\n{body}\nNot you? Lock admin: {lock_url}",
                    to_name=username)
     except Exception as e:  # noqa: BLE001
@@ -419,7 +419,7 @@ def admin_login(payload: LoginIn, request: Request, bg: BackgroundTasks,
                 _freeze(db, user, "repeated wrong passwords", ip)
                 _alert(bg, user, "Admin frozen after repeated wrong passwords",
                        f"Admin sign-in was locked {st.lockouts} times in 24 h "
-                       f"(last from IP {ip}). Change your Aluta password to "
+                       f"(last from IP {ip}). Change your Ozily password to "
                        "unlock it.")
             else:
                 _alert(bg, user, "Admin sign-in locked for 15 minutes",
@@ -441,7 +441,7 @@ def admin_login(payload: LoginIn, request: Request, bg: BackgroundTasks,
         if not changed:
             db.commit()
             raise HTTPException(
-                423, "Admin is locked. Change your Aluta password in the app, "
+                423, "Admin is locked. Change your Ozily password in the app, "
                      "then sign in here from a trusted device.")
         if not usable:
             db.commit()
@@ -914,7 +914,7 @@ def admin_lock_now(bg: BackgroundTasks, ctx: AdminCtx = Depends(admin_ctx),
                    db: Session = Depends(get_db)):
     _freeze(db, ctx.user, "locked from admin panel", ctx.ip, ctx.device.id)
     _alert(bg, ctx.user, "Admin locked",
-           f"Admin was locked from “{ctx.device.name}”. Change your Aluta "
+           f"Admin was locked from “{ctx.device.name}”. Change your Ozily "
            "password, then sign in from a trusted device to unlock.")
     db.commit()
     return {"locked": True}
@@ -950,8 +950,8 @@ def admin_lock_page(t: str = "", db: Session = Depends(get_db)):
             body="<h1>Link expired</h1><p>Open the admin panel on a trusted "
                  "device and use “Lock admin”.</p>"), status_code=400)
     return HTMLResponse(_LOCK_PAGE.format(body=(
-        "<h1>Lock Aluta Admin?</h1><p>This ends every admin session and blocks "
-        "admin sign-in until you change your Aluta password.</p>"
+        "<h1>Lock Ozily Admin?</h1><p>This ends every admin session and blocks "
+        "admin sign-in until you change your Ozily password.</p>"
         f'<form method="post" action="/admin/api/lock?t={t}">'
         '<button type="submit">Lock admin now</button></form>')))
 
@@ -965,12 +965,12 @@ def admin_lock_post(request: Request, bg: BackgroundTasks, t: str = "",
                             status_code=400)
     _freeze(db, user, "locked from alert email", _client_ip(request))
     _alert(bg, user, "Admin locked",
-           "Admin was locked from the alert email. Change your Aluta password, "
+           "Admin was locked from the alert email. Change your Ozily password, "
            "then sign in from a trusted device to unlock.")
     db.commit()
     return HTMLResponse(_LOCK_PAGE.format(body=(
         "<h1>Admin locked 🔒</h1><p>All admin sessions are ended. Change your "
-        "Aluta password in the app, then sign in to the admin panel from one "
+        "Ozily password in the app, then sign in to the admin panel from one "
         "of your trusted devices to unlock it.</p>")))
 
 
@@ -1474,7 +1474,7 @@ def admin_feedback_update(feedback_id: int, payload: FeedbackUpdateIn,
                 "wontfix": f"Your {what}: not planned for now"}[payload.status]
         snippet = f.admin_note[:140]
     elif new_reply:
-        tell = f"💬 The Aluta team replied to your {what}"
+        tell = f"💬 The Ozily team replied to your {what}"
         snippet = payload.reply.strip()[:140]
     elif moved and payload.status in ("planned", "done"):
         tell = (f"🛠️ Your {what} is planned" if payload.status == "planned"
@@ -1930,7 +1930,7 @@ def _claude_text(fp: str, source: str, groups: list, rows: list) -> str:
                      "web: pdf.js text, Android/Windows: on-device text recognition)",
     }.get(source, "money SMS")
     out = [
-        "Aluta Wallet Diary — a format it can't read yet",
+        "Ozily Wallet Diary — a format it can't read yet",
         f"Fingerprint: {fp} · Source: {kind}",
         f"Reports: {len(rows)} from the app, {len(groups)} different shape(s)"
         + (f" · first {first:%Y-%m-%d} · last {last:%Y-%m-%d %H:%M} UTC" if last else ""),

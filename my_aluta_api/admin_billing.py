@@ -298,7 +298,7 @@ def grant(payload: GrantIn, bg: BackgroundTasks,
                else _pair_users(who["pair_key"]))
     for uid in targets:
         bg.add_task(_tell_user, uid, f"{plan.name} is on 💛",
-                    "A gift from Aluta — enjoy!")
+                    "A gift from Ozily — enjoy!")
     return {"ok": True, "entitlement": _ent_dict(db, e)}
 
 

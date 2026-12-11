@@ -6,6 +6,7 @@
   date  — a planned meeting day "YYYY-MM-DD" (the chat counts down to it)
   quiet — sent while they sleep: the push arrives without sound
   duo   — a photo sent as half of a duo status ("add your half")
+  album — photos sent together, shown as one grid: {"id": str, "i": n, "n": n}
 Anything else is dropped, and the whole thing stays tiny.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Optional
 
 _URL = re.compile(r"^/attachments/[A-Za-z0-9_-]{1,64}$")
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ALBUM_ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 
 
 def clean_meta(raw) -> Optional[str]:
@@ -61,4 +63,16 @@ def clean_meta(raw) -> Optional[str]:
     # A duo status invite: "add your half" to this photo.
     if data.get("duo") in (True, 1, "1"):
         out["duo"] = 1
+    # Photos picked and sent together: the app shows them as one grid.
+    alb = data.get("album")
+    if isinstance(alb, dict) and _ALBUM_ID.match(str(alb.get("id") or "")):
+        a: dict = {"id": str(alb["id"])}
+        for k, lo, hi in (("i", 0, 99), ("n", 2, 100)):
+            try:
+                v = int(alb.get(k))
+            except (TypeError, ValueError):
+                continue
+            if lo <= v <= hi:
+                a[k] = v
+        out["album"] = a
     return json.dumps(out, separators=(",", ":")) if out else None

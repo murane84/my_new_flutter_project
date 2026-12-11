@@ -676,6 +676,13 @@ extension _ChatPageHelpers2 on _ChatPageState {
       List<({Future<Uint8List> Function() load, String name, String mime})>
           photos) async {
     final many = photos.length > 1;
+    // Picked together → one album: each photo carries the same id, and the
+    // chat shows them as one grid (older apps show them one by one).
+    final albumId = many
+        ? 'a${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+            '${math.Random().nextInt(1 << 20).toRadixString(36)}'
+        : null;
+    var sentInAlbum = 0;
     for (var i = 0; i < photos.length; i++) {
       if (!mounted) return;
       final p = photos[i];
@@ -691,7 +698,12 @@ extension _ChatPageHelpers2 on _ChatPageState {
         continue;
       }
       final r = await _previewAndSendImage(bytes, p.name, p.mime,
-          index: many ? i + 1 : 0, total: many ? photos.length : 0);
+          index: many ? i + 1 : 0,
+          total: many ? photos.length : 0,
+          albumId: albumId,
+          albumIndex: sentInAlbum,
+          albumTotal: photos.length);
+      if (r == _PhotoOutcome.sent) sentInAlbum++;
       if (r == _PhotoOutcome.stopped) {
         final left = photos.length - i - 1;
         if (left > 0 && mounted) {
@@ -711,7 +723,11 @@ extension _ChatPageHelpers2 on _ChatPageState {
   /// without sending if the user backs out of the preview.
   Future<_PhotoOutcome> _previewAndSendImage(
       Uint8List bytes, String filename, String mime,
-      {int index = 0, int total = 0}) async {
+      {int index = 0,
+      int total = 0,
+      String? albumId,
+      int albumIndex = 0,
+      int albumTotal = 0}) async {
     if (!mounted) return _PhotoOutcome.stopped;
     mime = _sniffImageMime(bytes, mime);
     // Wide screens: over this chat pane only — the Circle list and the music
@@ -756,6 +772,17 @@ extension _ChatPageHelpers2 on _ChatPageState {
       final dot = outName.lastIndexOf('.');
       outName = '${dot > 0 ? outName.substring(0, dot) : outName}.$want';
     }
+    // Part of an album: its id joins the message's other extras.
+    String? meta;
+    if (albumId != null) {
+      final m = _metaOf({'meta': _metaFor()}) ?? <String, dynamic>{};
+      m['album'] = {
+        'id': albumId,
+        'i': albumIndex,
+        if (albumTotal >= 2) 'n': albumTotal,
+      };
+      meta = jsonEncode(m);
+    }
     await _uploadAndSend(
       bytes: outBytes,
       filename: outName,
@@ -763,6 +790,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
       type: 'image',
       caption: caption,
       hd: hd,
+      meta: meta,
     );
     return _PhotoOutcome.sent;
   }
@@ -1302,6 +1330,145 @@ extension _ChatPageHelpers2 on _ChatPageState {
                         : box(provider(snap.data)),
               ),
       ),
+    );
+  }
+
+  // ── Albums: photos sent together, shown as one grid ──────────────────────
+
+  /// The album id a photo carries (meta.album.id), or null.
+  String? _albumIdOf(Map<String, dynamic> m) {
+    if (m['message_type'] != 'image' || m['is_deleted'] == true) return null;
+    final a = _metaOf(m)?['album'];
+    return a is Map ? a['id']?.toString() : null;
+  }
+
+  /// Are the messages at [a] and [b] photos of the same album, by the same
+  /// person?
+  bool _sameAlbum(int a, int b) {
+    if (a < 0 || b < 0 || a >= _messages.length || b >= _messages.length) {
+      return false;
+    }
+    final ma = _messages[a], mb = _messages[b];
+    final id = _albumIdOf(ma);
+    return id != null &&
+        id == _albumIdOf(mb) &&
+        ma['sender_id'].toString() == mb['sender_id'].toString();
+  }
+
+  /// An album photo that isn't the album's newest: the grid shows it, so its
+  /// own row is left empty. (The list is newest-first.)
+  bool _albumHidden(int msgIdx) => msgIdx > 0 && _sameAlbum(msgIdx, msgIdx - 1);
+
+  /// For an album's newest photo: every photo in it, oldest first (null when
+  /// it isn't an album of two or more).
+  List<Map<String, dynamic>>? _albumOf(Map<String, dynamic> msg) {
+    if (_albumIdOf(msg) == null) return null;
+    final idx = _messages.indexOf(msg);
+    if (idx < 0 || _albumHidden(idx)) return null;
+    final out = <Map<String, dynamic>>[msg];
+    var j = idx + 1;
+    while (j < _messages.length && out.length < 60 && _sameAlbum(idx, j)) {
+      out.add(_messages[j]);
+      j++;
+    }
+    return out.length < 2 ? null : out.reversed.toList();
+  }
+
+  /// WhatsApp-style grid: 2 side by side, 3 as one wide over two, 4+ as a
+  /// 2×2 with "+N" on the last tile. Tap a photo → the viewer at it (swipe
+  /// for the rest).
+  Widget _albumGrid(List<Map<String, dynamic>> photos) {
+    const w = 246.0, gap = 3.0;
+    const half = (w - gap) / 2;
+    Widget tile(Map<String, dynamic> m, double tw, double th, {int more = 0}) {
+      final rel = (m['media_url'] ?? '').toString();
+      final local = m['__localBytes'];
+      final pending = m['__pending'] == true;
+      final locked = m['media_mime']?.toString() == SealMedia.uploadMime &&
+          !SealMedia.isSealed(rel);
+      final dpr = MediaQuery.of(context).devicePixelRatio.clamp(1.0, 3.0);
+      Widget img;
+      if (pending && local is Uint8List) {
+        img = Image.memory(local,
+            fit: BoxFit.cover, cacheWidth: (tw * dpr).round());
+      } else if (locked || rel.isEmpty) {
+        img = Container(
+          color: Colors.black.withAlpha(30),
+          child: Icon(locked ? Icons.lock_rounded : Icons.image_rounded,
+              color: Colors.white70),
+        );
+      } else {
+        img = _imageData(fullMediaUrl(rel));
+      }
+      return GestureDetector(
+        onTap: pending || locked || rel.isEmpty
+            ? null
+            : () => _openImageViewer(fullMediaUrl(rel)),
+        child: SizedBox(
+          width: tw,
+          height: th,
+          child: Stack(fit: StackFit.expand, children: [
+            img,
+            if (pending)
+              const Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                ),
+              ),
+            if (more > 0)
+              Container(
+                color: Colors.black.withAlpha(115),
+                alignment: Alignment.center,
+                child: Text('+$more',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700)),
+              ),
+          ]),
+        ),
+      );
+    }
+
+    final n = photos.length;
+    final Widget grid;
+    if (n == 2) {
+      grid = Row(mainAxisSize: MainAxisSize.min, children: [
+        tile(photos[0], half, w * 0.62),
+        const SizedBox(width: gap),
+        tile(photos[1], half, w * 0.62),
+      ]);
+    } else if (n == 3) {
+      grid = Column(mainAxisSize: MainAxisSize.min, children: [
+        tile(photos[0], w, w * 0.52),
+        const SizedBox(height: gap),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          tile(photos[1], half, w * 0.42),
+          const SizedBox(width: gap),
+          tile(photos[2], half, w * 0.42),
+        ]),
+      ]);
+    } else {
+      grid = Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          tile(photos[0], half, half),
+          const SizedBox(width: gap),
+          tile(photos[1], half, half),
+        ]),
+        const SizedBox(height: gap),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          tile(photos[2], half, half),
+          const SizedBox(width: gap),
+          tile(photos[3], half, half, more: n - 4),
+        ]),
+      ]);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(Radii.lg),
+      child: grid,
     );
   }
 

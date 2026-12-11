@@ -4619,7 +4619,16 @@ class _ChatPageState extends State<ChatPage>
           _MenuAction('delme', Icons.delete_outline_rounded, 'Delete for me',
               () {
             Navigator.pop(ctx);
-            _deleteMessage(msg['id'], false);
+            // An album goes as a whole, like it came.
+            final al = _albumOf(msg);
+            if (al == null) {
+              _deleteMessage(msg['id'], false);
+            } else {
+              for (final m in al) {
+                // (A photo still uploading has no server id yet.)
+                if (m['id'] is int) _deleteMessage(m['id'], false);
+              }
+            }
           }, short: 'Delete'),
           _MenuAction(
               'delall',
@@ -4632,7 +4641,15 @@ class _ChatPageState extends State<ChatPage>
                   ? 'Cancel before it opens'
                   : 'Delete for everyone', () {
             Navigator.pop(ctx);
-            _deleteMessage(msg['id'], true);
+            final al = _albumOf(msg);
+            if (al == null) {
+              _deleteMessage(msg['id'], true);
+            } else {
+              for (final m in al) {
+                // (A photo still uploading has no server id yet.)
+                if (m['id'] is int) _deleteMessage(m['id'], true);
+              }
+            }
           }, color: scheme.error),
         ],
       ];
@@ -6526,8 +6543,14 @@ class _ChatPageState extends State<ChatPage>
     // left, text beside then below) when the text is long enough to fill the
     // side, else stacked under the photo — so there is never a blank gap. Both
     // render text through FloatColumn/WrappableText for a consistent font.
+    // Photos sent together: this (the album's newest) shows them all as one
+    // grid, its caption under it.
+    // (Not tied to isMedia: a member still uploading, or one that failed,
+    // still belongs to its grid.)
+    final album = !tomb && msgType == 'image' ? _albumOf(msg) : null;
     final imgCap = isMedia &&
         !pending &&
+        album == null &&
         msgType == 'image' &&
         mainText.trim().isNotEmpty;
 
@@ -7069,7 +7092,9 @@ class _ChatPageState extends State<ChatPage>
                           _contactContent(msg, isMe, textColor, scheme),
                         if (isPoll)
                           _pollContent(msg, isMe, textColor, scheme),
-                        if (isMedia && !imgCap)
+                        if (album != null)
+                          _albumGrid(album)
+                        else if (isMedia && !imgCap)
                           _mediaContent(msgType, mediaRel ?? '', msg, isMe,
                               textColor, scheme,
                               caption: msgType == 'video' ? mainText : null),
@@ -8388,6 +8413,11 @@ class _ChatPageState extends State<ChatPage>
                                   msg['id'].toString() == _unreadAnchorId)
                                 _buildUnreadDivider(scheme, isDark),
                               Builder(builder: (_) {
+                                // An album photo shown in its album's grid
+                                // (on the newest one's bubble).
+                                if (_albumHidden(msgIdx)) {
+                                  return const SizedBox.shrink();
+                                }
                                 final bubble = _animateInWrap(
                                     msg,
                                     _buildBubble(msg, isMe, isDark, showAvatar,

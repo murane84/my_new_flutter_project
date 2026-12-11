@@ -2619,6 +2619,10 @@ extension _ChatPageHelpers3 on _ChatPageState {
   /// (after the newest, for index 0) — shown just below that message.
   List<SealCodeChange> _codeChangesAfter(int msgIdx) {
     if (_codeChanges.isEmpty || _isGroup) return const [];
+    // Turned off (the security-code page / "Don't show these"), and notes
+    // hidden one by one, stay out of the thread.
+    final pref = SealNotesPref.instance;
+    if (!pref.show.value) return const [];
     DateTime? at(int i) {
       final ts = (_messages[i]['timestamp'] ?? '').toString();
       return ts.isEmpty ? null : parseServerTime(ts);
@@ -2627,7 +2631,58 @@ extension _ChatPageHelpers3 on _ChatPageState {
     final here = at(msgIdx);
     if (here == null) return const [];
     return SealVerify.changesBetween(
-        _codeChanges, here, msgIdx > 0 ? at(msgIdx - 1) : null);
+            _codeChanges, here, msgIdx > 0 ? at(msgIdx - 1) : null)
+        .where((c) => !pref.hidden(widget.friendId, c))
+        .toList();
+  }
+
+  /// Hold a code-change note: check the code, hide this note, or stop
+  /// showing them in chats.
+  Future<void> _codeChangeNoteMenu(SealCodeChange c) async {
+    final scheme = Theme.of(context).colorScheme;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: scheme.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: const Text('Check the security code'),
+            onTap: () => Navigator.pop(ctx, 'check'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: const Text('Hide this note'),
+            subtitle: const Text('Only here, on this device'),
+            onTap: () => Navigator.pop(ctx, 'hide'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.notifications_off_outlined),
+            title: const Text("Don't show these notes"),
+            subtitle: const Text(
+                'In every chat. Turn them back on from the security-code page.'),
+            onTap: () => Navigator.pop(ctx, 'off'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    switch (pick) {
+      case 'check':
+        await _openSealCheck();
+      case 'hide':
+        await SealNotesPref.instance.hide(widget.friendId, c);
+        if (mounted) setState(() {});
+      case 'off':
+        await SealNotesPref.instance.setShow(false);
+        if (mounted) {
+          setState(() {});
+          showToast(context,
+              "Security code notes are off. The code check still lists every change.",
+              type: ToastType.info);
+        }
+    }
   }
 
   Widget _buildCodeChangeNote(SealCodeChange c) {
@@ -2643,6 +2698,9 @@ extension _ChatPageHelpers3 on _ChatPageState {
         child: InkWell(
           borderRadius: BorderRadius.circular(Radii.lg),
           onTap: _openSealCheck,
+          // Hold (or right-click): hide this note, or all of them.
+          onLongPress: () => _codeChangeNoteMenu(c),
+          onSecondaryTap: () => _codeChangeNoteMenu(c),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(

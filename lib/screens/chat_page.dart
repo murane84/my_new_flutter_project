@@ -101,6 +101,7 @@ import '../e2ee/seal_ingress.dart' show SealIngress;
 import '../e2ee/seal_messenger.dart' show SealPeerAway;
 import '../e2ee/seal_media.dart';
 import '../e2ee/seal_verify.dart';
+import '../utils/seal_notes_pref.dart';
 import '../e2ee/seal_space.dart' show SealSpace, SealSpaceNotReady;
 import '../e2ee/seal_polls.dart';
 import '../e2ee/seal_reacts.dart';

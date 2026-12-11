@@ -12,6 +12,7 @@ import '../e2ee/seal_verify.dart';
 import '../utils/radii.dart';
 import '../utils/readable.dart' show accentInk;
 import '../utils/toast_helper.dart';
+import '../utils/seal_notes_pref.dart';
 
 /// 🔒 Check a chat's encryption with your friend: both phones show the same
 /// safety code, worked out from the two people's keys. Compare it side by
@@ -371,6 +372,22 @@ class _VerifyEncryptionScreenState extends State<VerifyEncryptionScreen> {
               ],
             ),
           ),
+        const SizedBox(height: 8),
+        // The notes in the chats (this list always shows every change).
+        ValueListenableBuilder<bool>(
+          valueListenable: SealNotesPref.instance.show,
+          builder: (context, on, _) => SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            value: on,
+            onChanged: (v) => SealNotesPref.instance.setShow(v),
+            title: const Text('Show these notes in chats',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            subtitle: const Text(
+                '"… changed devices — the security code changed", in every '
+                'chat. On this device only.',
+                style: TextStyle(fontSize: 12)),
+          ),
+        ),
       ],
     );
   }

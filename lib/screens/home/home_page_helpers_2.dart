@@ -707,117 +707,19 @@ extension _HomePageHelpers2 on HomePageState {
     return '$m:$s';
   }
 
+  /// The bottom of the home screen. The old 44 px footer bar (music pill +
+  /// profile pill) is gone — Profile lives in ⋮, and a hidden player waits
+  /// as a small spinning record in the corner ([_musicCornerRecord]) — so
+  /// only the system bar's own room is kept here (a 3-button nav bar or the
+  /// gesture pill never covers the composer or the now-playing bar).
   Widget _buildFooter(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
-    return rp.Consumer(
-      builder: (context, ref, _) {
-        // Pure status strip: a connection dot + online-friends count on the
-        // left, profile pill on the right. The "Connected" label is dropped —
-        // seeing your online friends (plus the toast) already tells you you're
-        // back online, so the word was redundant.
-        final np = ref.watch(nowPlayingProvider);
-        // The wide two-pane layout already shows the music PANE (unless chat is
-        // maximised), so the footer pill would be redundant there.
-        final musicPaneVisible =
-            MediaQuery.of(context).size.width >= 640 && !_isChatFullScreen;
-        // The collapsed now-playing BAR is up only when a track is loaded and
-        // not dismissed; while it's up, the pill would just duplicate it.
-        final barShowing =
-            np.track.isNotEmpty && !_barDismissed && !_playerExpanded;
-        // Persistent entry point to the player: show the pill whenever the pane
-        // isn't on screen and neither the bar nor the full player is up —
-        // INCLUDING when no track is loaded yet (fresh launch scans the library
-        // lazily), so portrait always has a way into music. This was the gap:
-        // the pill used to require a loaded track, so a fresh phone had no music
-        // entry point until rotated to landscape (where the pane always shows).
-        final showMusicPill =
-            !_playerExpanded && !musicPaneVisible && !barShowing;
-        return Container(
-          // Fill the footer colour behind the system navigation bar area too,
-          // then SafeArea lifts the 44px status row up above the 3-button nav
-          // bar (or the gesture pill) so the footer — and, because this is the
-          // Scaffold's bottomNavigationBar, the whole body above it (chat
-          // composer + now-playing bar) — never hides under the system controls.
-          color: scheme.surfaceContainerHighest,
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 44,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-            children: [
-              // Song-detail chip on the FAR LEFT (only while a track is loaded
-              // and the bar is collapsed) — it balances the profile pill on the
-              // right for a clean two-pill footer. The old server-connection dot
-              // was removed: it duplicated the "N online" pill in the Messages
-              // header, and server config now lives in Tools & settings.
-              // Fixed-width pill (no Flexible — a flex here would split the row
-              // with the Spacer and leave the profile pill mid-row instead of
-              // far right). Hidden when the desktop music PANE is already on
-              // screen (wide layout, chat not maximised) — the pane makes the
-              // footer chip redundant — and when there's no real track.
-              if (showMusicPill) _footerMusicChip(scheme),
-
-              const Spacer(),
-
-              // ── Right: profile pill only (online count now sits by the dot) ─
-              // Tap the name (a pill-shaped button) to open your profile.
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () async {
-                    await showAppPopup(context, const ProfileScreen(),
-                    avatarFlight: true);
-                    // Refresh the cached username in case it changed.
-                    if (mounted) _loadUserData();
-                  },
-                  borderRadius: BorderRadius.circular(Radii.xl),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withAlpha(22),
-                      borderRadius: BorderRadius.circular(Radii.xl),
-                      border: Border.all(color: scheme.primary.withAlpha(70)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.person_rounded,
-                            size: 14, color: accentInk(scheme)),
-                        const SizedBox(width: 5),
-                        Text(
-                          // Narrow layouts (phones, or a shrunk web window)
-                          // show just the first name so a full "First Last"
-                          // doesn't eat the footer's space; wide screens
-                          // (desktop) have room for the full name.
-                          MediaQuery.of(context).size.width < 640
-                              ? _username.trim().split(RegExp(r'\s+')).first
-                              : _username,
-                          style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 3),
-                        Icon(Icons.expand_less_rounded,
-                            size: 14,
-                            color: scheme.onSurface.withAlpha(130)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return ColoredBox(
+      color: scheme.surfaceContainerHighest,
+      child: const SafeArea(
+        top: false,
+        child: SizedBox(width: double.infinity),
+      ),
     );
   }
 

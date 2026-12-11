@@ -6863,63 +6863,86 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // The collapsed music control: a compact pill docked in the footer centre.
   // Single tap resurfaces the now-playing bar; long-press / double-tap jumps
   // straight to the full music panel. Shows a marquee of the current title.
-  Widget _footerMusicChip(ColorScheme scheme) {
-    final title = ref.read(nowPlayingProvider).track;
-    final hasRealTrack = title.isNotEmpty && title != 'No track loaded';
-    final style = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: accentInk(scheme),
-    );
-    // Jump straight to the full player panel — remembering it came from the
-    // pill, so closing it returns here (bar stays dismissed).
-    void openPanel() => setState(() {
-          _panelFromPill = true;
-          _playerExpanded = true;
-        });
-    // Single tap: if a track is loaded, bring the collapsed now-playing bar back
-    // above the footer; if nothing's loaded yet (fresh launch — the library is
-    // scanned lazily, on demand), there's no bar to show, so open the full
-    // player so the user can pick/scan music. Double-tap/long-press always opens
-    // the full panel.
-    void tapAction() {
-      if (hasRealTrack) {
-        setState(() => _barDismissed = false);
-      } else {
-        openPanel();
-      }
-    }
-    return GestureDetector(
-      onTap: tapAction,
-      onDoubleTap: openPanel,
-      onLongPress: openPanel,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: scheme.primary.withAlpha(28),
-          borderRadius: BorderRadius.circular(Radii.xl),
-          border: Border.all(color: scheme.primary.withAlpha(90)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.music_note_rounded, size: 15, color: accentInk(scheme)),
-            const SizedBox(width: 5),
-            // Marquee the title (only scrolls when it overflows) so long song
-            // names stay readable inside the compact pill.
-            SizedBox(
-              width: 120,
-              height: 16,
-              child: _ScrollingText(
-                text: title.isEmpty ? 'Music' : title,
-                style: style,
+  /// The hidden player's way back: a small spinning record in the lower
+  /// left corner of the home list (not over a chat's composer), shown when
+  /// neither the now-playing bar nor the music pane is on screen — also with
+  /// nothing loaded yet, so a fresh phone always has a way into music. Tap:
+  /// the bar comes back (or the player opens when nothing's loaded); double-
+  /// tap or hold: the full player.
+  Widget _musicCornerRecord() {
+    return rp.Consumer(builder: (context, ref, _) {
+      final np = ref.watch(nowPlayingProvider);
+      final scheme = Theme.of(context).colorScheme;
+      final musicPaneVisible =
+          MediaQuery.of(context).size.width >= 640 && !_isChatFullScreen;
+      final barShowing =
+          np.track.isNotEmpty && !_barDismissed && !_playerExpanded;
+      final show = !_playerExpanded &&
+          // Not riding on top of the keyboard.
+          MediaQuery.viewInsetsOf(context).bottom == 0 &&
+          !musicPaneVisible &&
+          !barShowing &&
+          _activeFriendId == null &&
+          _activeGroup == null;
+      if (!show) return const SizedBox.shrink();
+      final hasRealTrack =
+          np.track.isNotEmpty && np.track != 'No track loaded';
+      void openPanel() => setState(() {
+            _panelFromPill = true;
+            _playerExpanded = true;
+          });
+      final a = scheme.primary;
+      return Tooltip(
+        message: hasRealTrack
+            ? '${np.track}\nTap: the player bar · hold: the full player'
+            : 'Music',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (hasRealTrack) {
+              setState(() => _barDismissed = false);
+            } else {
+              openPanel();
+            }
+          },
+          onDoubleTap: openPanel,
+          onLongPress: openPanel,
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(60),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: SpinArt(
+              spinning: np.playing,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(colors: [
+                    Color.lerp(a, Colors.white, 0.25)!,
+                    a,
+                    Color.lerp(a, Colors.black, 0.45)!,
+                  ], stops: const [0.0, 0.45, 1.0]),
+                  border: Border.all(color: Colors.white.withAlpha(70)),
+                ),
+                child: Icon(Icons.music_note_rounded,
+                    size: 20,
+                    color: a.computeLuminance() > 0.5
+                        ? const Color(0xFF111111)
+                        : Colors.white),
               ),
             ),
-          ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _barIcon(IconData icon, Color color, String tip, VoidCallback onTap,
@@ -7477,6 +7500,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
           ],
         ),
       bottomNavigationBar: _buildFooter(context),
+      // A hidden player's way back (the old footer pill).
+      floatingActionButton: _musicCornerRecord(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       ),
       ),
     );

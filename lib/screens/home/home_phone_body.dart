@@ -113,8 +113,9 @@ extension _HomePhoneBody on HomePageState {
                 ),
               ),
 
-            // When collapsed the entry point is a compact pill docked in the
-            // footer centre (see _footerMusicChip) — not a button over the chat.
+            // When collapsed the entry point is a small spinning record in
+            // the home list's corner (see _musicCornerRecord) — never over a
+            // chat's composer.
           ],
         );
       },

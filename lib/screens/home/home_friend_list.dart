@@ -2029,7 +2029,9 @@ extension _HomeFriendListView on HomePageState {
     // height and photo size as before; only the card flexes when the list
     // is squeezed or stretched (the photo shrinks a touch on tiny screens).
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+      // A little tighter between rows (was 5): one more chat fits on most
+      // phones, the photo and its live ring stay as they are.
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
       child: LayoutBuilder(builder: (context, box) {
       final narrow = box.maxWidth < 330;
       final face = narrow ? 50.0 : 56.0; // slot = face + 8 = the card's 64 px height
@@ -2653,7 +2655,7 @@ extension _HomeFriendListView on HomePageState {
     final dj = GroupMeta.instance.djOf(gid);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
       // Photo outside the card, like a friend's row (same geometry).
       child: LayoutBuilder(builder: (context, box) {
       final narrow = box.maxWidth < 330;

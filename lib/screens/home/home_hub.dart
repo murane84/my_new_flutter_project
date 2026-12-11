@@ -66,7 +66,9 @@ extension _HomeHub on HomePageState {
                   key: const PageStorageKey<String>('harmony-list'),
                   controller: _harmonyScroll,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 12),
+                  // Room at the end for the corner record (a hidden
+                  // player), so it never sits on the last row.
+                  padding: const EdgeInsets.only(bottom: 72),
                   itemCount: harmonyEntries.length,
                   itemBuilder: (_, i) =>
                       _friendEntry(harmonyEntries, i, scheme, textColor),
@@ -223,7 +225,8 @@ extension _HomeHub on HomePageState {
       {required bool wide}) {
     final pad = wide
         ? const EdgeInsets.fromLTRB(6, 0, 6, 12)
-        : const EdgeInsets.only(bottom: 12);
+        // Phone: room at the end for the corner record (a hidden player).
+        : const EdgeInsets.only(bottom: 72);
     final k = wide ? 'wide-' : '';
 
     if (view == 'stories') {

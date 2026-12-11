@@ -96,7 +96,10 @@ extension _HomeMenu on HomePageState {
         ),
         // Who's online now (the count sits on Circle; the names live here).
         () {
-          final online = ref.read(presenceProvider).onlineIds;
+          // Offline, the list would be stale (like Circle's count).
+          final online = _serverReachable
+              ? ref.read(presenceProvider).onlineIds
+              : const <int>{};
           final people = [
             for (final f in _allFriends)
               if (online.contains((f['id'] as num?)?.toInt())) f,
@@ -114,9 +117,12 @@ extension _HomeMenu on HomePageState {
                 ? "Who's online"
                 : "Who's online · ${people.length}",
             children: people.isEmpty
-                ? const [
+                ? [
                     GenieMenuEntry(
-                        label: 'Nobody right now', enabled: false),
+                        label: _serverReachable
+                            ? 'Nobody right now'
+                            : "You're offline",
+                        enabled: false),
                   ]
                 : [
                     for (final f in people.take(15))

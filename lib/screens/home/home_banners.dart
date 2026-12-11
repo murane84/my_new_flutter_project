@@ -33,6 +33,12 @@ extension _HomeBanners on HomePageState {
       final showGroup = group.isActive && !_groupCallScreenOpen;
       final showDm = dm.isActive && !_callScreenOpen;
       final both = session.active && (showGroup || showDm);
+      final peer =
+          session.peer.trim().isEmpty ? 'your circle' : session.peer.trim();
+      // Call green that stays readable on a dark header too.
+      final isDark = scheme.brightness == Brightness.dark;
+      final callInk =
+          isDark ? const Color(0xFF5BD68A) : const Color(0xFF1A7A43);
       final caps = <Widget>[
         if (session.active)
           _capsule(
@@ -46,14 +52,14 @@ extension _HomeBanners on HomePageState {
               child: PlayingBars(color: accentInk(scheme), scale: 0.55),
             ),
             text: both
-                ? session.peer
+                ? peer
                 : session.asHost
-                    ? 'Streaming to ${session.peer}'
-                    : 'with ${session.peer}',
+                    ? 'Streaming to $peer'
+                    : 'with $peer',
             tip: session.asHost
-                ? 'Live · streaming to ${session.peer}\n'
+                ? 'Live · streaming to $peer\n'
                     'Tap to open · hold to end'
-                : 'Live · listening with ${session.peer}\n'
+                : 'Live · listening with $peer\n'
                     'Tap to open · hold to leave',
             onTap: _reopenLiveSession,
             onHold: () => _confirmLeave(context,
@@ -68,10 +74,9 @@ extension _HomeBanners on HomePageState {
             return _capsule(
               context,
               bg: const Color(0xFF1F8B4C).withAlpha(40),
-              fg: const Color(0xFF1A7A43),
+              fg: callInk,
               rim: const Color(0xFF1F8B4C).withAlpha(140),
-              lead: const Icon(Icons.call_rounded,
-                  size: 14, color: Color(0xFF1A7A43)),
+              lead: Icon(Icons.call_rounded, size: 14, color: callInk),
               text: both ? (e.isEmpty ? 'Call' : e) : (e.isEmpty ? t : '$e · $t'),
               tip: 'Ongoing call · $t\nTap to return · hold to leave',
               onTap: _openGroupCallScreen,
@@ -86,10 +91,9 @@ extension _HomeBanners on HomePageState {
             return _capsule(
               context,
               bg: const Color(0xFF1F8B4C).withAlpha(40),
-              fg: const Color(0xFF1A7A43),
+              fg: callInk,
               rim: const Color(0xFF1F8B4C).withAlpha(140),
-              lead: const Icon(Icons.call_rounded,
-                  size: 14, color: Color(0xFF1A7A43)),
+              lead: Icon(Icons.call_rounded, size: 14, color: callInk),
               text: both ? (e.isEmpty ? 'Call' : e) : (e.isEmpty ? n : '$e · $n'),
               tip: 'Ongoing call · $n\nTap to return · hold to end',
               onTap: _openCallScreen,

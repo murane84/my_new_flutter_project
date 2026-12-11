@@ -87,10 +87,11 @@ OzilyDay? specialDayOn(DateTime now) {
   if (m == 5 && now.weekday == DateTime.sunday && d >= 8 && d <= 14) {
     return OzilyDay.mothersDay;
   }
-  final today = DateTime(now.year, m, d);
+  // Whole days in UTC, so a summer-time change can't make a gap 23 hours.
+  final today = DateTime.utc(now.year, m, d);
   for (final e in _eids.entries) {
     for (final (y, mm, dd) in e.value) {
-      final day = DateTime(y, mm, dd);
+      final day = DateTime.utc(y, mm, dd);
       final diff = today.difference(day).inDays;
       if (diff >= -1 && diff <= 1) return e.key;
     }

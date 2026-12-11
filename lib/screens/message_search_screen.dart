@@ -46,6 +46,14 @@ class MessageSearchScreen extends StatefulWidget {
   /// Me (a group hit I sent reads "You: …").
   final int? myUserId;
 
+  /// My Spaces, matched by name in their own group (never by what's inside
+  /// them). Opening one goes through its usual lock ([onOpenSpace]);
+  /// [spaceLockNote] says what that will ask for (null = open now).
+  final List<Map<String, dynamic>> spaces;
+  final String Function(Map<String, dynamic> space)? spaceNameOf;
+  final void Function(Map<String, dynamic> space)? onOpenSpace;
+  final String? Function()? spaceLockNote;
+
   /// Words already typed elsewhere (a column filter's "Search all messages
   /// for '…' ›"): the box opens with them and searches at once.
   final String? initialQuery;
@@ -60,6 +68,10 @@ class MessageSearchScreen extends StatefulWidget {
     this.avatarOf,
     this.myUserId,
     this.initialQuery,
+    this.spaces = const [],
+    this.spaceNameOf,
+    this.onOpenSpace,
+    this.spaceLockNote,
   });
 
   @override
@@ -483,6 +495,111 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     } else {
       widget.onOpenChat?.call(c);
     }
+  }
+
+  void _openSpace(Map<String, dynamic> s) {
+    _remember(_ctrl.text);
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop();
+    widget.onOpenSpace?.call(s);
+  }
+
+  // ── Spaces: my Spaces whose names match (names only) ─────────────────────
+
+  List<(Map<String, dynamic>, String)> _spaceMatches(String q) {
+    // Narrowed to one chat, a kind of chat or a kind of message: no Spaces.
+    if (q.length < 2 ||
+        widget.spaceNameOf == null ||
+        _inChat != null ||
+        _chatKind != null ||
+        _kind != null) {
+      return const [];
+    }
+    final out = <(Map<String, dynamic>, String, int)>[];
+    for (final s in widget.spaces) {
+      final name = widget.spaceNameOf!(s);
+      var sc = _score(name, q);
+      if (sc == 0 && looseMatch(name, q)) sc = 1;
+      if (sc > 0) out.add((s, name, sc));
+    }
+    out.sort((a, b) => b.$3.compareTo(a.$3));
+    return [for (final o in out.take(6)) (o.$1, o.$2)];
+  }
+
+  Widget _spacesSection(ColorScheme scheme, String q) {
+    final m = _spaceMatches(q);
+    if (m.isEmpty) return const SizedBox.shrink();
+    final lock = widget.spaceLockNote?.call();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _sectionLabel(scheme, 'Spaces', trailing: '· ${m.length}'),
+      for (final (s, name) in m)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Material(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(Radii.lg),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openSpace(s),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Row(children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFF48FB1), Color(0xFFC2185B)],
+                      ),
+                    ),
+                    child: const Icon(Icons.favorite_rounded,
+                        size: 17, color: Colors.white),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _highlight(name, q, scheme,
+                              maxLines: 1,
+                              base: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface)),
+                          if (lock != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Row(children: [
+                                Icon(Icons.lock_rounded,
+                                    size: 12,
+                                    color: scheme.onSurfaceVariant),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(lock,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: scheme.onSurfaceVariant)),
+                                ),
+                              ]),
+                            ),
+                        ]),
+                  ),
+                  Text('Open ›',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: accentInk(scheme))),
+                ]),
+              ),
+            ),
+          ),
+        ),
+    ]);
   }
 
   void _open(Map<String, dynamic> r) {
@@ -1375,11 +1492,13 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
       });
     }
     final strip = _chatsStrip(scheme, q);
+    final spaces = _spacesSection(scheme, q);
     final browsing = q.length >= 2 || _kind != null;
     final nothing = browsing &&
         !_loading &&
         _results.isEmpty &&
-        _chatMatches(q).isEmpty;
+        _chatMatches(q).isEmpty &&
+        _spaceMatches(q).isEmpty;
     // What ↑ ↓ walk through: the hits as shown, top to bottom.
     _flat = [
       for (final h in ordered)
@@ -1447,6 +1566,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
                     strip,
+                    spaces,
                     if (ordered.isNotEmpty)
                       _sectionLabel(scheme, 'Messages',
                           trailing: '· ${_results.length - activity.length}'),

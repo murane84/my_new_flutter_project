@@ -114,6 +114,16 @@ extension _HomeFriendListView on HomePageState {
       final others =
           visibleSpaces.where((s) => !identical(s, heroSpace)).toList();
       harmonyEntries.add({'kind': 'spacechips', 'others': others});
+      // Filtering: carry the words into the full search.
+      if (spaceQ.length >= 2) {
+        harmonyEntries.add({'kind': 'searchbridge', 'q': spaceQ});
+      }
+    } else if (spaceQ.isNotEmpty) {
+      // Nothing matched: no "pin a bond" invitation — offer the full
+      // search instead (from 2 letters, where it starts searching).
+      if (spaceQ.length >= 2) {
+        harmonyEntries.add({'kind': 'searchbridge', 'q': spaceQ});
+      }
     } else {
       harmonyEntries.add({'kind': 'nospaces'});
     }
@@ -800,6 +810,13 @@ extension _HomeFriendListView on HomePageState {
     if (e['kind'] == 'spacechips') {
       return _buildSpaceChips(
           scheme, (e['others'] as List).cast<Map<String, dynamic>>());
+    }
+    if (e['kind'] == 'searchbridge') {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: _deepSearchBridge(scheme,
+            wide: false, query: e['q'] as String? ?? ''),
+      );
     }
     if (e['kind'] == 'liveroom') {
       return _buildLiveRoomSlot(scheme);

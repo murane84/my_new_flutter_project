@@ -5318,8 +5318,21 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// The deep search (header 🔍), optionally starting from words already
   /// typed in a column filter ("Search all messages for '…' ›").
   void _openDeepSearch([String? query]) {
+    // So a Space found here can say what opening it will ask for.
+    WalletLock.usesDevice();
     _openMessageSearch(MessageSearchScreen(
       initialQuery: query,
+      // My Spaces by name; opening one goes through its usual lock.
+      spaces: _spaces,
+      spaceNameOf: (s) => deriveSpaceName(s, _myUserId),
+      onOpenSpace: (s) => _openSpace(s),
+      spaceLockNote: () => WalletLock.space.isOpen
+          ? null
+          : switch (WalletLock.usesDeviceCached) {
+              true => 'Opens after your fingerprint or PIN',
+              false => 'Opens after your password',
+              null => 'Opens after a quick check',
+            },
       // Names match → the chat itself, in the chat panel.
       people: _allFriends,
       groups: _groups,

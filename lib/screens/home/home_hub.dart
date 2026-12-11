@@ -157,14 +157,15 @@ extension _HomeHub on HomePageState {
       ),
       // Under a filter: carry the words into the deep search.
       if (viewOverride == null && _searchQuery.trim().length >= 2)
-        _deepSearchBridge(scheme, wide: wide),
+        _deepSearchBridge(scheme, wide: wide, query: _searchQuery),
     ];
   }
 
   /// "Search all messages for '…' ›" — opens the deep search with the
   /// words already typed, so nobody types twice.
-  Widget _deepSearchBridge(ColorScheme scheme, {required bool wide}) {
-    final q = _searchQuery.trim();
+  Widget _deepSearchBridge(ColorScheme scheme,
+      {required bool wide, required String query}) {
+    final q = query.trim();
     return Padding(
       padding: wide
           ? const EdgeInsets.fromLTRB(6, 0, 6, 10)

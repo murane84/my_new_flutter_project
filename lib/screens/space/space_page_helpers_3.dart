@@ -480,11 +480,23 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
   // Read steadily (like Harmony's hero): a start shows once it holds, a
   // stop lingers as "paused" for a little while — and the switch between
   // the live card and the invite eases (size + fade) instead of snapping.
+  /// We two are in a Listen Together session right now: I invited them
+  /// (they're my session's peer), or I'm listening to them (they host).
+  bool get _togetherNow {
+    final s = activeLiveSession;
+    final pid = _partnerId;
+    if (pid == null || s == null) return false;
+    if (!providerContainer.read(liveSessionProvider).active) return false;
+    final withThem = s.isHost ? s.peerId : (s.peerId ?? s.controller.hostUserId);
+    return withThem == pid;
+  }
+
   Widget _presenceHero(ColorScheme scheme) {
     final pid = _partnerId;
     final track = pid == null ? null : SteadyListening.instance.trackFor(pid);
     final active =
         track != null && (track['title'] ?? '').toString().trim().isNotEmpty;
+    final together = _togetherNow;
     return AnimatedSize(
       duration: Motion.emphasized,
       curve: Curves.easeOutCubic,
@@ -492,7 +504,11 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
       child: AnimatedSwitcher(
         duration: Motion.emphasized,
         child: KeyedSubtree(
-          key: ValueKey(active ? 'tune-in' : 'invite'),
+          key: ValueKey(together
+              ? 'together'
+              : active
+                  ? 'tune-in'
+                  : 'invite'),
           child: _presenceHeroInner(scheme),
         ),
       ),
@@ -502,6 +518,9 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
   Widget _presenceHeroInner(ColorScheme scheme) {
     final pid = _partnerId;
     if (pid == null) return const SizedBox.shrink();
+    // Already listening together: say so, with the way back in — never an
+    // invite to start what's already running.
+    if (_togetherNow) return _togetherCard(scheme);
     final track = SteadyListening.instance.trackFor(pid);
     final active =
         track != null && (track['title'] ?? '').toString().trim().isNotEmpty;
@@ -570,6 +589,86 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
         ),
       ),
     );
+  }
+
+  Widget _togetherCard(ColorScheme scheme) {
+    final s = activeLiveSession;
+    if (s == null) return const SizedBox.shrink();
+    final song = s.title.trim();
+    final name = _partnerFirstName;
+    final ink = readableOn(_accent);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.lg),
+          onTap: _openTogether,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(
+                  _accent.withValues(alpha: 0.18), scheme.surface),
+              borderRadius: BorderRadius.circular(Radii.lg),
+              border: Border.all(color: _accent.withValues(alpha: 0.45)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration:
+                      BoxDecoration(color: _accent, shape: BoxShape.circle),
+                  child: Icon(Icons.graphic_eq_rounded, color: ink, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Listening together now',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onSurface)),
+                      const SizedBox(height: 2),
+                      Text(
+                          song.isEmpty
+                              ? 'You and $name, in sync'
+                              : '$song · with $name',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12, color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: _openTogether,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _accent,
+                    foregroundColor: ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openTogether() {
+    if (activeLiveSession == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => LiveSessionScreen.resume(),
+    ));
   }
 
   Widget _tuneInCard(ColorScheme scheme) {

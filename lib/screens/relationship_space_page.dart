@@ -20,6 +20,9 @@ import 'music/player_disc_style.dart' show PlayerStyleController;
 import 'home_page.dart'
     show playbackBus, playlistNotifier, playLoadedSongByTitle;
 import 'live_session_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderSubscription;
+import '../state/playback_state.dart' show LiveSession, liveSessionProvider, providerContainer;
+import '../services/live_session_service.dart' show activeLiveSession;
 import 'token_helper.dart' show getToken, mediaAuthHeaders;
 import '../services/now_playing_presence.dart';
 import '../services/steady_listening.dart';
@@ -587,6 +590,9 @@ class RelationshipSpacePage extends StatefulWidget {
 
 class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   late Map<String, dynamic> _space = Map<String, dynamic>.from(widget.space);
+  // Listen Together starting / ending: the hero switches between the invite
+  // and "listening together now".
+  ProviderSubscription<LiveSession>? _liveSub;
   // The bond's "In tune" streak (§5.7), fetched alongside the space.
   Map<String, dynamic>? _streak;
   // The most recent FINISHED month that has shared content (from GET /recaps):
@@ -837,6 +843,10 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     // "tune in together" card appears and clears live.
     NowPlayingPresence.instance.addListener(_onPresence);
     SteadyListening.instance.addListener(_onPresence);
+    _liveSub = providerContainer.listen<LiveSession>(liveSessionProvider,
+        (_, _) {
+      if (mounted) setState(() {});
+    });
     // Reload when a bond action lands over the socket, so an action one partner
     // takes shows up on the other's open page without a manual refresh.
     spaceEventBus.addListener(_onSpaceEvent);
@@ -861,6 +871,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   void dispose() {
     NowPlayingPresence.instance.removeListener(_onPresence);
     SteadyListening.instance.removeListener(_onPresence);
+    _liveSub?.close();
     spaceEventBus.removeListener(_onSpaceEvent);
     _diaryPageCtrl.dispose();
     _qAnswerCtrl.dispose();

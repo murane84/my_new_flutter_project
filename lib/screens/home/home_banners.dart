@@ -1,12 +1,170 @@
 part of '../home_page.dart';
 
 // Split out of home_page.dart (pure code-movement, no behaviour change):
-// live-session + call-return banners, live chip. A private extension on HomePageState — a library `part`, so it
+// live chip + live capsules in the header (Listen Together, minimised calls). A private extension on HomePageState — a library `part`, so it
 // shares the file's imports and reaches every private field/method. None
 // of these methods call setState directly, so the extension stays clear of
 // @protected members.
 
 extension _HomeBanners on HomePageState {
+  // ── Live moments inside the header ─────────────────────────────────────────
+  // A Listen Together session, a minimised group call or a minimised 1:1
+  // call shows as a small capsule in the header row (no full-width bar
+  // pushing everything down). Tap → back into it; press and hold → Leave /
+  // End. Music and a call at once: both capsules, side by side.
+
+  Widget _liveCapsules(BuildContext context) {
+    return rp.Consumer(builder: (context, ref, _) {
+      final session = ref.watch(liveSessionProvider);
+      ref.watch(groupCallProvider);
+      ref.watch(callProvider);
+      // A 1:1 call that ended while minimised: its screen isn't mounted to
+      // reset CallService, so do it here (or "ended" would linger).
+      ref.listen<CallSnapshot>(callProvider, (prev, next) {
+        if (next.state == CallState.ended && !_callScreenOpen) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            CallService.instance.reset();
+          });
+        }
+      });
+      final scheme = Theme.of(context).colorScheme;
+      final group = GroupCallService.instance;
+      final dm = CallService.instance;
+      final showGroup = group.isActive && !_groupCallScreenOpen;
+      final showDm = dm.isActive && !_callScreenOpen;
+      final both = session.active && (showGroup || showDm);
+      final caps = <Widget>[
+        if (session.active)
+          _capsule(
+            context,
+            bg: scheme.primary.withAlpha(34),
+            fg: accentInk(scheme),
+            rim: scheme.primary.withAlpha(120),
+            lead: SizedBox(
+              width: 16,
+              height: 14,
+              child: PlayingBars(color: accentInk(scheme), scale: 0.55),
+            ),
+            text: both
+                ? session.peer
+                : session.asHost
+                    ? 'Streaming to ${session.peer}'
+                    : 'with ${session.peer}',
+            tip: session.asHost
+                ? 'Live · streaming to ${session.peer}\n'
+                    'Tap to open · hold to end'
+                : 'Live · listening with ${session.peer}\n'
+                    'Tap to open · hold to leave',
+            onTap: _reopenLiveSession,
+            onHold: () => _confirmLeave(context,
+                session.asHost ? 'End the session?' : 'Leave the session?',
+                session.asHost ? 'End' : 'Leave',
+                _endLiveSession),
+          ),
+        if (showGroup)
+          _CallTicker(builder: () {
+            final t = group.title.isEmpty ? 'Group call' : group.title;
+            final e = group.elapsedLabel;
+            return _capsule(
+              context,
+              bg: const Color(0xFF1F8B4C).withAlpha(40),
+              fg: const Color(0xFF1A7A43),
+              rim: const Color(0xFF1F8B4C).withAlpha(140),
+              lead: const Icon(Icons.call_rounded,
+                  size: 14, color: Color(0xFF1A7A43)),
+              text: both ? (e.isEmpty ? 'Call' : e) : (e.isEmpty ? t : '$e · $t'),
+              tip: 'Ongoing call · $t\nTap to return · hold to leave',
+              onTap: _openGroupCallScreen,
+              onHold: () => _confirmLeave(context, 'Leave the call?', 'Leave',
+                  () => GroupCallService.instance.leave()),
+            );
+          }),
+        if (showDm)
+          _CallTicker(builder: () {
+            final n = dm.peerName.isEmpty ? 'Aluta call' : dm.peerName;
+            final e = dm.elapsedLabel;
+            return _capsule(
+              context,
+              bg: const Color(0xFF1F8B4C).withAlpha(40),
+              fg: const Color(0xFF1A7A43),
+              rim: const Color(0xFF1F8B4C).withAlpha(140),
+              lead: const Icon(Icons.call_rounded,
+                  size: 14, color: Color(0xFF1A7A43)),
+              text: both ? (e.isEmpty ? 'Call' : e) : (e.isEmpty ? n : '$e · $n'),
+              tip: 'Ongoing call · $n\nTap to return · hold to end',
+              onTap: _openCallScreen,
+              onHold: () => _confirmLeave(context, 'End the call?', 'End',
+                  () => CallService.instance.hangUp()),
+            );
+          }),
+      ];
+      if (caps.isEmpty) return const SizedBox.shrink();
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < caps.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Flexible(child: caps[i]),
+        ],
+      ]);
+    });
+  }
+
+  Widget _capsule(BuildContext context,
+      {required Color bg,
+      required Color fg,
+      required Color rim,
+      required Widget lead,
+      required String text,
+      required String tip,
+      required VoidCallback onTap,
+      required VoidCallback onHold}) {
+    return Tooltip(
+      message: tip,
+      waitDuration: const Duration(milliseconds: 600),
+      child: Material(
+        color: bg,
+        shape: StadiumBorder(side: BorderSide(color: rim)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onHold,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(9, 5, 7, 5),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              lead,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 16, color: fg),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmLeave(BuildContext context, String question,
+      String action, VoidCallback run) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(question),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true), child: Text(action)),
+        ],
+      ),
+    );
+    if (ok == true) run();
+  }
+
   Widget _liveChip(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final session = ref.read(liveSessionProvider);
@@ -51,224 +209,6 @@ extension _HomeBanners on HomePageState {
           ),
         ],
       ),
-    );
-  }
-
-  // ── Live session banner (both layouts) ──────────────────────────────────────
-  Widget _buildLiveBanner(BuildContext context) {
-    return rp.Consumer(
-      builder: (context, ref, _) {
-        final session = ref.watch(liveSessionProvider);
-        if (!session.active) return const SizedBox.shrink();
-        final scheme = Theme.of(context).colorScheme;
-        final peer = session.peer;
-        final host = session.asHost;
-        return Material(
-          color: scheme.primary,
-          child: InkWell(
-            onTap: _reopenLiveSession,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
-              child: Row(
-                children: [
-                  // Pulsing live dot.
-                  Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: readableOn(scheme.primary),
-                      boxShadow: [
-                        BoxShadow(
-                            color: Colors.white.withAlpha(160),
-                            blurRadius: Depth.sm,
-                            spreadRadius: 1),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Icon(Icons.headphones_rounded,
-                      size: 17, color: Colors.white.withAlpha(230)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      host
-                          ? 'Live · streaming to $peer'
-                          : 'Live · listening with $peer',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const Text('Tap to open',
-                      style: TextStyle(color: Colors.white70, fontSize: 11)),
-                  const SizedBox(width: 4),
-                  TextButton(
-                    onPressed: _endLiveSession,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: Text(host ? 'End' : 'Leave',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// A persistent "return to call" bar shown when a GROUP call is active but its
-  /// full-screen UI is minimized — lets the user keep chatting and jump back in,
-  /// with a live MM:SS timer, plus a one-tap Leave. Sits above every surface.
-  Widget _buildCallReturnBanner(BuildContext context) {
-    return rp.Consumer(
-      builder: (context, ref, _) {
-        // Rebuild whenever the group-call phase changes.
-        ref.watch(groupCallProvider);
-        final call = GroupCallService.instance;
-        // Only when a call is live AND its screen is minimized (not on top).
-        if (!call.isActive || _groupCallScreenOpen) {
-          return const SizedBox.shrink();
-        }
-        // Tick the elapsed label once a second while this bar is showing.
-        return _CallTicker(
-          builder: () {
-            final elapsed = call.elapsedLabel;
-            final title = call.title.isEmpty ? 'Group call' : call.title;
-            return Material(
-              color: const Color(0xFF1F8B4C),
-              child: InkWell(
-                onTap: _openGroupCallScreen,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.call_rounded,
-                          size: 17, color: Colors.white),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          elapsed.isEmpty
-                              ? 'Ongoing call · $title'
-                              : '$elapsed · $title',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const Text('Tap to return',
-                          style:
-                              TextStyle(color: Colors.white70, fontSize: 11)),
-                      const SizedBox(width: 4),
-                      TextButton(
-                        onPressed: () => GroupCallService.instance.leave(),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text('Leave',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  /// Return-to-call banner for a MINIMIZED 1:1 (DM) call — the sibling of the
-  /// group-call banner above. Shows only while a call is live and its full-
-  /// screen UI is minimized; tap to reopen, End to hang up. If the call ends
-  /// while minimized, the screen isn't mounted to reset CallService, so we do
-  /// it here (otherwise the "ended" state would linger).
-  Widget _buildDmCallReturnBanner(BuildContext context) {
-    return rp.Consumer(
-      builder: (context, ref, _) {
-        ref.watch(callProvider);
-        ref.listen<CallSnapshot>(callProvider, (prev, next) {
-          if (next.state == CallState.ended && !_callScreenOpen) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              CallService.instance.reset();
-            });
-          }
-        });
-        final call = CallService.instance;
-        if (!call.isActive || _callScreenOpen) {
-          return const SizedBox.shrink();
-        }
-        return _CallTicker(
-          builder: () {
-            final elapsed = call.elapsedLabel;
-            final name = call.peerName.isEmpty ? 'Aluta call' : call.peerName;
-            return Material(
-              // Call-red, to read distinctly from the group-call green banner.
-              color: const Color(0xFFB4322E),
-              child: InkWell(
-                onTap: _openCallScreen,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.call_rounded,
-                          size: 17, color: Colors.white),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          elapsed.isEmpty
-                              ? 'Ongoing call · $name'
-                              : '$elapsed · $name',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const Text('Tap to return',
-                          style:
-                              TextStyle(color: Colors.white70, fontSize: 11)),
-                      const SizedBox(width: 4),
-                      TextButton(
-                        onPressed: () => CallService.instance.hangUp(),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text('End',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

@@ -7319,8 +7319,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
               ),
             ),
             // While a song plays: a small dancing equaliser beside the name
-            // (tap → the player on a phone).
-            if (ref.watch(nowPlayingProvider).playing)
+            // (tap → the player on a phone). Not during Listen Together:
+            // its capsule already dances.
+            if (ref.watch(nowPlayingProvider).playing &&
+                !ref.watch(liveSessionProvider).active)
               Padding(
                 padding: const EdgeInsets.only(left: 10),
                 child: Tooltip(
@@ -7343,6 +7345,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   ),
                 ),
               ),
+            // Live moments (Listen Together, a minimised call) as capsules.
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _liveCapsules(context),
+                ),
+              ),
+            ),
           ],
         ),
         actions: [
@@ -7362,9 +7374,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // chatting and jump back in from anywhere.
       body: Column(
         children: [
-          _buildLiveBanner(context),
-          _buildCallReturnBanner(context),
-          _buildDmCallReturnBanner(context),
+          // (Listen Together and minimised calls now show as capsules in
+          // the header — _liveCapsules.)
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {

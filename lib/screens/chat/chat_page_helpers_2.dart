@@ -1428,7 +1428,14 @@ extension _ChatPageHelpers2 on _ChatPageState {
       } else {
         img = _imageData(fullMediaUrl(rel));
       }
-      return GestureDetector(
+      return Semantics(
+        image: true,
+        button: !(pending || locked || rel.isEmpty),
+        label: more > 0
+            ? 'Photo ${photos.indexOf(m) + 1} of ${photos.length}, '
+                'and $more more'
+            : 'Photo ${photos.indexOf(m) + 1} of ${photos.length}',
+        child: GestureDetector(
         onTap: pending || locked || rel.isEmpty
             ? null
             : () => _openImageViewer(fullMediaUrl(rel)),
@@ -1457,6 +1464,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
                         fontWeight: FontWeight.w700)),
               ),
           ]),
+        ),
         ),
       );
     }

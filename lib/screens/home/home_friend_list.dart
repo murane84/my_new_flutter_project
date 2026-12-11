@@ -454,7 +454,11 @@ extension _HomeFriendListView on HomePageState {
                   'your people & chats', _circleBadge(),
                   onRefresh: _onPullToRefresh,
                   onTitleTap: () => _scrollLayerToTop('circle'),
-                  online: ref.watch(presenceProvider).onlineCount,
+                  // Only while I'm connected: offline, the count would be
+                  // stale (the top row shows the offline badge instead).
+                  online: _serverReachable
+                      ? ref.watch(presenceProvider).onlineCount
+                      : 0,
                   onSearch: _openCircleSearch,
                   // Says what it will search (the open section), like the
                   // box's hint, and the shortcut.

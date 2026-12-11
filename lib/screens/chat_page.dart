@@ -2181,7 +2181,7 @@ class _ChatPageState extends State<ChatPage>
   /// "Forwarded to …" (e.g. a resend says "Sent it again to …").
   Future<bool> _forwardTo(
       Map<String, dynamic> msg, Map<String, dynamic> friend,
-      {String? doneToast, bool quiet = false}) async {
+      {String? doneToast, bool quiet = false, String? meta}) async {
     final fid = friend['id'];
     final fidInt = fid is int ? fid : int.tryParse(fid.toString());
     if (fidInt == null) return false;
@@ -2245,6 +2245,7 @@ class _ChatPageState extends State<ChatPage>
         mediaSize: outSize,
         mediaDuration: (msg['media_duration'] as num?)?.toInt(),
         mediaKey: outKey,
+        meta: meta, // e.g. a forwarded album's own album id
       );
       if (!mounted) return false;
       if (sent != null && outPlain != null) {
@@ -5574,6 +5575,15 @@ class _ChatPageState extends State<ChatPage>
   /// Returns true once the message is centred (and ringing, if [flash]).
   Future<bool> _jumpToMessage(String id, {bool flash = true}) async {
     final seq = ++_flashSeq;
+    // A photo shown inside an album's grid has no bubble of its own: go to
+    // the album (its newest photo's bubble).
+    var at = _messages.indexWhere((m) => m['id'].toString() == id);
+    if (at > 0 && _albumHidden(at)) {
+      while (at > 0 && _albumHidden(at)) {
+        at--;
+      }
+      id = _messages[at]['id'].toString();
+    }
     var ctx = _msgKeys[id]?.currentContext;
     if (ctx == null && _scrollCtrl.hasClients) {
       final idx = _messages.indexWhere((m) => m['id'].toString() == id);

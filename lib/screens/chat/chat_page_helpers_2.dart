@@ -259,9 +259,27 @@ extension _ChatPageHelpers2 on _ChatPageState {
       return;
     }
     var ok = 0;
+    // An album goes as a whole, and stays an album for them (a fresh id).
+    final album = _albumOf(msg);
     for (final f in picked) {
       if (!mounted) return;
-      if (await _forwardTo(msg, f, quiet: true)) ok++;
+      if (album == null) {
+        if (await _forwardTo(msg, f, quiet: true)) ok++;
+        continue;
+      }
+      final id = 'a${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+          '${math.Random().nextInt(1 << 20).toRadixString(36)}';
+      var all = true;
+      for (var i = 0; i < album.length; i++) {
+        if (!mounted) return;
+        final m = album[i];
+        if (m['__pending'] == true) continue; // not sent yet itself
+        final meta = jsonEncode({
+          'album': {'id': id, 'i': i, 'n': album.length}
+        });
+        if (!await _forwardTo(m, f, quiet: true, meta: meta)) all = false;
+      }
+      if (all) ok++;
     }
     if (!mounted) return;
     showToast(

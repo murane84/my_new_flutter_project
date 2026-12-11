@@ -91,7 +91,9 @@ class _AdminOverviewState extends State<AdminOverview> {
     const ov = AdminMetricsView.overview;
     const us = AdminMetricsView.usage;
     const sy = AdminMetricsView.system;
-    final r = await Future.wait([
+    final List<Map<String, dynamic>?> r;
+    try {
+      r = await Future.wait([
       on(ov, '/admin/api/metrics/overview'),
       on(ov, '/admin/api/metrics/signups?days=$_signupDays'),
       on(us, '/admin/api/metrics/devices'),
@@ -99,7 +101,17 @@ class _AdminOverviewState extends State<AdminOverview> {
       on(us, '/admin/api/metrics/activity'),
       on(ov, '/admin/api/metrics/online'),
       on(sy, '/admin/api/metrics/relay'),
-    ]);
+      ]);
+    } catch (e) {
+      // anything unexpected: say so, and never stay on the skeleton
+      if (mounted) {
+        setState(() {
+          _error ??= 'Could not load these figures — pull down to try again.';
+          _loading = false;
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _overview = r[0] ?? _overview;

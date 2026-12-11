@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -201,12 +202,23 @@ class AdminApi {
     };
     final uri = Uri.parse('$origin$path');
     final http.Response r;
-    if (method == 'GET') {
-      r = await http.get(uri, headers: headers).timeout(const Duration(seconds: 25));
-    } else {
-      r = await http
-          .post(uri, headers: headers, body: raw)
-          .timeout(const Duration(seconds: 25));
+    try {
+      if (method == 'GET') {
+        r = await http.get(uri, headers: headers).timeout(const Duration(seconds: 25));
+      } else {
+        r = await http
+            .post(uri, headers: headers, body: raw)
+            .timeout(const Duration(seconds: 25));
+      }
+    } catch (e) {
+      // A slow server or a dropped connection: every page shows it and
+      // stops loading (it used to throw past the pages' error handling,
+      // which left them on the loading skeleton forever).
+      throw AdminApiException(
+          0,
+          e is TimeoutException
+              ? 'The server took too long to answer — pull down to try again.'
+              : "Couldn't reach the server — check the connection and pull down to try again.");
     }
     try {
       return _decode(r);

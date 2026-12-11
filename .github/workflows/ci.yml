@@ -33,6 +33,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      # The app builds Coin Diary from ../CoinDiary (path dependencies in
+      # pubspec.yaml). Fetch it beside this checkout: a private repo needs a
+      # read-only token in the secret COINDIARY_TOKEN.
+      - uses: actions/checkout@v5
+        with:
+          repository: murane84/CoinDiary
+          token: ${{ secrets.COINDIARY_TOKEN }}
+          path: _coindiary
+      - run: mv _coindiary ../CoinDiary
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -56,6 +65,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      # The app builds Coin Diary from ../CoinDiary (path dependencies in
+      # pubspec.yaml). Fetch it beside this checkout: a private repo needs a
+      # read-only token in the secret COINDIARY_TOKEN.
+      - uses: actions/checkout@v5
+        with:
+          repository: murane84/CoinDiary
+          token: ${{ secrets.COINDIARY_TOKEN }}
+          path: _coindiary
+      - run: mv _coindiary ../CoinDiary
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

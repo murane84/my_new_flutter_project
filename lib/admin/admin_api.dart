@@ -184,7 +184,30 @@ class AdminApi {
 
   // ── Signed requests ───────────────────────────────────────────────────────
 
+  // At most 6 requests in flight: the first load asks for ~25 things at
+  // once, and the server shares a small pool of database connections with
+  // every phone. The rest wait their turn here.
+  static const _maxInFlight = 6;
+  int _inFlight = 0;
+  final _waiting = <Completer<void>>[];
+
   Future<Map<String, dynamic>> _signed(String method, String path,
+      [Map<String, dynamic>? body]) async {
+    if (_inFlight >= _maxInFlight) {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    _inFlight++;
+    try {
+      return await _signedNow(method, path, body);
+    } finally {
+      _inFlight--;
+      if (_waiting.isNotEmpty) _waiting.removeAt(0).complete();
+    }
+  }
+
+  Future<Map<String, dynamic>> _signedNow(String method, String path,
       [Map<String, dynamic>? body]) async {
     final token = _token;
     if (token == null) throw AdminApiException(401, 'Please sign in');

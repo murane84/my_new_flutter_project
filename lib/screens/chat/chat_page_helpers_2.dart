@@ -254,13 +254,13 @@ extension _ChatPageHelpers2 on _ChatPageState {
       },
     );
     if (picked == null || picked.isEmpty || !mounted) return;
-    if (picked.length == 1) {
+    // An album goes as a whole, and stays an album for them (a fresh id).
+    final album = _albumOf(msg);
+    if (picked.length == 1 && album == null) {
       await _forwardTo(msg, picked.first);
       return;
     }
     var ok = 0;
-    // An album goes as a whole, and stays an album for them (a fresh id).
-    final album = _albumOf(msg);
     for (final f in picked) {
       if (!mounted) return;
       if (album == null) {
@@ -282,11 +282,16 @@ extension _ChatPageHelpers2 on _ChatPageState {
       if (all) ok++;
     }
     if (!mounted) return;
+    final one = picked.length == 1;
     showToast(
         context,
         ok == picked.length
-            ? 'Forwarded to ${picked.length} people'
-            : 'Forwarded to $ok of ${picked.length} — check your connection',
+            ? (one
+                ? 'Forwarded to ${ContactNames.instance.displayName(of: picked.first, registered: (picked.first['username'] ?? 'contact').toString())}'
+                : 'Forwarded to ${picked.length} people')
+            : (one
+                ? 'Some photos weren\u2019t forwarded — check your connection'
+                : 'Forwarded to $ok of ${picked.length} — check your connection'),
         type: ok == picked.length ? ToastType.success : ToastType.error);
   }
 

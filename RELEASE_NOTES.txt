@@ -1,5 +1,5 @@
-🔔 New versions now announce themselves reliably on Android, even with battery saver on. Tap the notification to go straight to the update.
-🔴 A small dot on ⋮ waits until you've updated, so a missed message is never the only sign.
-👀 ⋮ → Who's online: see which friends are here now and open their chat in one tap.
-💞 Our Space wears your colour: its title and your names on the Harmony card take your space's own colour.
-📏 More room for your chats: the bottom bar is gone (Profile is in ⋮ → Account), and a hidden player waits as a small spinning record in the corner. Tap it for the player bar, hold it for the full player.
+✨ Aluta is now Ozily: a new name, a new icon and a red dot on the i. Your chats, music, Spaces and Wallet Diary are all still here.
+🎨 A new app icon and launch screen: the logo in its ribbon look on black, on Android, Windows, iPhone and the web.
+🔔 Notifications show the Ozily logo in the status bar.
+💬 New lines under the name when Ozily opens: "Closer, cozily" and "The cozy side of chat".
+📁 Your music and lyrics folders stay where they were. New photos saved to your Gallery go to an "Ozily" album; older ones stay in "Aluta".

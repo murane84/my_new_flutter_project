@@ -1,13 +1,12 @@
-🍽️ Split with others: paid the lunch for everyone? Long-press the entry → More → Split with others. Only your share counts as your spending; the rest is owed back in Debts & Loans, and their payments back link themselves.
-🔄 Your Wallet Diary stays the same on your phone and computer: turn on backup on your phone, link the computer by QR, and entries follow — locked with a key made from your recovery key, so our server can't read them.
-☁️ Server backup keeps itself up to date: after your Wallet Diary changes, your phone backs up again by itself, once a day.
-🌙 Evening reminder (Android): a nudge at the time you choose to log your day.
-👋 A short guide after setup shows how the Wallet Diary works — open it again any time from ⋮ → How it works, or Settings.
-💡 Suggested categories: when you add one, categories that 5 or more people made on their own are offered — and you can report a name that's offensive or personal.
-🏦 Bank statements read better: PDFs are read from their own text on Android and Windows (rows like large ATM withdrawals are no longer missed), a last page without headings is read, and a row repeated after a page break stays separate. A layout the app can't fully read can be reported in one tap.
-📲 HaloPesa messages with "+255…" numbers in brackets are read again.
-🧭 Shorter Wallet Diary menus, grouped like Aluta's: submenus slide in and back (Add from ›, More ›), and every choice list has the Aluta look.
-➕ Add wallet, category, debt, project and regular payment buttons stand out in your accent colour.
-📱 Your phone number stays tied to your account's email. Got a new SIM whose number is still on someone's account? Tap "This is my number now" when signing up — the account holding it is asked first.
-🛠️ If Android can't open a downloaded update, Aluta now opens the installer itself.
-🔒 Privacy Policy updated: please review and accept.
+⏰ Loans with a due date: write "hadi 30/12" in the note or tap Due. Aluta reminds you that morning, and again 3 days later while it's still open (Android). Turn it off in Wallet Diary Settings → Loans due.
+👤 A page per person: what's left both ways, their debts and the money with them. Open it from Debts & Loans, or an entry's More menu.
+👥 Saved groups for splitting: pick the group in one tap in the Split sheet, or type "split team".
+✅ After importing a statement or many messages, the likely repayments are listed: tick them to link them to their debts.
+💳 While you type an entry, the amount as read and its wallet show beside the box. Tap to choose another wallet.
+🏦 Import a statement again into its bank's wallet and what an earlier reading got wrong is put right (charges, money in and out swapped, copies), never an entry you recorded yourself. Each import has its own Undo.
+🔎 Search forgives you: typos, capitals and spaces don't matter ("nema" finds Neema, "ali kiba" finds AliKiba), in chats, pickers, music and Spaces. GIF search understands Kiswahili.
+📅 Add a day to your search: "jana", "wiki iliyopita", "Novemba".
+👥 The full search opens with your people, and finds your Spaces too (they still open only after your fingerprint or password).
+🟢 A calmer header: a small green dot when you're online (your friends' count sits on Circle), and a grey chip only when you're offline or the network is slow.
+🎧 Listen Together and calls sit in the header as small capsules: tap to go back, hold to leave.
+✨ Double-tap the name for your next unread chat. The music panel is now called Player, and the Queue shows what's Now and Up next.

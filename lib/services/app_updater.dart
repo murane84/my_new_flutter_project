@@ -150,6 +150,11 @@ class AppUpdater {
     }
     final minB = (v['min_build'] as num?)?.toInt() ?? 0;
     await p.setString(_kPending, '$slot|$build|$minB');
+    // Known at once, even before (or without) a prompt: ⋮ shows its dot and
+    // "Update to …" (a full check fills in the rest).
+    if (available.value == null && v['version'] != null) {
+      available.value = {'version': '${v['version']}', 'build': build};
+    }
     // In the background: remember it; the prompt comes on coming back.
     if (!_inFront) return;
     // Once per announced build; the 6-hour cycle does the reminding.

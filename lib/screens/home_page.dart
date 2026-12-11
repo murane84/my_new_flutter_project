@@ -438,6 +438,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     setState(() => _spaceQuery = query.trim().toLowerCase());
   }
 
+  // One listener object, so it can be removed again on dispose.
+  late final VoidCallback _pushTapListener = () => _onPushTapped();
+
   // Desktop Harmony column: its small 🔍 turns the column's title line into
   // the spaces filter (no always-on box), like Circle's.
   bool _harmonySearching = false;
@@ -1039,6 +1042,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // authed home only mounts after login, so this doubles as "register on
     // login" and re-registers on every relaunch (token can rotate).
     FcmService.instance.registerToken();
+    // A system-shown push tapped while Aluta runs (e.g. "… is ready").
+    FcmService.instance.pushTapped.addListener(_pushTapListener);
     // End-to-end encryption keys (public parts) on the key directory: at
     // once on a just-linked / new device, else a few seconds in.
     // Then the push token again, now naming this device's keys (a push
@@ -1200,6 +1205,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _searchCtrl.dispose();
     _circleSearchFocus.dispose();
     _harmonySearchFocus.dispose();
+    FcmService.instance.pushTapped.removeListener(_pushTapListener);
     if (slowNetworkHost == _slowNetworkShown) slowNetworkHost = null;
     _spaceSearchCtrl.dispose();
     _refreshTimer?.cancel();

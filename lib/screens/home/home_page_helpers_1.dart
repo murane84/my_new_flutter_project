@@ -475,7 +475,19 @@ extension _HomePageHelpers1 on HomePageState {
         // …and if it was a message notification that launched us, open its thread.
         _consumeMessageLaunch();
         _consumeAlutaLaunch();
+        _onPushTapped(); // a system-shown push that opened Aluta
       });
+    }
+  }
+
+  /// A tap on a notification Android showed by itself: "Aluta … is ready"
+  /// → straight to the update card, like a tap on Aluta's own one.
+  void _onPushTapped() {
+    final d = FcmService.instance.pushTapped.value;
+    if (d == null || !mounted) return;
+    FcmService.instance.pushTapped.value = null;
+    if (d['type'] == 'app_update') {
+      _handleAlutaTap(null, const {'kind': 'app_update'});
     }
   }
 

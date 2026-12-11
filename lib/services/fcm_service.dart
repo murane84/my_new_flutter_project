@@ -764,6 +764,12 @@ class FcmService {
 
   bool _inited = false;
 
+  /// A tap on a notification Android showed by itself (a push that carried
+  /// its own notification, e.g. "Aluta 1.0.35 is ready"): its data, for Home
+  /// to act on and then clear.
+  final ValueNotifier<Map<String, dynamic>?> pushTapped =
+      ValueNotifier<Map<String, dynamic>?>(null);
+
   /// Request permission + wire the foreground / tap / token-refresh handlers.
   /// Safe to call more than once. Firebase must already be initialised (main).
   Future<void> init() async {
@@ -779,6 +785,14 @@ class FcmService {
       FirebaseMessaging.onMessage.listen((m) {
         handleFcmData(m.data, foreground: true);
       });
+      // Tapped while Aluta was in the background, or it opened Aluta.
+      FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        pushTapped.value = Map<String, dynamic>.from(m.data);
+      });
+      final first = await fm.getInitialMessage();
+      if (first != null) {
+        pushTapped.value = Map<String, dynamic>.from(first.data);
+      }
       // Rotated token → re-register with the backend.
       fm.onTokenRefresh.listen((t) {
         if (t.isNotEmpty) ApiService().saveDeviceToken(t);

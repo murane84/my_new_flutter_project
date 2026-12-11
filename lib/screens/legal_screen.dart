@@ -12,6 +12,7 @@ import '../utils/depth.dart';
 import '../widgets/section_swipe_path.dart';
 import '../widgets/section_switch.dart';
 import '../widgets/liquid_choice.dart';
+import '../widgets/ozily_wordmark.dart';
 
 // Height of the Aluta app header (toolbar). The full-page legal views start
 // just under it, so the "Aluta" title + overflow (⋮) menu stay visible above.
@@ -453,11 +454,8 @@ class _VersionCardState extends State<_VersionCard> {
                       children: [
                         Row(
                           children: [
-                            Text('Ozily',
-                                style: TextStyle(
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: scheme.onSurface)),
+                            // The name as the header shows it (red dot on the i).
+                            const OzilyWordmark(fontSize: 16.5, letterSpacing: 0.2),
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(

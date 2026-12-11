@@ -106,7 +106,13 @@ def ensure_seed(db: Session) -> None:
     global _seeded
     if _seeded:
         return
-    have = {p.code for p in db.query(BillingPlan).all()}
+    plans = db.query(BillingPlan).all()
+    have = {p.code for p in plans}
+    # The rename: a plan still carrying its first-run name follows the app's
+    # new one (a name changed in the admin panel is left alone).
+    for p in plans:
+        if p.name == "Aluta Together":
+            p.name = "Ozily Together"
     for d in DEFAULT_PLANS:
         if d["code"] not in have:
             db.add(BillingPlan(active=True, **d))

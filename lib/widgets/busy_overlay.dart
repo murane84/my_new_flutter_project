@@ -119,7 +119,12 @@ class _BusyOverlayState extends State<BusyOverlay> {
         }
       });
     }
-    _flashPill(AlutaMood.slowCaption());
+    // Said once, in one place: Home's header chip when it's on screen,
+    // otherwise the slim pill at the top edge.
+    slowNetwork.value = true;
+    if (!(slowNetworkHost?.call() ?? false)) {
+      _flashPill(AlutaMood.slowCaption());
+    }
   }
 
   void _onBusy() {
@@ -171,6 +176,12 @@ class _BusyOverlayState extends State<BusyOverlay> {
       _delay = null;
       _reconnectTimer?.cancel();
       _reconnectTimer = null;
+      // The slow work finished: the header chip goes (deferred — this can
+      // run while something is building). Only when the work itself is
+      // done, not when a menu or splash merely hides the loader.
+      if (slowNetwork.value && appBusy.major.value == 0) {
+        Future.microtask(() => slowNetwork.value = false);
+      }
       if (_quiet) {
         // Calm for ~10 s in a row → the spell is over.
         _calmTimer ??= Timer(const Duration(seconds: 10), () {

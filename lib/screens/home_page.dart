@@ -461,6 +461,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
     });
   }
 
+  /// Is Home's own header (with the network chip) on screen right now?
+  /// Then a slow network is said there, not by a pill over the top edge.
+  bool _slowNetworkShown() =>
+      mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      _activeFriendId == null &&
+      _activeGroup == null;
+
   /// Leaving an EMPTY filter (clicking elsewhere) folds it away too.
   void _onHarmonySearchFocus() {
     if (!_harmonySearchFocus.hasFocus &&
@@ -820,6 +828,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   @override
   void initState() {
     super.initState();
+    slowNetworkHost = _slowNetworkShown;
     WidgetsBinding.instance.addObserver(this);
     HomePage.openDm = _openDmHook;
     // App open: incoming chat messages show Aluta's reply banner.
@@ -1191,6 +1200,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _searchCtrl.dispose();
     _circleSearchFocus.dispose();
     _harmonySearchFocus.dispose();
+    if (slowNetworkHost == _slowNetworkShown) slowNetworkHost = null;
     _spaceSearchCtrl.dispose();
     _refreshTimer?.cancel();
     _heartbeatTimer?.cancel();
@@ -5561,6 +5571,33 @@ class HomePageState extends rp.ConsumerState<HomePage>
     return out;
   }
 
+  /// The grey network chip in the header (offline / connecting / slow):
+  /// a small icon — or a spinner when [icon] is null — and a word.
+  Widget _netChip(ColorScheme scheme, IconData? icon, String label) {
+    final ink = scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Radii.lg),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        icon == null
+            ? SizedBox(
+                width: 11,
+                height: 11,
+                child: CircularProgressIndicator(strokeWidth: 1.6, color: ink),
+              )
+            : Icon(icon, size: 13, color: ink),
+        const SizedBox(width: 5),
+        Text(label,
+            style: TextStyle(
+                fontSize: 11, fontWeight: FontWeight.w700, color: ink)),
+      ]),
+    );
+  }
+
   Widget _buildChatHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textColor = scheme.onSurface;
@@ -6409,69 +6446,90 @@ class HomePageState extends rp.ConsumerState<HomePage>
           ),
           const Spacer(),
         ],
-        // Right side status: when online, just a small green dot (the
-        // count of friends online now sits on the Circle column, beside
-        // the people it counts) — still the way into the server settings;
-        // when offline, the tap-to-reconnect badge takes its place.
-        if (_serverReachable)
-          Tooltip(
-            message:
-                'You\'re online\n'
-                'Connected to $_serverIp\nTap to configure · long-press to rediscover',
-            child: GestureDetector(
-              onTap: _showServerSettings,
-              onLongPress: () => _discoverServer(forceReset: true),
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: _statusDot(const Color(0xFF2FA84F)),
-              ),
-            ),
-          ),
-        // Online/offline badge — reads the SAME server-side signal as the
-        // footer status dot (_serverReachable), so the two never disagree.
-        if (!_serverReachable)
-          Tooltip(
-            message: 'You are offline — tap to go online',
-            child: GestureDetector(
-              onTap: _goOnline,
-              child: AnimatedContainer(
-                duration: Motion.standard,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: scheme.errorContainer,
-                  borderRadius: BorderRadius.circular(Radii.lg),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _isGoingOnline
-                        ? SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: scheme.onErrorContainer,
-                            ),
-                          )
-                        : Icon(Icons.wifi_off_rounded,
-                            size: 13,
-                            color: scheme.onErrorContainer),
-                    const SizedBox(width: 4),
-                    Text(
-                      _isGoingOnline ? 'Connecting…' : 'Offline',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onErrorContainer,
+        // Right side status — one place, always the same spot, and never a
+        // pop-up over the header:
+        //  • offline: a grey "Offline" chip (tap → go online / Connecting…)
+        //  • online but the network is slow (the busy loader stepped
+        //    aside): a grey "Slow network" chip with a small spinner, while
+        //    the work carries on
+        //  • online: the phone keeps its green "N online" chip; on the
+        //    computer just a green dot (the count sits on the Circle column)
+        // Tap the online signal for the server settings, as before.
+        ValueListenableBuilder<bool>(
+          valueListenable: slowNetwork,
+          builder: (context, slow, _) => AnimatedSwitcher(
+            duration: Motion.standard,
+            child: !_serverReachable
+                ? KeyedSubtree(
+                    key: const ValueKey('net-off'),
+                    child: Tooltip(
+                      message: _isGoingOnline
+                          ? 'Connecting…'
+                          : 'You are offline — tap to go online',
+                      child: GestureDetector(
+                        onTap: _goOnline,
+                        child: _netChip(
+                            scheme,
+                            _isGoingOnline ? null : Icons.wifi_off_rounded,
+                            _isGoingOnline ? 'Connecting…' : 'Offline'),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : slow
+                    ? KeyedSubtree(
+                        key: const ValueKey('net-slow'),
+                        child: Tooltip(
+                          message: 'Your connection is slow — Aluta keeps '
+                              'working in the background',
+                          child: _netChip(scheme, null, 'Slow network'),
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('net-on'),
+                        child: Tooltip(
+                          message: 'You\'re online\n'
+                              'Connected to $_serverIp\nTap to configure · long-press to rediscover',
+                          child: GestureDetector(
+                            onTap: _showServerSettings,
+                            onLongPress: () =>
+                                _discoverServer(forceReset: true),
+                            behavior: HitTestBehavior.opaque,
+                            child: phone
+                                ? Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.withAlpha(28),
+                                      borderRadius:
+                                          BorderRadius.circular(Radii.lg),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _statusDot(const Color(0xFF2FA84F)),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '${ref.watch(presenceProvider).onlineCount} online',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: scheme.onSurface
+                                                .withAlpha(200),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child:
+                                        _statusDot(const Color(0xFF2FA84F)),
+                                  ),
+                          ),
+                        ),
+                      ),
           ),
+        ),
       ],
         );
       },

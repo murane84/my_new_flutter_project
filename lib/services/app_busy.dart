@@ -70,6 +70,17 @@ class AppBusy {
   }
 }
 
+/// True while the network is slow: major work has run long and the busy
+/// loader stepped aside; false again as soon as that work finishes. A header
+/// that can show it (Home's grey "Slow network" chip) does, instead of the
+/// loader's pill over the top edge.
+final ValueNotifier<bool> slowNetwork = ValueNotifier<bool>(false);
+
+/// Set by the screen whose header shows [slowNetwork]; answers "is that
+/// header on screen right now?". Null / false → the loader's own top-edge
+/// pill says it instead.
+bool Function()? slowNetworkHost;
+
 /// How many full-screen loading splashes (the launch splash, the preload
 /// screen) are on screen. The centred busy loader stays hidden while any is
 /// up — they already show the Aluta mark, so a second logo spinner on top

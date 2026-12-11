@@ -439,6 +439,9 @@ class _ChatPageState extends State<ChatPage>
   // the typing indicator just vacated rather than snapping in.
   Widget _animateInWrap(Map<String, dynamic> msg, Widget child) {
     if (msg['__animateIn'] != true) return child;
+    // The next photo of an album joining its grid: the grid is already on
+    // screen, so it mustn't fade in from nothing again.
+    if (_albumOf(msg) != null) return child;
     return TweenAnimationBuilder<double>(
       key: ValueKey('in-${msg['id']}'),
       tween: Tween<double>(begin: 0.0, end: 1.0),

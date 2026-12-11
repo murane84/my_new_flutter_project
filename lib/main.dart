@@ -1344,6 +1344,9 @@ class _DotBarsPainter extends CustomPainter {
 
   static const _xs = [0.4004, 0.4760, 0.5519];
   static const _cy = 0.619, _d = 0.042;
+  // How far each bar may grow (in dot widths): the bubble's ribbon dips
+  // lower on the right, so each stops short of it; the middle stays highest.
+  static const _reach = [2.4, 2.9, 2.1];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1354,11 +1357,14 @@ class _DotBarsPainter extends CustomPainter {
       // Each bar on its own rhythm; the middle one reaches highest.
       final wave = 0.5 +
           0.5 * math.sin(phase * 2 * math.pi * (i == 1 ? 2 : 1) + i * 1.9);
-      final h = d + amount * d * (i == 1 ? 3.4 : 2.4) * wave;
+      final h = d + amount * d * _reach[i] * wave;
       final r = Rect.fromLTWH(_xs[i] * size.width - d / 2, bottom - h, d, h);
       canvas.drawRRect(
         RRect.fromRectAndRadius(r, Radius.circular(d / 2)),
         Paint()
+          // Fades in over the logo's own dot as the dance starts (and out as
+          // it ends), so the hand-over between the two can't be seen.
+          ..color = Color.fromRGBO(0, 0, 0, (amount * 5).clamp(0.0, 1.0))
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,

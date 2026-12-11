@@ -1356,6 +1356,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
   /// The album id a photo carries (meta.album.id), or null.
   String? _albumIdOf(Map<String, dynamic> m) {
     if (m['message_type'] != 'image' || m['is_deleted'] == true) return null;
+    // One that failed to send stands on its own, so its ! retry shows.
+    if (m['status'] == 'failed') return null;
     final a = _metaOf(m)?['album'];
     return a is Map ? a['id']?.toString() : null;
   }

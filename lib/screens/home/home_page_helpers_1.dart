@@ -470,12 +470,20 @@ extension _HomePageHelpers1 on HomePageState {
     // don't re-trigger it.
     if (!_callLaunchConsumed) {
       _callLaunchConsumed = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         _consumeCallLaunch();
         // …and if it was a message notification that launched us, open its thread.
-        _consumeMessageLaunch();
-        _consumeAlutaLaunch();
+        final byMessage = await _consumeMessageLaunch();
+        final byAluta = await _consumeAlutaLaunch();
         _onPushTapped(); // a system-shown push that opened Aluta
+        // Nothing asked for a page: back to where the app was left.
+        if (!byMessage &&
+            !byAluta &&
+            !lockBypassedForCall &&
+            !ShareInbox.instance.hasPending &&
+            FcmService.instance.pushTapped.value == null) {
+          unawaited(_resumeWhereLeft());
+        }
       });
     }
   }
@@ -491,9 +499,10 @@ extension _HomePageHelpers1 on HomePageState {
     }
   }
 
-  Future<void> _consumeAlutaLaunch() async {
+  Future<bool> _consumeAlutaLaunch() async {
     final l = await consumeAlutaLaunchAction();
     if (l != null) _handleAlutaTap(l.actionId, l.payload);
+    return l != null;
   }
 
   /// Wallet work saved offline just went out (or was refused): say so —
@@ -699,9 +708,10 @@ extension _HomePageHelpers1 on HomePageState {
     }
   }
 
-  Future<void> _consumeMessageLaunch() async {
+  Future<bool> _consumeMessageLaunch() async {
     final payload = await consumeMessageLaunchAction();
     if (payload != null) _handleMessageTap(payload);
+    return payload != null;
   }
 
   /// Cold-start: the app was launched by tapping a call notification (killed

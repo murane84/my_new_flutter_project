@@ -302,3 +302,37 @@ class _RecordPainter extends CustomPainter {
   bool shouldRepaint(_RecordPainter old) =>
       old.disc != disc || old.groove != groove;
 }
+
+/// Where the red dot's centre sits inside an [OzilyWordmark] of this size
+/// (local to the wordmark's top-left) — so a page can grow out of the dot.
+Offset ozilyDotCenter(
+  BuildContext context, {
+  double fontSize = 20,
+  double letterSpacing = 0.4,
+}) {
+  final fs = MediaQuery.textScalerOf(context)
+      .clamp(maxScaleFactor: 1.3)
+      .scale(fontSize);
+  final tp = TextPainter(
+    text: TextSpan(
+      text: kOzilyDotless,
+      style: TextStyle(
+        fontFamily: 'Nunito',
+        fontWeight: FontWeight.w700,
+        fontSize: fs,
+        height: 1.0,
+        letterSpacing: letterSpacing,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: TextScaler.noScaling,
+    maxLines: 1,
+  )..layout();
+  final baseline = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+  final boxes = tp.getBoxesForSelection(
+      const TextSelection(baseOffset: 2, extentOffset: 3));
+  final w = tp.size.width;
+  tp.dispose();
+  return ozilyDotRect(boxes.isEmpty ? w * 0.42 : boxes.first.left, baseline, fs)
+      .center;
+}

@@ -48,7 +48,8 @@ extension _HomeSpaceActions on HomePageState {
       {Offset? origin,
       bool startWithSong = false,
       String? startSection,
-      List<String>? sharedFiles}) async {
+      List<String>? sharedFiles,
+      bool fromDot = false}) async {
     // Extra privacy: the Space lock first. A failed / cancelled check simply
     // doesn't open it.
     if (!await _spaceUnlockGate()) return;
@@ -68,6 +69,7 @@ extension _HomeSpaceActions on HomePageState {
           };
     // Open while it shows (its wallet isn't asked again), and [grace] after.
     WalletLock.space.enter();
+    _openSpaceId = (space['id'] as num?)?.toInt();
     try {
       await showAppPopup(
         navigatorKey.currentContext ?? context,
@@ -111,10 +113,12 @@ extension _HomeSpaceActions on HomePageState {
         // beat and grow it softly from the tile (85% → 100%) instead of popping
         // out of a tiny point, so appearing and minimising feel graceful.
         duration: Motion.slow,
-        genieMinScale: 0.85,
+        // Reopened where it was left: it grows out of the red dot on the i.
+        genieMinScale: fromDot ? 0.06 : 0.85,
       );
     } finally {
       WalletLock.space.leave();
+      _openSpaceId = null;
     }
     _loadSpaces();
   }

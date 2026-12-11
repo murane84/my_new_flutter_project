@@ -199,6 +199,8 @@ import '../utils/depth.dart';
 import '../widgets/avatar_flight.dart';
 import '../widgets/song_art.dart';
 import '../widgets/ozily_wordmark.dart';
+import '../widgets/dot_reveal.dart';
+import '../utils/prefs_now.dart';
 import '../utils/keyboard.dart';
 
 part 'home/home_playback.dart'; // playback bus + per-tick value-notifiers
@@ -438,6 +440,70 @@ class HomePageState extends rp.ConsumerState<HomePage>
   String _spaceQuery = '';
   void _filterSpaces(String query) {
     setState(() => _spaceQuery = query.trim().toLowerCase());
+  }
+
+  // Where Ozily was left (the Wallet Diary or an Our Space): reopening the app
+  // goes back there, the page growing out of the red dot on the i.
+  static const _kResumePlace = 'resume_place';
+  static const _kResumeAt = 'resume_at';
+  final GlobalKey _nameKey = GlobalKey();
+  int? _openSpaceId; // the Our Space on screen right now, if any
+
+  /// The red dot on the header's i, in global coordinates (null before the
+  /// header is laid out).
+  Offset? _ozilyDotGlobal() {
+    final ctx = _nameKey.currentContext;
+    final box = ctx?.findRenderObject();
+    if (ctx == null || box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(ozilyDotCenter(ctx));
+  }
+
+  void _saveResumePlace() {
+    final place = _openSpaceId != null
+        ? 'space:$_openSpaceId'
+        : (_friendLayer == 'pochi' ? 'pochi' : '');
+    prefsNow?.setString(_kResumePlace, place);
+    prefsNow?.setInt(_kResumeAt, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  /// A fresh start (nothing else asked for a page — a notification, a call,
+  /// something shared in): back to where the app was left, if that was in
+  /// the last 12 hours. Its own lock still asks first.
+  Future<void> _resumeWhereLeft() async {
+    final p = prefsNow;
+    if (p == null) return;
+    final place = p.getString(_kResumePlace) ?? '';
+    final at = p.getInt(_kResumeAt) ?? 0;
+    p.remove(_kResumePlace);
+    if (place.isEmpty ||
+        DateTime.now().millisecondsSinceEpoch - at >
+            const Duration(hours: 12).inMilliseconds) {
+      return;
+    }
+    // Let the name land in the header first.
+    await Future.delayed(const Duration(milliseconds: 420));
+    if (!mounted) return;
+    final dot = _ozilyDotGlobal();
+    if (place == 'pochi') {
+      _setFriendLayer('pochi');
+      if (dot != null) {
+        showDotReveal(context, dot,
+            color: Theme.of(context).colorScheme.surface);
+      }
+      return;
+    }
+    if (place.startsWith('space:')) {
+      final id = int.tryParse(place.substring(6));
+      if (id == null) return;
+      if (_spaces.isEmpty) await _loadSpaces();
+      if (!mounted) return;
+      final space = _spaces.cast<Map<String, dynamic>?>().firstWhere(
+          (s) => (s?['id'] as num?)?.toInt() == id,
+          orElse: () => null);
+      if (space != null) {
+        _openSpace(space, origin: dot, fromDot: dot != null);
+      }
+    }
   }
 
   // A class method (not the extension's), so its tear-off is equal each
@@ -1321,6 +1387,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
         state == AppLifecycleState.hidden) {
       // My Wallet Diary: a look change waiting to be saved is written now.
       pochi.Pochi.flush();
+      // Remember where I am, to come back here on the next start.
+      _saveResumePlace();
       _bgSince ??= DateTime.now();
       _awaySince ??= DateTime.now();
     }
@@ -7358,7 +7426,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 // while listening together the O is a spinning record (it
                 // eases back into the letter when the session ends).
                 // (The loading screen's name flies up into this one.)
-                child: Hero(
+                child: KeyedSubtree(
+                  key: _nameKey,
+                  child: Hero(
                   tag: kOzilyNameHero,
                   flightShuttleBuilder: ozilyCrossFadeShuttle,
                   child: AnimatedSwitcher(
@@ -7368,6 +7438,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       spinning: ref.watch(liveSessionProvider).active,
                     ),
                   ),
+                ),
                 ),
               ),
             ),

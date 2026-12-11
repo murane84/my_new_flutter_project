@@ -998,6 +998,14 @@ extension _HomeHub on HomePageState {
                       ),
                     ),
                   ),
+                  // How many of my people are online now: a small green
+                  // "● N" inside the pill, after its name — part of the
+                  // pill, not a sticker hanging off its edge.
+                  if (online > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _onlineCountPill(online, inline: true),
+                    ),
                 ],
               ),
             ),
@@ -1006,15 +1014,6 @@ extension _HomeHub on HomePageState {
                 top: -6,
                 right: -6,
                 child: _hubBadgePill(scheme, badge),
-              ),
-            // How many of my people are online now: a small green count on
-            // the pill's lower corner (floating, so it adds no width).
-            if (online > 0)
-              Positioned(
-                bottom: -7,
-                right: -6,
-                child: IgnorePointer(
-                    child: _onlineCountPill(online, floating: true)),
               ),
           ],
         ),

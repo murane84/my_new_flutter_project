@@ -6339,6 +6339,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool phone = constraints.maxWidth < 600;
+        // Read here, in this builder (as before), not inside the network
+        // chip's own builder below.
+        final onlineN = ref.watch(presenceProvider).onlineCount;
         return Row(
       children: [
         if (phone) ...[
@@ -6509,7 +6512,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                                         _statusDot(const Color(0xFF2FA84F)),
                                         const SizedBox(width: 6),
                                         Text(
-                                          '${ref.watch(presenceProvider).onlineCount} online',
+                                          '$onlineN online',
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,

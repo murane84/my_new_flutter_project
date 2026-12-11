@@ -17,6 +17,7 @@ import '../services/song_insights.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
+import '../widgets/ozily_wordmark.dart';
 
 /// The post-unlock warm-up gate.
 ///
@@ -267,7 +268,10 @@ class _PreloadScreenState extends State<PreloadScreen>
                           ),
                         ],
                       ),
-                      child: ClipOval(
+                      // The splash's (or lock screen's) logo glides into this.
+                      child: Hero(
+                        tag: kOzilyLogoHero,
+                        child: ClipOval(
                         child: Image.asset(
                           'assets/images/logo.png',
                           fit: BoxFit.cover,
@@ -277,6 +281,7 @@ class _PreloadScreenState extends State<PreloadScreen>
                                 color: accent, size: 48),
                           ),
                         ),
+                      ),
                       ),
                     ),
                   ),

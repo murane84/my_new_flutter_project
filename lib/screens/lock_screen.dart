@@ -5,6 +5,7 @@ import 'preload_screen.dart';
 import 'auth_page.dart';
 import '../utils/bounce_tap.dart';
 import '../utils/depth.dart';
+import '../widgets/ozily_wordmark.dart';
 
 /// Shown on launch when the user is signed in AND has quick-unlock enabled.
 /// Auto-invokes the fingerprint / Face / Windows Hello prompt; on success it
@@ -116,11 +117,15 @@ class _LockScreenState extends State<LockScreen> {
                             ),
                           ],
                         ),
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) =>
-                              Icon(Icons.forum_rounded, size: 40, color: primary),
+                        // The splash's logo glides into this one.
+                        child: Hero(
+                          tag: kOzilyLogoHero,
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Icon(Icons.forum_rounded,
+                                size: 40, color: primary),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),

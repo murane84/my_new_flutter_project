@@ -818,11 +818,14 @@ class SplashScreenState extends State<SplashScreen>
           ),
         );
       },
-      child: Image.asset(
-        'assets/images/logo.png',
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) =>
-            Icon(Icons.forum_rounded, size: 72, color: accentInk(scheme)),
+      child: Hero(
+        tag: kOzilyLogoHero,
+        child: Image.asset(
+          'assets/images/logo.png',
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) =>
+              Icon(Icons.forum_rounded, size: 72, color: accentInk(scheme)),
+        ),
       ),
     );
   }
@@ -1247,7 +1250,12 @@ class SplashScreenState extends State<SplashScreen>
         final scheme = Theme.of(context).colorScheme;
         return Scaffold(
           backgroundColor: Colors.black,
-          body: AnimatedBuilder(
+          // Everything but the logo bows out; the logo stays and glides on
+          // into the next screen's logo (a Hero), so it never blinks.
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+          AnimatedBuilder(
             animation: _exit,
             builder: (_, child) {
               final e = Curves.easeIn.transform(_exit.value);
@@ -1321,9 +1329,11 @@ class SplashScreenState extends State<SplashScreen>
                     ],
                   ),
                 ),
-                _logoLayer(scheme),
               ],
             ),
+          ),
+          _logoLayer(scheme),
+            ],
           ),
         );
       }),

@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 /// The logo's red: the dot on the i, the icon, the splash.
 const Color kOzilyRed = Color(0xFFF50B0A);
 
+/// The logo's Hero tag: the splash's logo glides on into the next screen's
+/// (Preload, Lock, sign-in) instead of fading out and popping back in.
+const String kOzilyLogoHero = 'ozily-logo';
+
 /// "Ozily" with a dotless i, so the dot can be drawn on its own in red.
 const String kOzilyDotless = 'Ozıly';
 

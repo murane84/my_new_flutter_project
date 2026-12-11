@@ -121,13 +121,17 @@ class AuthPage extends StatelessWidget {
                             ),
                           ],
                         ),
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => Icon(
-                            Icons.forum_rounded,
-                            size: 48,
-                            color: primary,
+                        // The splash's logo glides into this one.
+                        child: Hero(
+                          tag: kOzilyLogoHero,
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Icon(
+                              Icons.forum_rounded,
+                              size: 48,
+                              color: primary,
+                            ),
                           ),
                         ),
                       ),

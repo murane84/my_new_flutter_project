@@ -2006,6 +2006,41 @@ extension _ChatPageHelpers3 on _ChatPageState {
     return lines.skip(skip + 1).join('\n').trim();
   }
 
+  /// Phones and the web save a whole album at once (to the gallery / as
+  /// downloads); a computer asks where for each file, so there it stays one
+  /// photo — the viewer's Save does the others.
+  bool get _savesAlbums =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  String? _saveAllLabel(Map<String, dynamic> msg) {
+    if (!_savesAlbums) return null;
+    final album = _albumOf(msg);
+    return album == null ? null : 'Save all ${album.length} photos';
+  }
+
+  Future<void> _saveAlbumOrOne(Map<String, dynamic> msg) async {
+    final album = _savesAlbums ? _albumOf(msg) : null;
+    if (album == null) {
+      await _saveMediaToDevice(msg);
+      return;
+    }
+    for (final m in album) {
+      if (!mounted) return;
+      if ((m['media_url'] as String? ?? '').isEmpty) continue; // uploading
+      await _saveMediaToDevice(m);
+    }
+  }
+
+  /// An album's captions, oldest photo first — what shows under its grid,
+  /// and what Copy copies.
+  String _albumCaptions(List<Map<String, dynamic>> album) => [
+        for (final m in album)
+          if (_stripQuote(m['content'] as String? ?? '').trim().isNotEmpty)
+            _stripQuote(m['content'] as String? ?? '').trim(),
+      ].join('\n');
+
   // Renders a shared location (message_type 'location'); content is JSON
   // {lat,lng}. A compact pin card that opens the coordinates in the device's
   // maps app.

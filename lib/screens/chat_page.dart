@@ -4561,7 +4561,11 @@ class _ChatPageState extends State<ChatPage>
         if (!isHeart)
         _MenuAction('copy', Icons.copy_rounded, 'Copy', () {
           Navigator.pop(ctx);
-          Clipboard.setData(ClipboardData(text: _stripQuote(content)));
+          final album = _albumOf(msg);
+          Clipboard.setData(ClipboardData(
+              text: album != null
+                  ? _albumCaptions(album)
+                  : _stripQuote(content)));
           showToast(context, 'Copied');
         }),
         if (!deleted && !isHeart)
@@ -4611,9 +4615,10 @@ class _ChatPageState extends State<ChatPage>
         // Hearts: never from here — a heart's photo / clip / song is saved only
         // from its opened letter, and only when the sender allowed it.
         if (!deleted && hasMedia && !isHeart)
-          _MenuAction('save', Icons.download_rounded, 'Save to device', () {
+          _MenuAction('save', Icons.download_rounded,
+              _saveAllLabel(msg) ?? 'Save to device', () {
             Navigator.pop(ctx);
-            _saveMediaToDevice(msg);
+            _saveAlbumOrOne(msg);
           }),
         if (isMe) ...[
           if (_isGroup && !deleted)
@@ -6570,17 +6575,7 @@ class _ChatPageState extends State<ChatPage>
     if (album != null) {
       // Each photo can carry its own caption: all of them show under the
       // grid, oldest first.
-      String capOf(Map<String, dynamic> m) {
-        final c = m['content'] as String? ?? '';
-        if (!c.startsWith('> ')) return c.trim();
-        final lines = c.split('\n');
-        final q = lines.takeWhile((l) => l.startsWith('> ')).length;
-        return lines.skip(q + 1).join('\n').trim();
-      }
-      mainText = [
-        for (final m in album)
-          if (capOf(m).isNotEmpty) capOf(m),
-      ].join('\n');
+      mainText = _albumCaptions(album);
     }
     final imgCap = isMedia &&
         !pending &&

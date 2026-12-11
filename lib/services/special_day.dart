@@ -119,12 +119,14 @@ class DayMarkGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     // Big enough for its shape to read at header size (the dot is only ~3
     // px there), and lifted a little so it clears the top of the i's stem.
-    final s = size * 2.6;
+    // (Sized for Nunito Bold's dot; the name is Nunito Black now, whose dot
+    // is 1.33× wider — the mark keeps the size that was tuned.)
+    final s = size * 1.95;
     return OverflowBox(
       maxWidth: s,
       maxHeight: s,
       child: Transform.translate(
-        offset: Offset(0, -size * 0.35),
+        offset: Offset(0, -size * 0.26),
         child: SizedBox.square(
           dimension: s,
           child: CustomPaint(painter: _MarkPainter(mark)),

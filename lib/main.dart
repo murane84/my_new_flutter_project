@@ -895,7 +895,7 @@ class SplashScreenState extends State<SplashScreen>
       fontFamily: 'Nunito', // the dot is placed for Nunito's own i
       fontSize: fs,
       height: 1.2,
-      fontWeight: FontWeight.bold,
+      fontWeight: kOzilyWeight,
       color: base,
       letterSpacing: 2,
       shadows: [

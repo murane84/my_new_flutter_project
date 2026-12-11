@@ -43,13 +43,19 @@ Widget ozilyCrossFadeShuttle(
 /// "Ozily" with a dotless i, so the dot can be drawn on its own in red.
 const String kOzilyDotless = 'Ozıly';
 
-/// Where Nunito Bold puts the i's dot, in em: its centre is 0.127 right of
-/// the glyph's left edge and 0.655 above the baseline; it's 0.145 across.
-const double _dotCx = 0.127, _dotCy = 0.655, _dotD = 0.145;
+/// The name's weight everywhere (header, splash, loading screen, sign-in,
+/// About): Nunito Black, bundled with the app — so neither the reader's
+/// text style nor the phone's own font ever changes it.
+const FontWeight kOzilyWeight = FontWeight.w900;
 
-/// Nunito Bold's O, in em: centre 0.393 right of its left edge and 0.3525
-/// above the baseline; 0.725 tall. The record drawn in its place is 0.72.
-const double _oCx = 0.393, _oCy = 0.3525, _oD = 0.72;
+/// Where Nunito Black puts the i's dot, in em: its centre is 0.141 right of
+/// the glyph's left edge and 0.657 above the baseline; it's 0.193 across
+/// (measured from the font file, like the Bold's 0.127 / 0.655 / 0.145).
+const double _dotCx = 0.141, _dotCy = 0.657, _dotD = 0.193;
+
+/// Nunito Black's O, in em: centre 0.404 right of its left edge and 0.3525
+/// above the baseline; 0.727 tall. The record drawn in its place is 0.72.
+const double _oCx = 0.404, _oCy = 0.3525, _oD = 0.72;
 
 /// The square the red dot fills, for an 'ı' whose left edge is at [left] on
 /// a line whose alphabetic baseline is at [baseline], at [fontSize].
@@ -94,7 +100,7 @@ class OzilyDot extends StatelessWidget {
 
 /// "Ozily" as the header shows it: black ink with the ribbon shading
 /// (white → silver in dark mode), so it never fights the user's accent, and
-/// the logo-red dot on the i. Always Nunito Bold, whatever the app font, so
+/// the logo-red dot on the i. Always Nunito Black, whatever the app font, so
 /// the dot lands exactly where the font's own dot would be.
 class OzilyWordmark extends StatelessWidget {
   const OzilyWordmark({
@@ -128,7 +134,7 @@ class OzilyWordmark extends StatelessWidget {
         .scale(fontSize);
     final style = TextStyle(
       fontFamily: 'Nunito',
-      fontWeight: FontWeight.w700,
+      fontWeight: kOzilyWeight,
       fontSize: fs,
       height: 1.0,
       letterSpacing: letterSpacing,
@@ -319,7 +325,7 @@ Offset ozilyDotCenter(
       text: kOzilyDotless,
       style: TextStyle(
         fontFamily: 'Nunito',
-        fontWeight: FontWeight.w700,
+        fontWeight: kOzilyWeight,
         fontSize: fs,
         height: 1.0,
         letterSpacing: letterSpacing,

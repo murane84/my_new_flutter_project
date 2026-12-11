@@ -281,6 +281,10 @@ flutter:
         - asset: assets/fonts/Nunito-Regular.ttf
         - asset: assets/fonts/Nunito-Bold.ttf
           weight: 700
+        # The name "Ozily" (kOzilyWeight): Nunito Black, cut from the OFL
+        # variable font at wght 900.
+        - asset: assets/fonts/Nunito-Black.ttf
+          weight: 900
     - family: AtkinsonHyperlegible
       fonts:
         - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf

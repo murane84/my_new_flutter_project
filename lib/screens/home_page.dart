@@ -4850,13 +4850,20 @@ class HomePageState extends rp.ConsumerState<HomePage>
   void _openNextUnread() {
     final u = ref.read(unreadProvider);
     Map<String, dynamic>? best;
-    var bestTs = '';
+    var bestTs = DateTime.fromMillisecondsSinceEpoch(0);
     var bestIsGroup = false;
+    // By real time (people and groups can write their times differently).
+    DateTime when(Map<String, dynamic> m) {
+      final raw = (m['last_timestamp'] ?? '').toString();
+      return raw.isEmpty
+          ? DateTime.fromMillisecondsSinceEpoch(0)
+          : parseServerTime(raw);
+    }
     for (final f in _allFriends) {
       final id = (f['id'] as num?)?.toInt();
       if (id == null || u.countFor(id) <= 0) continue;
-      final ts = (f['last_timestamp'] ?? '').toString();
-      if (best == null || ts.compareTo(bestTs) > 0) {
+      final ts = when(f);
+      if (best == null || ts.isAfter(bestTs)) {
         best = f;
         bestTs = ts;
         bestIsGroup = false;
@@ -4866,8 +4873,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final gid = (g['id'] as num?)?.toInt();
       if (gid == null || GroupMeta.instance.isMuted(gid)) continue;
       if (((g['unread_count'] as num?)?.toInt() ?? 0) <= 0) continue;
-      final ts = (g['last_timestamp'] ?? '').toString();
-      if (best == null || ts.compareTo(bestTs) > 0) {
+      final ts = when(g);
+      if (best == null || ts.isAfter(bestTs)) {
         best = g;
         bestTs = ts;
         bestIsGroup = true;

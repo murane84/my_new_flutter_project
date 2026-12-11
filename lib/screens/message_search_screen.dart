@@ -1288,7 +1288,9 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
         (g, (g['title'] ?? 'Group').toString(), true,
             (g['last_timestamp'] ?? '').toString()),
     ].where((e) => e.$4.isNotEmpty).toList()
-      ..sort((a, b) => b.$4.compareTo(a.$4));
+      // By real time (people and groups can write their times differently).
+      ..sort((a, b) =>
+          parseServerTime(b.$4).compareTo(parseServerTime(a.$4)));
     return [for (final e in all.take(5)) (e.$1, e.$2, e.$3)];
   }
 

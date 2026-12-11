@@ -2285,12 +2285,12 @@ extension _ChatPageHelpers3 on _ChatPageState {
   /// photo): sending < queued < sent < delivered (more by share opened in a
   /// group) < read. A failed photo isn't in a grid.
   double _bookRank((BookState, double?, int?) b) => switch (b.$1) {
-        BookState.sending => 0,
-        BookState.queued => 1,
-        BookState.failed => 1,
-        BookState.sent => 2,
-        BookState.delivered => 3 + (b.$2 ?? 0),
-        BookState.read => 5,
+        BookState.sending => 0.0,
+        BookState.queued => 1.0,
+        BookState.failed => 1.0,
+        BookState.sent => 2.0,
+        BookState.delivered => 3.0 + (b.$2 ?? 0.0),
+        BookState.read => 5.0,
       };
 
   /// One message's book: its state, and in a group how much of it is open.

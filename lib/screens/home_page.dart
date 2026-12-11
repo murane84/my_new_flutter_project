@@ -31,6 +31,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:marquee/marquee.dart';
 import '../utils/toast_helper.dart';
 import '../utils/smooth_wheel.dart';
+import '../utils/search_match.dart';
 import '../utils/app_reload.dart';
 import '../utils/connection_status.dart';
 import '../utils/session_events.dart';
@@ -435,6 +436,39 @@ class HomePageState extends rp.ConsumerState<HomePage>
   String _spaceQuery = '';
   void _filterSpaces(String query) {
     setState(() => _spaceQuery = query.trim().toLowerCase());
+  }
+
+  // Desktop Harmony column: its small 🔍 turns the column's title line into
+  // the spaces filter (no always-on box), like Circle's.
+  bool _harmonySearching = false;
+  late final FocusNode _harmonySearchFocus = FocusNode()
+    ..addListener(_onHarmonySearchFocus);
+
+  void _openHarmonySearch() {
+    setState(() => _harmonySearching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _harmonySearchFocus.requestFocus();
+    });
+  }
+
+  /// × / Esc: clear the filter and give the title line back.
+  void _closeHarmonySearch() {
+    _harmonySearchFocus.unfocus();
+    if (_spaceSearchCtrl.text.isNotEmpty) _spaceSearchCtrl.clear();
+    setState(() {
+      _spaceQuery = '';
+      _harmonySearching = false;
+    });
+  }
+
+  /// Leaving an EMPTY filter (clicking elsewhere) folds it away too.
+  void _onHarmonySearchFocus() {
+    if (!_harmonySearchFocus.hasFocus &&
+        _spaceSearchCtrl.text.isEmpty &&
+        _harmonySearching &&
+        mounted) {
+      setState(() => _harmonySearching = false);
+    }
   }
 
   // Which way the Harmony · Circle · Glow switch moves (for the transition).
@@ -1156,6 +1190,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _playlistDrawerCtrl.dispose();
     _searchCtrl.dispose();
     _circleSearchFocus.dispose();
+    _harmonySearchFocus.dispose();
     _spaceSearchCtrl.dispose();
     _refreshTimer?.cancel();
     _heartbeatTimer?.cancel();
@@ -5280,6 +5315,29 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   // ── Music panel ───────────────────────────────────────────────────────────
 
+  /// The deep search (header 🔍), optionally starting from words already
+  /// typed in a column filter ("Search all messages for '…' ›").
+  void _openDeepSearch([String? query]) {
+    _openMessageSearch(MessageSearchScreen(
+      initialQuery: query,
+      // Names match → the chat itself, in the chat panel.
+      people: _allFriends,
+      groups: _groups,
+      onOpenChat: (f) => openChat(f),
+      onOpenGroup: (g) => openGroupInPanel(g),
+      avatarOf: _avatarFull,
+      myUserId: _myUserId,
+      // Open in the normal chat panel + land with the rings.
+      onOpen: (r) => _handleMessageTap({
+        'message_id': r['id'],
+        if (r['is_group'] == true) 'conversation_id': r['conversation_id'],
+        'group_title': r['group_title'],
+        'friend_id': r['friend_id'],
+        'sender_name': r['friend_name'],
+      }),
+    ));
+  }
+
   /// Chat search: a full page on phones; on a wide screen a panel sliding
   /// in from the right over the chats, so the music and lists stay in view.
   void _openMessageSearch(Widget screen) {
@@ -6337,39 +6395,22 @@ class HomePageState extends rp.ConsumerState<HomePage>
           ),
           const Spacer(),
         ],
-        // Right side status: when online, a green "N online" chip (moved up
-        // from the status strip) balances the logo+title on the left; when
-        // offline, the tap-to-reconnect badge takes its place.
+        // Right side status: when online, just a small green dot (the
+        // count of friends online now sits on the Circle column, beside
+        // the people it counts) — still the way into the server settings;
+        // when offline, the tap-to-reconnect badge takes its place.
         if (_serverReachable)
           Tooltip(
             message:
+                'You\'re online\n'
                 'Connected to $_serverIp\nTap to configure · long-press to rediscover',
             child: GestureDetector(
               onTap: _showServerSettings,
               onLongPress: () => _discoverServer(forceReset: true),
               behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.green.withAlpha(28),
-                  borderRadius: BorderRadius.circular(Radii.lg),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _statusDot(const Color(0xFF2FA84F)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${ref.watch(presenceProvider).onlineCount} online',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface.withAlpha(200),
-                      ),
-                    ),
-                  ],
-                ),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: _statusDot(const Color(0xFF2FA84F)),
               ),
             ),
           ),
@@ -7181,24 +7222,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
           IconButton(
             tooltip: 'Search messages',
             icon: const Icon(Icons.search_rounded),
-            onPressed: () => _openMessageSearch(MessageSearchScreen(
-                      // Names match → the chat itself, in the chat panel.
-                      people: _allFriends,
-                      groups: _groups,
-                      onOpenChat: (f) => openChat(f),
-                      onOpenGroup: (g) => openGroupInPanel(g),
-                      avatarOf: _avatarFull,
-                      myUserId: _myUserId,
-                      // Open in the normal chat panel + land with the rings.
-                      onOpen: (r) => _handleMessageTap({
-                        'message_id': r['id'],
-                        if (r['is_group'] == true)
-                          'conversation_id': r['conversation_id'],
-                        'group_title': r['group_title'],
-                        'friend_id': r['friend_id'],
-                        'sender_name': r['friend_name'],
-                      }),
-                    )),
+            onPressed: () => _openDeepSearch(),
           ),
           // Single overflow menu with GROUPED submenus, so adding new actions
           // nests them under a parent instead of making the menu grow taller.

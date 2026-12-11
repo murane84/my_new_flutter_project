@@ -18,6 +18,7 @@ import '../widgets/edge_scroll_row.dart';
 import '../widgets/slide_track.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../utils/motion.dart';
+import '../utils/search_match.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
 
@@ -45,6 +46,10 @@ class MessageSearchScreen extends StatefulWidget {
   /// Me (a group hit I sent reads "You: …").
   final int? myUserId;
 
+  /// Words already typed elsewhere (a column filter's "Search all messages
+  /// for '…' ›"): the box opens with them and searches at once.
+  final String? initialQuery;
+
   const MessageSearchScreen({
     super.key,
     this.onOpen,
@@ -54,6 +59,7 @@ class MessageSearchScreen extends StatefulWidget {
     this.onOpenGroup,
     this.avatarOf,
     this.myUserId,
+    this.initialQuery,
   });
 
   @override
@@ -109,6 +115,13 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
   void initState() {
     super.initState();
     _recent = prefsNow?.getStringList(_kRecent) ?? const [];
+    final start = widget.initialQuery?.trim() ?? '';
+    if (start.isNotEmpty) {
+      _ctrl.text = start;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _run(start);
+      });
+    }
   }
 
   void _remember(String term) {
@@ -410,14 +423,17 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     for (final f in people) {
       final reg = (f['username'] ?? '').toString();
       final shown = ContactNames.instance.displayName(of: f, registered: reg);
-      final sc = _score(shown, q) > _score(reg, q)
+      var sc = _score(shown, q) > _score(reg, q)
           ? _score(shown, q)
           : _score(reg, q);
+      // Forgiving last: "nema" / "anesius m" still find the person.
+      if (sc == 0 && (looseMatch(shown, q) || looseMatch(reg, q))) sc = 1;
       if (sc > 0) out.add((f, shown, false, sc));
     }
     for (final g in groups) {
       final t = (g['title'] ?? '').toString();
-      final sc = _score(t, q);
+      var sc = _score(t, q);
+      if (sc == 0 && looseMatch(t, q)) sc = 1;
       if (sc > 0) out.add((g, t, true, sc));
     }
     out.sort((a, b) => b.$4.compareTo(a.$4));

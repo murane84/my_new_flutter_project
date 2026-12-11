@@ -684,6 +684,46 @@ class SplashScreenState extends State<SplashScreen>
       curve: const Interval(0.82, 1.0, curve: Curves.easeOut));
   bool _started = false;
 
+  // The line under the name changes from one splash to the next (like the
+  // greetings) — never the same twice in a row. A phone set to Swahili sees
+  // mostly Swahili lines, with an English one now and then; others the
+  // reverse.
+  static const _linesEn = [
+    'Closer, in harmony',
+    'Your people, your playlist',
+    'Chat it. Play it. Keep it close.',
+    'Same song, same heart',
+    'Small circle, big heart',
+    'Kept close, kept yours',
+    'Where your people hum along',
+  ];
+  static const _linesSw = [
+    'Wako, kwa upendo',
+    'Siri yako, salama yako',
+    'Wimbo mmoja, moyo mmoja',
+    'Ongea karibu, sikiliza pamoja',
+    'Moyo kwa moyo',
+    'Ukaribu wa kweli',
+    'Pamoja, kwa raha zetu',
+    'Karibu, kwa ajili yako',
+  ];
+  static const _kLastLine = 'splash_last_line';
+  late final String _tagline = _pickTagline();
+
+  String _pickTagline() {
+    final rnd = math.Random();
+    final sw = WidgetsBinding.instance.platformDispatcher.locale.languageCode
+        .toLowerCase() == 'sw';
+    final home = sw ? _linesSw : _linesEn;
+    final other = sw ? _linesEn : _linesSw;
+    final pool = rnd.nextDouble() < 0.75 ? home : other;
+    final last = prefsNow?.getString(_kLastLine);
+    final choices = pool.where((l) => l != last).toList();
+    final line = choices[rnd.nextInt(choices.length)];
+    prefsNow?.setString(_kLastLine, line);
+    return line;
+  }
+
   // Fade + rise-up entrance for a widget, driven by [a].
   Widget _rise(Animation<double> a, double dy, Widget child) {
     return AnimatedBuilder(
@@ -1076,13 +1116,22 @@ class SplashScreenState extends State<SplashScreen>
                         child: _rise(
                           _taglineAnim,
                           12,
-                          Text(
-                            'Closer, in harmony',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              color: Colors.white.withValues(alpha: 0.82),
-                              letterSpacing: 1.4,
-                              fontStyle: FontStyle.italic,
+                          // Lines differ in length: a long one shrinks a
+                          // little on a narrow phone instead of wrapping.
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _tagline,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  color: Colors.white.withValues(alpha: 0.82),
+                                  letterSpacing: 1.4,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
                             ),
                           ),
                         ),

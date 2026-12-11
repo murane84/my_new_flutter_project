@@ -155,7 +155,48 @@ extension _HomeHub on HomePageState {
           ),
         ),
       ),
+      // Under a filter: carry the words into the deep search.
+      if (viewOverride == null && _searchQuery.trim().length >= 2)
+        _deepSearchBridge(scheme, wide: wide),
     ];
+  }
+
+  /// "Search all messages for '…' ›" — opens the deep search with the
+  /// words already typed, so nobody types twice.
+  Widget _deepSearchBridge(ColorScheme scheme, {required bool wide}) {
+    final q = _searchQuery.trim();
+    return Padding(
+      padding: wide
+          ? const EdgeInsets.fromLTRB(6, 0, 6, 10)
+          : const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: scheme.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(Radii.lg),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openDeepSearch(q),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              Icon(Icons.manage_search_rounded,
+                  size: 18, color: accentInk(scheme)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Search all messages for “$q”',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: accentInk(scheme))),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                  size: 20, color: accentInk(scheme)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   /// The body of one Circle view, filling the height below the switcher.
@@ -326,7 +367,9 @@ extension _HomeHub on HomePageState {
     final pills = LayoutBuilder(builder: (context, cons) {
         // The track takes the row; the 🔍 action sits at its end (All is
         // the way back — no separate minimise button).
-        final trackW = cons.maxWidth - 38 - 6;
+        // Desktop: the 🔍 lives in the column's title line, so the track
+        // takes the whole row.
+        final trackW = wide ? cons.maxWidth : cons.maxWidth - 38 - 6;
         final wideKeys = cons.maxWidth >= 560;
         _circleTrackFolded = trackW / segs.length < SlideTrack.labelWidth;
         return Row(children: [
@@ -351,10 +394,20 @@ extension _HomeHub on HomePageState {
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          _circleSearchButton(scheme, view, wideKeys),
+          if (!wide) ...[
+            const SizedBox(width: 6),
+            _circleSearchButton(scheme, view, wideKeys),
+          ],
         ]);
       });
+    // Desktop: the search box is the column's title line, not this row —
+    // never a second field on the same controller here.
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: SizedBox(height: 38, child: pills),
+      );
+    }
     // Search: the row itself turns into the search box (like the message
     // composer reclaiming its row) — and back. Both stay mounted and
     // cross-fade, so nothing jumps and the box keeps its text.

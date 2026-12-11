@@ -1572,10 +1572,10 @@ extension _HomePageHelpers1 on HomePageState {
 
   List<Map<String, dynamic>> _applyGroupQuery(
       List<Map<String, dynamic>> groups, String query) {
-    final q = query.toLowerCase();
-    if (q.isEmpty) return groups;
+    if (query.trim().isEmpty) return groups;
+    // Forgiving: capitals, accents, words joined or apart, a slip of a key.
     return groups
-        .where((g) => (g['title'] as String? ?? '').toLowerCase().contains(q))
+        .where((g) => looseMatch(g['title'] as String? ?? '', query))
         .toList();
   }
 
@@ -1584,14 +1584,12 @@ extension _HomePageHelpers1 on HomePageState {
   /// works even if their app username differs. Empty query → the full list.
   List<Map<String, dynamic>> _applyFriendQuery(
       List<Map<String, dynamic>> friends, String query) {
-    final q = query.toLowerCase();
-    if (q.isEmpty) return friends;
+    if (query.trim().isEmpty) return friends;
     return friends.where((f) {
-      final username = (f['username'] as String? ?? '').toLowerCase();
+      final username = f['username'] as String? ?? '';
       final shown = _contactDisplayName(
-              f['phone']?.toString(), f['username'] as String? ?? '')
-          .toLowerCase();
-      return username.contains(q) || shown.contains(q);
+          f['phone']?.toString(), f['username'] as String? ?? '');
+      return looseMatch(username, query) || looseMatch(shown, query);
     }).toList();
   }
 

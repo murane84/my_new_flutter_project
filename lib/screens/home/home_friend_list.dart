@@ -93,8 +93,7 @@ extension _HomeFriendListView on HomePageState {
     final visibleSpaces = spaceQ.isEmpty
         ? _spaces
         : _spaces
-            .where((s) =>
-                deriveSpaceName(s, _myUserId).toLowerCase().contains(spaceQ))
+            .where((s) => looseMatch(deriveSpaceName(s, _myUserId), spaceQ))
             .toList();
     Map<String, dynamic>? hero;
     if (spaceQ.isEmpty) {
@@ -400,15 +399,25 @@ extension _HomeFriendListView on HomePageState {
           flex: 5,
           child: Column(
             children: [
+              // The column's own small 🔍 turns this title line into the
+              // spaces filter (no always-on box: the spaces move up).
               _layerColumnHeader(scheme, 'Harmony', Icons.favorite_rounded,
                   'your closest, in tune', _harmonyBadge(),
                   onRefresh: _onPullToRefresh,
-                  onTitleTap: () => _scrollLayerToTop('harmony')),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                child: _friendSearchField(scheme, _spaceSearchCtrl,
-                    'Search your spaces…', _filterSpaces),
-              ),
+                  onTitleTap: () => _scrollLayerToTop('harmony'),
+                  onSearch: _openHarmonySearch,
+                  searchTip: 'Search your spaces',
+                  searching:
+                      _harmonySearching || _spaceSearchCtrl.text.isNotEmpty,
+                  searchBox: _columnFilterBox(
+                    scheme,
+                    controller: _spaceSearchCtrl,
+                    focus: _harmonySearchFocus,
+                    hint: 'Search your spaces…',
+                    icon: Icons.favorite_rounded,
+                    onChanged: _filterSpaces,
+                    onClose: _closeHarmonySearch,
+                  )),
               Expanded(
                 child: ListView.builder(
                   // Back from a chat → right where I left the list.
@@ -438,12 +447,19 @@ extension _HomeFriendListView on HomePageState {
           flex: 6,
           child: Column(
             children: [
+              // Circle's 🔍 sits in its title line too (beside ↻): the
+              // title line becomes the search box for the open section,
+              // and the switcher row keeps its room.
               _layerColumnHeader(scheme, 'Circle', Icons.forum_rounded,
                   'your people & chats', _circleBadge(),
                   onRefresh: _onPullToRefresh,
-                  onTitleTap: () => _scrollLayerToTop('circle')),
-              // (Search lives in the switcher row: 🔍 → the row becomes the
-              // search box for the open section.)
+                  onTitleTap: () => _scrollLayerToTop('circle'),
+                  online: ref.watch(presenceProvider).onlineCount,
+                  onSearch: _openCircleSearch,
+                  searchTip: 'Search chats & people',
+                  searching: _circleSearching || _searchCtrl.text.isNotEmpty,
+                  searchBox: _circleSearchBar(scheme, _circleView,
+                      scheme.brightness == Brightness.dark)),
               // Status & Stories · Listening now · Your circle — sharing the
               // column, or one maximised to the full column height.
               ..._circleSections(wideListening, wideCircle, scheme, textColor,
@@ -460,10 +476,63 @@ extension _HomeFriendListView on HomePageState {
   /// mobile hub uses.
   Widget _layerColumnHeader(ColorScheme scheme, String name, IconData icon,
       String tagline, int badge,
-      {Future<void> Function()? onRefresh, VoidCallback? onTitleTap}) {
+      {Future<void> Function()? onRefresh,
+      VoidCallback? onTitleTap,
+      VoidCallback? onSearch,
+      String searchTip = 'Search',
+      bool searching = false,
+      Widget? searchBox,
+      int online = 0}) {
+    // One fixed height for both faces (title line / filter box), so opening
+    // the filter never moves anything below it.
+    final filterOpen = searching && searchBox != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
-      child: Column(
+      child: SizedBox(
+        height: 38,
+        child: AnimatedSwitcher(
+          duration: Motion.standard,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(
+              position: Tween(
+                      begin: const Offset(0.04, 0), end: Offset.zero)
+                  .animate(a),
+              child: child,
+            ),
+          ),
+          child: filterOpen
+              ? KeyedSubtree(key: const ValueKey('filter'), child: searchBox)
+              : KeyedSubtree(
+                  key: const ValueKey('title'),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _layerTitleRow(scheme, name, icon, tagline, badge,
+                        online: online,
+                        onRefresh: onRefresh,
+                        onTitleTap: onTitleTap,
+                        onSearch: onSearch,
+                        searchTip: searchTip),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// The title line itself: icon + NAME + tagline, then the badge, the
+  /// column's small 🔍 and ↻.
+  Widget _layerTitleRow(ColorScheme scheme, String name, IconData icon,
+      String tagline, int badge,
+      {Future<void> Function()? onRefresh,
+      VoidCallback? onTitleTap,
+      VoidCallback? onSearch,
+      String searchTip = 'Search',
+      int online = 0}) {
+    return Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -499,7 +568,9 @@ extension _HomeFriendListView on HomePageState {
                   ),
                 ),
               ),
+              if (online > 0) _onlineCountPill(online),
               if (badge > 0) _hubBadgePill(scheme, badge),
+              if (onSearch != null) _columnLens(scheme, searchTip, onSearch),
               // Desktop has no pull-to-refresh gesture, so give each column a
               // manual reload. The icon spins while the reload runs so the tap
               // clearly registers (it looked dead before).
@@ -510,6 +581,126 @@ extension _HomeFriendListView on HomePageState {
           // (No hairline: the search pill / switcher right below already
           // separates the header from the list.)
         ],
+    );
+  }
+
+  /// "● 3": how many of my people are online now, on the Circle column
+  /// beside them (it used to be a wide chip in the top row).
+  Widget _onlineCountPill(int n) {
+    const green = Color(0xFF2FA84F);
+    return Tooltip(
+      message: n == 1 ? '1 friend online now' : '$n friends online now',
+      child: Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: green.withAlpha(30),
+          borderRadius: BorderRadius.circular(Radii.lg),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration:
+                const BoxDecoration(color: green, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text('$n',
+              style: const TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w800, color: green)),
+        ]),
+      ),
+    );
+  }
+
+  /// A column's small 🔍 (same in Harmony and Circle): a soft tinted round
+  /// key beside ↻.
+  Widget _columnLens(ColorScheme scheme, String tip, VoidCallback onTap) {
+    return Tooltip(
+      message: tip,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Material(
+          color: scheme.primary.withValues(alpha: 0.12),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: Icon(Icons.search_rounded,
+                  size: 17, color: accentInk(scheme)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A column's filter box, in place of its title line: what it searches
+  /// (icon), the field, × to close; Esc closes too.
+  Widget _columnFilterBox(ColorScheme scheme,
+      {required TextEditingController controller,
+      required FocusNode focus,
+      required String hint,
+      required IconData icon,
+      required ValueChanged<String> onChanged,
+      required VoidCallback onClose}) {
+    final isDark = scheme.brightness == Brightness.dark;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: focus.requestFocus,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.xl),
+          color: isDark
+              ? scheme.surfaceContainerHigh
+              : scheme.surfaceContainerHighest,
+          border: Border.all(color: scheme.primary.withValues(alpha: 0.55)),
+        ),
+        child: Row(children: [
+          const SizedBox(width: 12),
+          Icon(icon, size: 17, color: accentInk(scheme)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): onClose,
+              },
+              child: TextField(
+                onTapOutside: unfocusOnTapOutside,
+                controller: controller,
+                focusNode: focus,
+                onChanged: onChanged,
+                textInputAction: TextInputAction.search,
+                textAlignVertical: TextAlignVertical.center,
+                style: TextStyle(fontSize: 14, color: scheme.onSurface),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                  hintText: hint,
+                  hintStyle:
+                      TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Close search',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close_rounded,
+                size: 18, color: scheme.onSurfaceVariant),
+            onPressed: onClose,
+          ),
+        ]),
       ),
     );
   }

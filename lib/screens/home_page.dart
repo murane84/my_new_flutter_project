@@ -485,7 +485,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
     if (!mounted) return;
     final dot = _ozilyDotGlobal();
     if (place == 'pochi') {
-      _setFriendLayer('pochi');
+      // Straight there (not via _setFriendLayer: no tab tick at start-up).
+      if (_friendLayer != 'pochi') {
+        _layerForward = true;
+        _layerRippleFrom = null;
+        setState(() => _friendLayer = 'pochi');
+      }
       if (dot != null) {
         showDotReveal(context, dot,
             color: Theme.of(context).colorScheme.surface);

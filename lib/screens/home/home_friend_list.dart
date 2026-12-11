@@ -93,7 +93,7 @@ extension _HomeFriendListView on HomePageState {
     final visibleSpaces = spaceQ.isEmpty
         ? _spaces
         : _spaces
-            .where((s) => looseMatch(deriveSpaceName(s, _myUserId), spaceQ))
+            .where((s) => looseMatch(spaceSearchText(s, _myUserId), spaceQ))
             .toList();
     Map<String, dynamic>? hero;
     if (spaceQ.isEmpty) {
@@ -114,15 +114,17 @@ extension _HomeFriendListView on HomePageState {
       final others =
           visibleSpaces.where((s) => !identical(s, heroSpace)).toList();
       harmonyEntries.add({'kind': 'spacechips', 'others': others});
-      // Filtering: carry the words into the full search.
+      // Filtering: carry the words into the full search (as typed).
       if (spaceQ.length >= 2) {
-        harmonyEntries.add({'kind': 'searchbridge', 'q': spaceQ});
+        harmonyEntries
+            .add({'kind': 'searchbridge', 'q': _spaceSearchCtrl.text.trim()});
       }
     } else if (spaceQ.isNotEmpty) {
       // Nothing matched: no "pin a bond" invitation — offer the full
       // search instead (from 2 letters, where it starts searching).
       if (spaceQ.length >= 2) {
-        harmonyEntries.add({'kind': 'searchbridge', 'q': spaceQ});
+        harmonyEntries
+            .add({'kind': 'searchbridge', 'q': _spaceSearchCtrl.text.trim()});
       }
     } else {
       harmonyEntries.add({'kind': 'nospaces'});

@@ -5325,6 +5325,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // My Spaces by name; opening one goes through its usual lock.
       spaces: _spaces,
       spaceNameOf: (s) => deriveSpaceName(s, _myUserId),
+      spaceSearchOf: (s) => spaceSearchText(s, _myUserId),
       onOpenSpace: (s) => _openSpace(s),
       spaceLockNote: () => WalletLock.space.isOpen
           ? null

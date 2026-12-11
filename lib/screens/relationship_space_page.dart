@@ -521,6 +521,22 @@ String deriveSpaceName(Map<String, dynamic> space, int? myUserId) {
   return 'You & ${others.length} others';
 }
 
+/// What a search can find a Space by: its title (as shown) and each
+/// partner's names — saved name and username — so a Space with its own
+/// name ("Me & Daddy") is still found by typing the partner's name.
+/// Names only: never anything inside the Space.
+String spaceSearchText(Map<String, dynamic> space, int? myUserId) {
+  final parts = <String>[deriveSpaceName(space, myUserId)];
+  final members = (space['members'] as List?) ?? const [];
+  for (final m in members.whereType<Map>()) {
+    if ((m['id'] as num?)?.toInt() == myUserId) continue;
+    final user = (m['username'] ?? '').toString();
+    parts.add(ContactNames.instance.displayName(of: m, registered: user));
+    parts.add(user);
+  }
+  return parts.where((p) => p.trim().isNotEmpty).join(' · ');
+}
+
 // Our Space reads its saved copy SYNCHRONOUSLY (see utils/prefs_now.dart)
 // and opens complete on the first frame — no pieces flooding in.
 SharedPreferences? get _spacePrefs => prefsNow;

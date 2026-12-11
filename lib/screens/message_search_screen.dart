@@ -51,6 +51,9 @@ class MessageSearchScreen extends StatefulWidget {
   /// [spaceLockNote] says what that will ask for (null = open now).
   final List<Map<String, dynamic>> spaces;
   final String Function(Map<String, dynamic> space)? spaceNameOf;
+  /// What else a Space can be found by (its partners' names); defaults to
+  /// [spaceNameOf].
+  final String Function(Map<String, dynamic> space)? spaceSearchOf;
   final void Function(Map<String, dynamic> space)? onOpenSpace;
   final String? Function()? spaceLockNote;
 
@@ -70,6 +73,7 @@ class MessageSearchScreen extends StatefulWidget {
     this.initialQuery,
     this.spaces = const [],
     this.spaceNameOf,
+    this.spaceSearchOf,
     this.onOpenSpace,
     this.spaceLockNote,
   });
@@ -518,8 +522,10 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     final out = <(Map<String, dynamic>, String, int)>[];
     for (final s in widget.spaces) {
       final name = widget.spaceNameOf!(s);
+      final also = widget.spaceSearchOf?.call(s) ?? name;
       var sc = _score(name, q);
-      if (sc == 0 && looseMatch(name, q)) sc = 1;
+      if (sc == 0) sc = _score(also, q);
+      if (sc == 0 && looseMatch(also, q)) sc = 1;
       if (sc > 0) out.add((s, name, sc));
     }
     out.sort((a, b) => b.$3.compareTo(a.$3));

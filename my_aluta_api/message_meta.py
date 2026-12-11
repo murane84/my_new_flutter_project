@@ -76,3 +76,27 @@ def clean_meta(raw) -> Optional[str]:
                 a[k] = v
         out["album"] = a
     return json.dumps(out, separators=(",", ":")) if out else None
+
+
+def album_followup(db, msg) -> bool:
+    """True for a photo whose album already reached them (an earlier photo
+    of the same album from the same sender): its push comes without sound,
+    so five photos ring once, not five times."""
+    try:
+        data = json.loads(getattr(msg, "meta", None) or "{}")
+        aid = str((data.get("album") or {}).get("id") or "")
+    except Exception:
+        return False
+    if not _ALBUM_ID.match(aid):
+        return False
+    from models import Message  # local: this module stays model-free
+    q = db.query(Message.id).filter(
+        Message.sender_id == msg.sender_id,
+        Message.id != msg.id,
+        Message.meta.like(f'%"id":"{aid}"%'),
+    )
+    if getattr(msg, "conversation_id", None):
+        q = q.filter(Message.conversation_id == msg.conversation_id)
+    else:
+        q = q.filter(Message.receiver_id == msg.receiver_id)
+    return q.first() is not None

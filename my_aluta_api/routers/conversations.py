@@ -439,6 +439,8 @@ def send_message(
             exclude=current_user.id,
         )
     from websocket_manager import is_viewing
+    import message_meta
+    album_quiet = message_meta.album_followup(db, msg)
     for uid in members:
         if uid == current_user.id:
             continue
@@ -480,6 +482,9 @@ def send_message(
                    and (msg.message_type or "") != "heart" else {}),
                 "mentioned": "1" if is_mention else "0",
                 "mention_all": "1" if (is_mention and mention_all) else "0",
+                # An album rings once: its later photos arrive without sound.
+                **({"quiet": "1"}
+                   if album_quiet and not is_mention else {}),
             },
         )
     return validated

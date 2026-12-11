@@ -41,3 +41,33 @@ def test_album_out_of_range_numbers_dropped_id_kept():
 
 def test_unknown_keys_still_dropped():
     assert _m(album="not-a-dict", hacker=1) is None
+
+
+class _Q:
+    def __init__(self, hit): self.hit = hit; self.likes = []
+    def filter(self, *a): return self
+    def first(self): return (1,) if self.hit else None
+
+
+class _DB:
+    def __init__(self, hit): self.q = _Q(hit)
+    def query(self, *a): return self.q
+
+
+class _Msg:
+    def __init__(self, meta, conv=None):
+        self.meta, self.id, self.sender_id = meta, 9, 1
+        self.receiver_id, self.conversation_id = 2, conv
+
+
+def test_album_followup_needs_an_album():
+    from message_meta import album_followup
+    assert album_followup(_DB(True), _Msg(None)) is False
+    assert album_followup(_DB(True), _Msg('{"quiet":1}')) is False
+
+
+def test_album_followup_finds_an_earlier_photo():
+    from message_meta import album_followup
+    meta = '{"album":{"id":"abc123","i":1,"n":3}}'
+    assert album_followup(_DB(True), _Msg(meta)) is True
+    assert album_followup(_DB(False), _Msg(meta, conv=5)) is False

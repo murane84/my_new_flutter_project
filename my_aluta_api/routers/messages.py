@@ -11,6 +11,7 @@ from websocket_manager import safe_notify_user
 from push import send_push_to_user
 import crud_conversations
 import e2ee_msgs
+import message_meta
 import hearts
 
 router = APIRouter(
@@ -202,8 +203,10 @@ def send_message(message: schemas.MessageCreate, background: BackgroundTasks, db
                 # it travels as 'msg_kind'.
                 "msg_kind": (db_message.message_type or "text"),
                 # Sent while they sleep → the phone shows it without sound.
+                # (So does a photo after the first of an album.)
                 **({"quiet": "1"}
                    if '"quiet"' in (getattr(db_message, "meta", None) or "")
+                   or message_meta.album_followup(db, db_message)
                    else {}),
                 # Sealed text: the phone opens its own copy for the banner.
                 **e2ee_msgs.push_fields(db_message, int(message.receiver_id)),

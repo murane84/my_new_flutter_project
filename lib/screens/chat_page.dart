@@ -6567,6 +6567,21 @@ class _ChatPageState extends State<ChatPage>
     // (Not tied to isMedia: a member still uploading, or one that failed,
     // still belongs to its grid.)
     final album = !tomb && msgType == 'image' ? _albumOf(msg) : null;
+    if (album != null) {
+      // Each photo can carry its own caption: all of them show under the
+      // grid, oldest first.
+      String capOf(Map<String, dynamic> m) {
+        final c = m['content'] as String? ?? '';
+        if (!c.startsWith('> ')) return c.trim();
+        final lines = c.split('\n');
+        final q = lines.takeWhile((l) => l.startsWith('> ')).length;
+        return lines.skip(q + 1).join('\n').trim();
+      }
+      mainText = [
+        for (final m in album)
+          if (capOf(m).isNotEmpty) capOf(m),
+      ].join('\n');
+    }
     final imgCap = isMedia &&
         !pending &&
         album == null &&

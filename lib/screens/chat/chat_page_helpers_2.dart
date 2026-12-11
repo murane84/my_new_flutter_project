@@ -796,15 +796,21 @@ extension _ChatPageHelpers2 on _ChatPageState {
   Future<void> _composeAlbum(
       List<({Future<Uint8List> Function() load, String name, String mime})>
           photos) async {
+    // An album holds up to 100 photos (what the server keeps together).
+    if (photos.length > 100) {
+      showToast(context, 'Up to 100 photos at a time — sending the first 100');
+      photos = photos.sublist(0, 100);
+    }
+    // Read them all at once, not one after another.
+    final loaded = await Future.wait([
+      for (final p in photos)
+        p.load().then((b) => b, onError: (_) => Uint8List(0)),
+    ]);
+    if (!mounted) return;
     final items = <AlbumItem>[];
-    for (final p in photos) {
-      Uint8List bytes;
-      try {
-        bytes = await p.load();
-      } catch (_) {
-        bytes = Uint8List(0);
-      }
-      if (!mounted) return;
+    for (var i = 0; i < photos.length; i++) {
+      final p = photos[i];
+      final bytes = loaded[i];
       if (bytes.isEmpty) {
         showToast(context, 'Could not read ${p.name}', type: ToastType.error);
         continue;

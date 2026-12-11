@@ -7,6 +7,7 @@ import '../utils/brand_theme.dart';
 import '../utils/radii.dart';
 import '../utils/motion.dart';
 import '../utils/depth.dart';
+import '../widgets/ozily_wordmark.dart';
 
 class AuthPage extends StatelessWidget {
   static const String routeName = '/auth';
@@ -131,14 +132,15 @@ class AuthPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      Text(
-                        'Aluta',
-                        style: TextStyle(
-                          color: titleColor,
-                          fontSize: 42,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 3,
-                        ),
+                      // The name with the logo-red dot on the i.
+                      OzilyWordmark(
+                        fontSize: 42,
+                        letterSpacing: 3,
+                        colors: [
+                          Color.lerp(titleColor, Colors.white, 0.25)!,
+                          titleColor,
+                          Color.lerp(titleColor, Colors.black, 0.3)!,
+                        ],
                       ),
                       const SizedBox(height: 10),
                       // The promise (brand strategy): your people, close —

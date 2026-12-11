@@ -57,6 +57,7 @@ import 'utils/motion.dart';
 import 'utils/radii.dart';
 import 'utils/emoji_field.dart' show startPointerTracking;
 import 'utils/depth.dart';
+import 'widgets/ozily_wordmark.dart';
 import 'services/emoji_font.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -540,7 +541,7 @@ class MyApp extends StatelessWidget {
           // (Flutter disables mouse drag-scrolling by default there, which made
           // the Circle friend list feel unscrollable on the web build).
           scrollBehavior: const _AppScrollBehavior(),
-          title: 'Aluta',
+          title: 'Ozily',
           theme: _buildTheme(lightScheme),
           darkTheme: _buildTheme(darkScheme),
           themeMode: themeProvider.themeMode,
@@ -690,13 +691,14 @@ class SplashScreenState extends State<SplashScreen>
   // mostly Swahili lines, with an English one now and then; others the
   // reverse.
   static const _linesEn = [
-    'Closer, in harmony',
+    'Closer, cozily',
     'Your people, your playlist',
     'Chat it. Play it. Keep it close.',
     'Same song, same heart',
     'Small circle, big heart',
     'Kept close, kept yours',
     'Where your people hum along',
+    'The cozy side of chat',
   ];
   static const _linesSw = [
     'Wako, kwa upendo',
@@ -801,10 +803,33 @@ class SplashScreenState extends State<SplashScreen>
     );
   }
 
-  // "Aluta": each letter flips up out of the page, glossy, one after another.
+  // "Ozily": each letter flips up out of the page, glossy, one after another;
+  // then the logo-red dot pops onto the i.
   Widget _wordmark(ColorScheme scheme) {
-    const word = 'Aluta';
+    const word = kOzilyDotless;
     final base = scheme.primary;
+    final style = TextStyle(
+      fontFamily: 'Nunito', // the dot is placed for Nunito's own i
+      fontSize: 36,
+      height: 1.2,
+      fontWeight: FontWeight.bold,
+      color: base,
+      letterSpacing: 2,
+      shadows: [
+        Shadow(
+          color: base.withValues(alpha: 0.55),
+          blurRadius: Depth.lg,
+        ),
+      ],
+    );
+    final tp = TextPainter(
+      text: TextSpan(text: 'ı', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final dotRect = ozilyDotRect(
+        0, tp.computeDistanceToActualBaseline(TextBaseline.alphabetic), 36);
+    tp.dispose();
     return SizedBox(
       height: 46,
       child: AnimatedBuilder(
@@ -816,7 +841,7 @@ class SplashScreenState extends State<SplashScreen>
               Builder(builder: (_) {
                 final t = ((_titleAnim.value * 1.6) - i * 0.15).clamp(0.0, 1.0);
                 final e = Curves.easeOutBack.transform(t);
-                return Opacity(
+                final letter = Opacity(
                   opacity: t,
                   child: Transform(
                     alignment: Alignment.bottomCenter,
@@ -837,22 +862,28 @@ class SplashScreenState extends State<SplashScreen>
                       ).createShader(r),
                       child: Text(
                         word[i],
-                        style: TextStyle(
-                          fontSize: 36,
-                          height: 1.2,
-                          fontWeight: FontWeight.bold,
-                          color: base,
-                          letterSpacing: 2,
-                          shadows: [
-                            Shadow(
-                              color: base.withValues(alpha: 0.55),
-                              blurRadius: Depth.lg,
-                            ),
-                          ],
-                        ),
+                        style: style,
+                        textScaler: TextScaler.noScaling,
                       ),
                     ),
                   ),
+                );
+                if (i != 2) return letter;
+                // The red dot lands once the i has flipped up.
+                final d = Curves.easeOutBack.transform(
+                    ((_titleAnim.value - 0.8125) / 0.1875).clamp(0.0, 1.0));
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    letter,
+                    Positioned.fromRect(
+                      rect: dotRect,
+                      child: Transform.scale(
+                        scale: d,
+                        child: OzilyDot(size: dotRect.width),
+                      ),
+                    ),
+                  ],
                 );
               }),
           ],

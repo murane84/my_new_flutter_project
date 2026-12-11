@@ -198,6 +198,7 @@ import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../widgets/avatar_flight.dart';
 import '../widgets/song_art.dart';
+import '../widgets/ozily_wordmark.dart';
 import '../utils/keyboard.dart';
 
 part 'home/home_playback.dart'; // playback bus + per-tick value-notifiers
@@ -2389,7 +2390,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Aluta connects to its secure cloud server automatically.',
+                  'Ozily connects to its secure cloud server automatically.',
                   style: TextStyle(
                       fontSize: 11, color: scheme.onSurfaceVariant),
                 ),
@@ -2542,7 +2543,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   testing = false;
                   testResult = ok
                       ? '✅ Server found at $ip'
-                      : '❌ No Aluta server at $ip:${AppConfig.port}';
+                      : '❌ No Ozily server at $ip:${AppConfig.port}';
                 });
               },
               child: const Text('Test'),
@@ -2836,7 +2837,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       unawaited(mySessionId().then((mine) {
         if (mine != null && sids.contains(mine)) {
           SessionEvents.instance.endedBecause =
-              'This device was signed out of your Aluta';
+              'This device was signed out of your Ozily';
           SessionEvents.instance.markExpired();
         }
       }));
@@ -3013,7 +3014,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final ver = (data['version'] ?? '').toString();
       final note = (data['note'] ?? '').toString().trim();
       final line = (data['line'] ??
-              '${data['from_username'] ?? 'Your partner'} is on Aluta $ver '
+              '${data['from_username'] ?? 'Your partner'} is on Ozily $ver '
                   'and wants you there too 💞')
           .toString();
       if (!mounted) return;
@@ -3960,7 +3961,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
           } catch (e) {
             allSent = false;
             if (e is SealPeerAway) {
-              why = "someone isn't signed in to Aluta right now";
+              why = "someone isn't signed in to Ozily right now";
             }
           }
         }
@@ -5242,7 +5243,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
     friend ??= <String, dynamic>{
       'id': userId,
-      'username': 'Aluta user',
+      'username': 'Ozily user',
       'phone': number.isNotEmpty ? number : null,
       'avatar_url': null,
       'is_online': false,
@@ -5252,7 +5253,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     } else if (action == 'call') {
       _startAlutaCall(
         userId,
-        (friend['username'] ?? 'Aluta user').toString(),
+        (friend['username'] ?? 'Ozily user').toString(),
         friend['avatar_url'] as String?,
         (friend['phone'] as String?) ?? (number.isNotEmpty ? number : null),
       );
@@ -6540,7 +6541,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                     ? KeyedSubtree(
                         key: const ValueKey('net-slow'),
                         child: Tooltip(
-                          message: 'Your connection is slow — Aluta keeps '
+                          message: 'Your connection is slow — Ozily keeps '
                               'working in the background',
                           child: _netChip(scheme, null, 'Slow network'),
                         ),
@@ -7353,15 +7354,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   }
                 },
                 onDoubleTap: _openNextUnread,
-                child: Text(
-                  'Aluta',
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    letterSpacing: 1,
-                  ),
-                ),
+                // Black ink (silver in dark mode) with the logo-red dot.
+                child: const OzilyWordmark(),
               ),
             ),
             // While a song plays: a small dancing equaliser beside the name

@@ -74,10 +74,52 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
 
   /// Open a live session as host playing `path` for the partner in sync. Shared
   /// by the Listen-together button, the tune-in card, and the playlist rows.
+  Future<void> _addToTogether(String path, String? title) async {
+    final s = activeLiveSession;
+    if (s == null) return;
+    final name = _partnerFirstName;
+    Uint8List bytes;
+    try {
+      bytes = Uint8List.fromList(await readFileBytes(path));
+    } catch (_) {
+      bytes = Uint8List(0);
+    }
+    if (!mounted) return;
+    if (bytes.isEmpty) {
+      showToast(context, 'Could not read that track.', type: ToastType.error);
+      return;
+    }
+    final t = (title ?? '').trim().isNotEmpty ? title!.trim() : _songTitle(path);
+    if (s.isHost) {
+      await s.controller.addTrack(LiveTrack(bytes: bytes, title: t));
+      if (mounted) {
+        showToast(context, '“$t” is up next for you and $name',
+            type: ToastType.success);
+      }
+      return;
+    }
+    final ok = await s.controller.contributeTrack(bytes, t);
+    if (!mounted) return;
+    if (ok) {
+      showToast(context, 'Sent “$t” to $name’s queue', type: ToastType.success);
+    } else {
+      // Their session doesn't take songs from listeners: ask from inside.
+      showToast(context, '$name is choosing the songs — ask for one in the session',
+          type: ToastType.info);
+      _openTogether();
+    }
+  }
+
   Future<void> _hostSession(String path, int startPos,
       {String? titleOverride, bool gated = false}) async {
     final others = _others;
     if (others.isEmpty) return;
+    // Already listening together: the song joins what you're playing (up
+    // next) instead of starting a second session.
+    if (_togetherNow) {
+      await _addToTogether(path, titleOverride);
+      return;
+    }
     final partner = others.first;
     final partnerId = (partner['id'] as num?)?.toInt();
     final partnerName = ContactNames.instance.displayName(of: partner, registered: (partner['username'] ?? 'them').toString());
@@ -1157,7 +1199,10 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
             children: [
               Expanded(
                 child: _footerPrimary(
-                    'Listen together', Icons.play_arrow_rounded,
+                    _togetherNow ? 'Listening now' : 'Listen together',
+                    _togetherNow
+                        ? Icons.graphic_eq_rounded
+                        : Icons.play_arrow_rounded,
                     _listenTogether),
               ),
               const SizedBox(width: 10),

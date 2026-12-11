@@ -970,6 +970,17 @@ extension _HomeFriendListView on HomePageState {
     }
     final livePaused = liveId != null && steady.isPaused(liveId);
     final someoneListening = liveTrack != null && !livePaused;
+    // Already listening together with them (either of us hosting): the line
+    // says so, with Open — never a "Tune in" to what we're already in.
+    final ls = activeLiveSession;
+    final lsWith = ls == null || !ref.read(liveSessionProvider).active
+        ? null
+        : ls.isHost
+            ? ls.peerId
+            : (ls.peerId ?? ls.controller.hostUserId);
+    final togetherNow = lsWith != null &&
+        others.any((m) => (m['id'] as num?)?.toInt() == lsWith);
+    final togetherSong = togetherNow ? ls!.title.trim() : '';
     // When nobody's playing, the same line says something about the two
     // of you — so the card keeps ONE height and nothing below it moves.
     final stats = (space['stats'] as Map?) ?? const {};
@@ -1056,7 +1067,7 @@ extension _HomeFriendListView on HomePageState {
               children: [
                 _heroOverlapAvatars(
                     otherName, otherAvatar, box.maxWidth >= 340 ? 24 : 18,
-                    someoneListening),
+                    someoneListening || togetherNow),
                 SizedBox(width: box.maxWidth >= 340 ? 16 : 10),
                 Expanded(
                   child: Column(
@@ -1148,7 +1159,18 @@ extension _HomeFriendListView on HomePageState {
                                 child: c,
                               ),
                             ),
-                            child: _heroLine(
+                            child: togetherNow
+                                ? _heroLine(
+                                    key: ValueKey('together-$togetherSong'),
+                                    playing: true,
+                                    paused: false,
+                                    text: togetherSong.isEmpty
+                                        ? 'Listening together now'
+                                        : 'Together · $togetherSong',
+                                    onTuneIn: _openMyRoom,
+                                    tuneInLabel: 'Open',
+                                  )
+                                : _heroLine(
                               key: ValueKey(liveTrack == null
                                   ? 'calm'
                                   : '${livePaused ? 'p' : 'l'}-$liveLine'),
@@ -1198,6 +1220,7 @@ extension _HomeFriendListView on HomePageState {
     required bool paused,
     required String text,
     VoidCallback? onTuneIn,
+    String tuneInLabel = 'Tune in',
   }) {
     const style = TextStyle(
       color: Colors.white,
@@ -1234,7 +1257,7 @@ extension _HomeFriendListView on HomePageState {
             onTap: onTuneIn,
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              child: Text('Tune in',
+              child: Text(tuneInLabel,
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 11,

@@ -22,7 +22,7 @@ import 'home_page.dart'
 import 'live_session_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderSubscription;
 import '../state/playback_state.dart' show LiveSession, liveSessionProvider, providerContainer;
-import '../services/live_session_service.dart' show activeLiveSession;
+import '../services/live_session_service.dart' show LiveTrack, activeLiveSession;
 import 'token_helper.dart' show getToken, mediaAuthHeaders;
 import '../services/now_playing_presence.dart';
 import '../services/steady_listening.dart';
@@ -1029,6 +1029,11 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   /// the partner gets the "listen together" invite. Plays the bond a song in
   /// sync, exactly as the button promises.
   Future<void> _listenTogether({bool skipGate = false}) async {
+    // Already listening together: every "Listen together" goes back in.
+    if (_togetherNow) {
+      _openTogether();
+      return;
+    }
     if (_others.isEmpty) {
       showToast(context, 'This space has no one to listen with yet.',
           type: ToastType.info);

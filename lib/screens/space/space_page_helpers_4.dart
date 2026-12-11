@@ -116,9 +116,11 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                   icon: const Icon(Icons.headphones_rounded, size: 16),
                   // Always one line — shrinks a touch on big text instead of
                   // wrapping into two rows.
-                  label: const FittedBox(
+                  label: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Listen together', maxLines: 1)),
+                      child: Text(
+                          _togetherNow ? 'Listening now' : 'Listen together',
+                          maxLines: 1)),
                   style: OutlinedButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       minimumSize: const Size(0, 44),
@@ -518,7 +520,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                   onPressed: id == null ? null : () => _editTrackMemo(t),
                 ),
                 Tooltip(
-                  message: 'Listen together',
+                  message: _togetherNow ? 'Play next, together' : 'Listen together',
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => _playCrateTrack(t),

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Ozilane" "\0"
-            VALUE "FileDescription", "Aluta — Music & Chat" "\0"
+            VALUE "FileDescription", "Ozily — Music & Chat" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Aluta" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Ozilane. All rights reserved." "\0"
             VALUE "OriginalFilename", "Aluta.exe" "\0"
-            VALUE "ProductName", "Aluta" "\0"
+            VALUE "ProductName", "Ozily" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

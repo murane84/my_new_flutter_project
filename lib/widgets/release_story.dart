@@ -94,7 +94,7 @@ class _ReleaseStory extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Aluta $version · Mapya',
+              Text('Ozily $version · Mapya',
                   style: TextStyle(
                       color: scheme.primary,
                       fontSize: 12,

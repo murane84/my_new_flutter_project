@@ -45,7 +45,7 @@ extension _ChatMorning on _ChatPageState {
               leading: const Text('🌅', style: TextStyle(fontSize: 22)),
               title: Text('Deliver at $first\'s morning'),
               subtitle: Text(
-                  'Arrives when $first opens Aluta after 5 AM their time — '
+                  'Arrives when $first opens Ozily after 5 AM their time — '
                   'no buzz in the night'),
               onTap: () {
                 Navigator.pop(ctx);

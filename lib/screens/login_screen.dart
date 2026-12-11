@@ -273,7 +273,7 @@ class LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 7),
                     Text(
                       'Sign in with your fingerprint, face or device PIN — and '
-                      'keep Aluta locked when you reopen it.',
+                      'keep Ozily locked when you reopen it.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                           fontSize: 13,
@@ -365,7 +365,7 @@ class LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _biometricLogin() async {
-    final ok = await BiometricService.instance.authenticate('Sign in to Aluta');
+    final ok = await BiometricService.instance.authenticate('Sign in to Ozily');
     if (!ok || !mounted) return;
     setState(() => _isLoading = true);
     final refreshed = await ApiService().refreshAccessToken();

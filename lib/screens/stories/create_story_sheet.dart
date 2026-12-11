@@ -127,12 +127,13 @@ Future<void> showCreateStorySheet(
 
   if (choice == 'music') {
     // Auto-capture whatever is playing right now (the handler's placeholder is
-    // 'Aluta' when nothing real is loaded → treat that as empty).
+    // 'Ozily' — 'Aluta' before the rename — when nothing real is loaded →
+    // treat that as empty).
     final mi = audioHandler?.mediaItem.value;
     var t = (mi?.title ?? '').trim();
     var a = (mi?.artist ?? '').trim();
-    if (t == 'Aluta') t = '';
-    if (a == 'Aluta') a = '';
+    if (t == 'Aluta' || t == 'Ozily') t = '';
+    if (a == 'Aluta' || a == 'Ozily') a = '';
     await Navigator.push(
       context,
       MaterialPageRoute(

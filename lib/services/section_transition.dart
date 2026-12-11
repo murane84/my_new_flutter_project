@@ -34,7 +34,7 @@ extension SectionTransitionInfo on SectionTransitionStyle {
         SectionTransitionStyle.depth => 'Sinks back, the next rises in front',
         SectionTransitionStyle.ripple => 'Spreads out from the button you tap',
         SectionTransitionStyle.wave =>
-          'A sound-wave edge sweeps it in — Aluta default',
+          'A sound-wave edge sweeps it in — Ozily default',
         SectionTransitionStyle.fade => 'Simplest — a soft fade',
         SectionTransitionStyle.equaliser => 'Rises in like equaliser bars',
         SectionTransitionStyle.heartbeat =>

@@ -40,7 +40,7 @@ class BackupScreen extends StatefulWidget {
         builder: (d) => AlertDialog(
           icon: const Icon(Icons.cloud_download_rounded),
           title: const Text('Bring your chats back?'),
-          content: const Text('You have a backup on Aluta’s server. Your '
+          content: const Text('You have a backup on Ozily’s server. Your '
               'recovery key restores your chats, Our Space and encrypted '
               'messages on this phone.'),
           actions: [
@@ -102,7 +102,7 @@ class _BackupScreenState extends State<BackupScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Only this key opens your server backup — Aluta '
+              const Text('Only this key opens your server backup — Ozily '
                   'can’t. Write it down or keep it in a safe place, away '
                   'from this phone.'),
               const SizedBox(height: 12),
@@ -275,7 +275,7 @@ class _BackupScreenState extends State<BackupScreen> {
             Icon(Icons.cloud_done_rounded, color: scheme.primary),
             const SizedBox(width: 10),
             const Expanded(
-              child: Text('Backup on Aluta’s server',
+              child: Text('Backup on Ozily’s server',
                   style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ]),
@@ -376,7 +376,7 @@ class _BackupScreenState extends State<BackupScreen> {
         // unreliable on Windows). file_picker writes the bytes to the chosen
         // location itself, so there's no manual file write here.
         final saved = await FilePicker.saveFile(
-          dialogTitle: 'Save your Aluta backup',
+          dialogTitle: 'Save your Ozily backup',
           fileName: name,
           bytes: bytes,
         );
@@ -391,7 +391,7 @@ class _BackupScreenState extends State<BackupScreen> {
         final f = File('${dir.path}/$name');
         await f.writeAsString(content);
         await SharePlus.instance.share(
-          ShareParams(files: [XFile(f.path)], subject: 'Aluta backup'),
+          ShareParams(files: [XFile(f.path)], subject: 'Ozily backup'),
         );
         _toast('Backup ready — save it somewhere safe', ToastType.success);
       }

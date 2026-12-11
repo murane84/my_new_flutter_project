@@ -139,10 +139,10 @@ class _CallReliabilityScreenState extends State<CallReliabilityScreen>
                   padding: const EdgeInsets.all(16),
                   children: [
                     Text(
-                      'For Aluta calls to ring and wake your phone even when '
+                      'For Ozily calls to ring and wake your phone even when '
                       'the app is closed, enable all three below. Some phones '
                       '(Xiaomi, Oppo, Tecno, Infinix, Samsung…) also need '
-                      'Aluta added to "Autostart" in their own settings.',
+                      'Ozily added to "Autostart" in their own settings.',
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
@@ -151,7 +151,7 @@ class _CallReliabilityScreenState extends State<CallReliabilityScreen>
                       icon: Icons.notifications_active_rounded,
                       title: 'Notifications',
                       subtitle:
-                          'Allow Aluta to show call and message notifications.',
+                          'Allow Ozily to show call and message notifications.',
                       ok: _notifs,
                       onFix: _fixNotifications,
                       onManage: () => openAppSettings(),
@@ -186,7 +186,7 @@ class _CallReliabilityScreenState extends State<CallReliabilityScreen>
                       Text(
                         'Your phone (${_manufacturer.isEmpty ? 'this brand' : _manufacturer}) '
                         'needs two extra toggles turned on by hand for calls to '
-                        'ring when Aluta is closed:',
+                        'ring when Ozily is closed:',
                         style: TextStyle(
                             color: scheme.onSurfaceVariant, fontSize: 12.5),
                       ),
@@ -196,8 +196,8 @@ class _CallReliabilityScreenState extends State<CallReliabilityScreen>
                         icon: Icons.rocket_launch_rounded,
                         title: 'Autostart',
                         subtitle:
-                            'Let Aluta start on its own so a call can wake it. '
-                            'Opens your phone’s Autostart list — find Aluta '
+                            'Let Ozily start on its own so a call can wake it. '
+                            'Opens your phone’s Autostart list — find Ozily '
                             'and turn it ON.',
                         onOpen: openAutostartSettings,
                       ),
@@ -206,7 +206,7 @@ class _CallReliabilityScreenState extends State<CallReliabilityScreen>
                         icon: Icons.open_in_new_rounded,
                         title: 'Show over lock screen / pop-up',
                         subtitle:
-                            'Allow Aluta to display over the lock screen while in '
+                            'Allow Ozily to display over the lock screen while in '
                             'the background. Opens the permission screen — enable '
                             '“Display pop-up windows while running in the '
                             'background” (and “Show on lock screen”).',

@@ -153,7 +153,7 @@ class _AdminOverviewState extends State<AdminOverview> {
             },
             subtitle: _loadedAt == null
                 ? switch (widget.view) {
-                    AdminMetricsView.overview => 'How Aluta is doing',
+                    AdminMetricsView.overview => 'How Ozily is doing',
                     AdminMetricsView.usage =>
                       'Platforms, app versions and daily activity',
                     AdminMetricsView.system => 'Server health and call relay',
@@ -445,7 +445,7 @@ class _AdminOverviewState extends State<AdminOverview> {
             text: reporting == 0
                 ? 'iPhone signal: no data yet.'
                 : 'iPhone signal: $iphone of $reporting people '
-                    '(${(100 * iphone / reporting).round()}%) use Aluta from '
+                    '(${(100 * iphone / reporting).round()}%) use Ozily from '
                     'an iPhone or iPad — the number that decides when a native '
                     'iOS app is worth it.',
           ),

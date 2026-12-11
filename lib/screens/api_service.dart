@@ -1847,7 +1847,7 @@ class ApiService {
           _logger.w('Seal failed: $e');
           if (e is SealPeerAway) {
             lastSendRefusal =
-                "They aren't signed in to Aluta right now — try again later";
+                "They aren't signed in to Ozily right now — try again later";
           }
           return null;
         }
@@ -3280,7 +3280,7 @@ class ApiService {
       return (
         ok: false,
         retry: true,
-        msg: 'Aluta is busy right now — try again in a moment'
+        msg: 'Ozily is busy right now — try again in a moment'
       );
     } on TimeoutException {
       return (
@@ -3293,7 +3293,7 @@ class ApiService {
       return (
         ok: false,
         retry: true,
-        msg: "Couldn't reach Aluta — check your internet"
+        msg: "Couldn't reach Ozily — check your internet"
       );
     }
   }
@@ -3549,7 +3549,7 @@ class ApiService {
       return (ok: false, msg: detail ?? 'Couldn’t send it — try again');
     } catch (e) {
       _logger.w('sendUpdateNudge failed: $e');
-      return (ok: false, msg: "Couldn't reach Aluta — check your internet");
+      return (ok: false, msg: "Couldn't reach Ozily — check your internet");
     }
   }
 

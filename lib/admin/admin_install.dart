@@ -178,7 +178,7 @@ class AdminInstallCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Install Aluta Admin',
+                    Text('Install Ozily Admin',
                         style: TextStyle(
                             color: text,
                             fontWeight: FontWeight.w700,
@@ -206,7 +206,7 @@ class AdminInstallCard extends StatelessWidget {
                   onPressed: () async {
                     final ok = await AdminInstall.instance.install();
                     if (ok && context.mounted) {
-                      adminToast(context, 'Installed — find Aluta Admin on '
+                      adminToast(context, 'Installed — find Ozily Admin on '
                           'your home screen');
                     }
                   },

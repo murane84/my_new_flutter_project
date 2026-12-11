@@ -587,7 +587,13 @@ extension _ChatPollsAdmin on _ChatPageState {
     final seen = <String>{};
     void add(String who, String title) {
       final t = title.trim();
-      if (t.isEmpty || t == 'Aluta' || !seen.add(t.toLowerCase())) return;
+      // 'Aluta' / 'Ozily': a member's player with nothing real loaded.
+      if (t.isEmpty ||
+          t == 'Aluta' ||
+          t == 'Ozily' ||
+          !seen.add(t.toLowerCase())) {
+        return;
+      }
       out.add((who: who, title: t));
     }
 

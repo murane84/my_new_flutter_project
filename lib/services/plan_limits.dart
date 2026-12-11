@@ -47,7 +47,7 @@ class PlanLimits {
       : 'max $fileMb MB · $nextLevelName sends bigger files';
 
   String get nextLevelName => switch (level) {
-        'free' => 'Aluta Together',
+        'free' => 'Ozily Together',
         'together' => 'Together Plus',
         _ => '',
       };

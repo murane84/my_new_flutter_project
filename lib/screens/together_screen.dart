@@ -164,7 +164,7 @@ class _TogetherScreenState extends State<TogetherScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AppPopupShell(
-      title: 'Aluta plans',
+      title: 'Ozily plans',
       icon: Icons.workspace_premium_rounded,
       edgeToEdge: true,
       builder: (context, isWide) => RefreshIndicator(
@@ -188,7 +188,7 @@ class _TogetherScreenState extends State<TogetherScreen> {
             Center(
               child: Text(
                 'Pay with ${_pay['pay_network'] ?? 'M-Pesa'} · confirmed by '
-                'the Aluta team · nothing is ever deleted when a plan ends',
+                'the Ozily team · nothing is ever deleted when a plan ends',
                 textAlign: TextAlign.center,
                 style:
                     TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
@@ -677,7 +677,7 @@ class _PaySheetState extends State<_PaySheet> {
                   ),
                   child: Text(
                       'Test mode — no real money moves. Type any code '
-                      '(e.g. TEST123456) to try it; the Aluta team confirms '
+                      '(e.g. TEST123456) to try it; the Ozily team confirms '
                       'it like a real one.',
                       style: TextStyle(fontSize: 12.5, color: scheme.onSurface)),
                 ),
@@ -763,7 +763,7 @@ class _PaySheetState extends State<_PaySheet> {
               ),
               const SizedBox(height: 8),
               Text(
-                'The Aluta team checks the payment and switches it on — '
+                'The Ozily team checks the payment and switches it on — '
                 'you’ll get a notification. Paying early adds on to the time '
                 'you already have.',
                 textAlign: TextAlign.center,

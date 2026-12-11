@@ -41,8 +41,8 @@ class _MembershipCardState extends State<MembershipCard> {
       return;
     }
     await SharePlus.instance.share(ShareParams(
-      subject: 'Join me on Aluta',
-      text: 'Join me on Aluta — your people, close. 💞\n'
+      subject: 'Join me on Ozily',
+      text: 'Join me on Ozily — your people, close. 💞\n'
           'Get it: https://aluta.ozilane.com/download\n'
           'My invite code: $code',
     ));
@@ -93,7 +93,7 @@ class _MembershipCardState extends State<MembershipCard> {
               Icon(Icons.science_rounded, size: 15, color: scheme.primary),
               const SizedBox(width: 6),
               Expanded(
-                child: Text('Beta circle · new Aluta reaches you first',
+                child: Text('Beta circle · new Ozily reaches you first',
                     style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,

@@ -175,7 +175,7 @@ class _FreeMusicPanelState extends State<FreeMusicPanel> {
     if (_progress.containsKey(id) || _done.contains(id)) return;
     if (kIsWeb) {
       showToast(context,
-          'Downloading songs works in the Aluta app on your phone or computer',
+          'Downloading songs works in the Ozily app on your phone or computer',
           type: ToastType.info);
       return;
     }

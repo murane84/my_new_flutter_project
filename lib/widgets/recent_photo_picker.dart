@@ -151,7 +151,7 @@ class _RecentPhotoSheetState extends State<_RecentPhotoSheet> {
       if (widget.canView)
         _chip(scheme, Icons.zoom_out_map_rounded, 'View photo', 'view'),
       if (widget.alutaPictures)
-        _chip(scheme, Icons.auto_awesome_rounded, 'Aluta pictures', 'aluta'),
+        _chip(scheme, Icons.auto_awesome_rounded, 'Ozily pictures', 'aluta'),
       _chip(scheme, Icons.folder_open_rounded,
           _hasDeviceGallery ? 'Files' : 'Upload a photo', 'files'),
     ];

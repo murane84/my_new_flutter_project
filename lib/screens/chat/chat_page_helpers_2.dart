@@ -81,7 +81,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
       peerId: widget.friendId,
       peerName: widget.friendName,
       peerAvatar: _friendAvatar,
-      myName: _myName.isNotEmpty ? _myName : 'Aluta user',
+      myName: _myName.isNotEmpty ? _myName : 'Ozily user',
       myAvatar: _myAvatar,
       fallbackPhone: _friendPhone,
     );
@@ -988,7 +988,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
           showToast(
               context,
               e is SealPeerAway
-                  ? "They aren't signed in to Aluta right now — try again later"
+                  ? "They aren't signed in to Ozily right now — try again later"
                   : 'Upload failed — tap the ! to retry',
               type: ToastType.error);
         }

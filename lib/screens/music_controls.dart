@@ -2802,7 +2802,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     // failing. (Reading `_isMobile` here would touch dart:io's Platform, which
     // throws on web — this guard also sidesteps that.)
     if (kIsWeb) {
-      _snack('Playlists use the music saved on your device — open Aluta on your '
+      _snack('Playlists use the music saved on your device — open Ozily on your '
           'phone or desktop app to build and play your library.');
       return;
     }
@@ -2961,7 +2961,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     if (!Platform.isAndroid || _equalizer == null) {
       showToast(
         context,
-        'The equalizer works on the Android app — install Aluta on an Android device to use it.',
+        'The equalizer works on the Android app — install Ozily on an Android device to use it.',
         type: ToastType.info,
         duration: const Duration(seconds: 3),
       );

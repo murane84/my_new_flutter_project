@@ -69,7 +69,7 @@ const _tools = [
       Color(0xFF2979FF),
       'Tidy the database',
       'Lets Postgres reuse the space freed by the clean-ups (VACUUM ANALYZE of '
-          'the biggest tables). Safe while Aluta runs.',
+          'the biggest tables). Safe while Ozily runs.',
       'Tidy now',
       'tables'),
 ];

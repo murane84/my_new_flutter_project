@@ -254,7 +254,7 @@ class AppUpdater {
   void _webToast(BuildContext context, String version) {
     showToast(
       context,
-      version.isEmpty ? '✨ A new Aluta is ready' : '✨ Aluta $version is ready',
+      version.isEmpty ? '✨ A new Ozily is ready' : '✨ Ozily $version is ready',
       type: ToastType.info,
       duration: const Duration(seconds: 14),
       detail: 'Reload to get the new version — your chats stay',
@@ -280,7 +280,7 @@ class AppUpdater {
       if (_webBuilt > 0 && live > _webBuilt) {
         _webToast(context, ver);
       } else if (manual) {
-        showToast(context, 'You have the latest Aluta ($ver) 💞',
+        showToast(context, 'You have the latest Ozily ($ver) 💞',
             type: ToastType.success);
       }
     } catch (_) {
@@ -391,7 +391,7 @@ class AppUpdater {
         if (manual) {
           final v = (await PackageInfo.fromPlatform()).version;
           if (!context.mounted) return;
-          showToast(context, 'You have the latest Aluta ($v) 💞',
+          showToast(context, 'You have the latest Ozily ($v) 💞',
               type: ToastType.success);
         }
         return;
@@ -447,7 +447,7 @@ class AppUpdater {
 
     showToast(
       context,
-      '✨ Aluta ${rel['version']} is ready',
+      '✨ Ozily ${rel['version']} is ready',
       type: ToastType.info,
       duration: const Duration(seconds: 12),
       detail: ready
@@ -583,7 +583,7 @@ class AppUpdater {
     Haptics.lightImpact();
     showToast(
       c,
-      '✨ Aluta ${rel['version']} is downloaded',
+      '✨ Ozily ${rel['version']} is downloaded',
       type: ToastType.success,
       duration: const Duration(seconds: 14),
       detail: 'Got it on Wi-Fi — tap to install',
@@ -951,7 +951,7 @@ class AppUpdater {
         }
       }
       if (!st.isGranted) {
-        return 'Allow Aluta to install apps, then tap Update again';
+        return 'Allow Ozily to install apps, then tap Update again';
       }
     } catch (_) {/* can't tell: let the opener try */}
     String why;
@@ -961,7 +961,7 @@ class AppUpdater {
           .timeout(const Duration(seconds: 20));
       if (r.type == ResultType.done) return null;
       if (r.type == ResultType.permissionDenied) {
-        return 'Allow Aluta to install apps, then tap Update again';
+        return 'Allow Ozily to install apps, then tap Update again';
       }
       why = '${r.type.name}${r.message.isEmpty ? '' : ': ${r.message}'}';
     } on TimeoutException {
@@ -1285,7 +1285,7 @@ class _UpdateCardState extends State<_UpdateCard> {
                                 letterSpacing: 0.8)),
                       ),
                       const SizedBox(height: 6),
-                      Text('Aluta ${rel['version']}',
+                      Text('Ozily ${rel['version']}',
                           style: const TextStyle(
                               color: Colors.white,
                               fontSize: 22,
@@ -1455,7 +1455,7 @@ class _UpdateCardState extends State<_UpdateCard> {
                 Icons.sd_storage_rounded,
                 Text(
                     'Your phone is nearly full — free up about $_short MB '
-                    'so Aluta can update',
+                    'so Ozily can update',
                     style: TextStyle(fontSize: 12.5, color: scheme.onSurface)),
                 tint: const Color(0xFFEF6C00),
                 action: TextButton(
@@ -1466,8 +1466,8 @@ class _UpdateCardState extends State<_UpdateCard> {
               note(
                 Icons.folder_zip_rounded,
                 Text(
-                    'It downloads in your browser — close Aluta, unzip it over '
-                    'your Aluta folder and open it again.',
+                    'It downloads in your browser — close Ozily, unzip it over '
+                    'your Ozily folder and open it again.',
                     style: TextStyle(fontSize: 12.5, color: scheme.onSurface)),
                 action: IconButton(
                   tooltip: 'Download page (with install steps)',

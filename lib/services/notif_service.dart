@@ -178,7 +178,7 @@ Future<void> _showPersonSummary(
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channel,
-          _channelNames[channel] ?? 'Aluta',
+          _channelNames[channel] ?? 'Ozily',
           icon: '@mipmap/launcher_icon',
           groupKey: personGroupKey(personKey),
           setAsGroupSummary: true,
@@ -194,7 +194,7 @@ const Map<String, String> _channelNames = {
   alutaListenChannel: 'Listen Together',
   alutaSpaceChannel: 'Our Space',
   alutaReactionChannel: 'Reactions',
-  alutaTeamChannel: 'Aluta team',
+  alutaTeamChannel: 'Ozily team',
   alutaWalletChannel: 'Our Wallet Diary',
 };
 
@@ -235,7 +235,7 @@ Future<void> showAlutaNotification({
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channel,
-          _channelNames[channel] ?? 'Aluta',
+          _channelNames[channel] ?? 'Ozily',
           importance: hush ? Importance.low : Importance.high,
           priority: hush ? Priority.low : Priority.high,
           silent: hush,
@@ -490,7 +490,7 @@ Future<void> _sendInlineReply(Map<String, dynamic> p, String? input) async {
     } else {
       await _fln.show(
         id: notifId,
-        title: (p['group_title'] ?? p['sender_name'] ?? 'Aluta').toString(),
+        title: (p['group_title'] ?? p['sender_name'] ?? 'Ozily').toString(),
         body: "Couldn't send your reply — tap to open the chat",
         payload: jsonEncode(p),
         notificationDetails: const NotificationDetails(
@@ -681,7 +681,7 @@ Future<void> initNotifications() async {
           'Moments, dedications and notes from your partner', Importance.high),
       (alutaReactionChannel, 'Reactions',
           'Emoji reactions to your messages', Importance.defaultImportance),
-      (alutaTeamChannel, 'Aluta team',
+      (alutaTeamChannel, 'Ozily team',
           'Replies to your feedback and help requests',
           Importance.defaultImportance),
       (alutaWalletChannel, 'Our Wallet Diary',
@@ -1110,8 +1110,8 @@ Future<void> showCallNotification({
     _webNotify(
         isGroup ? '📞 $caller' : '📞 $caller is calling',
         isGroup
-            ? 'Group call on Aluta — tap to answer'
-            : 'Aluta call — tap to answer',
+            ? 'Group call on Ozily — tap to answer'
+            : 'Ozily call — tap to answer',
         tag: 'aluta-call');
     return;
   }

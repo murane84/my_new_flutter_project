@@ -427,7 +427,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
             line(Icons.verified_user_rounded, 'Security',
                 '${u['two_factor'] == true ? '2-step on' : '2-step off'} · '
                 '${u['ozilane_key'] == true ? 'Ozilane Key linked' : 'no Ozilane Key'}'),
-            line(Icons.system_update_rounded, 'Aluta',
+            line(Icons.system_update_rounded, 'Ozily',
                 app == null ? '—' : '${app['version']} · ${app['slot']}'),
             line(Icons.science_rounded, 'Beta circle',
                 u['beta'] == true ? 'In — gets builds first' : 'No'),

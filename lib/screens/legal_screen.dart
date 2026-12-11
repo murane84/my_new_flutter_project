@@ -46,7 +46,7 @@ class _LegalDoc {
 const List<_LegalDoc> _kLegalDocs = [
   _LegalDoc('Privacy', 'Privacy Policy', Icons.privacy_tip_rounded, _privacy),
   _LegalDoc('Terms', 'Terms of Service', Icons.description_rounded, _terms),
-  _LegalDoc('About', 'About Aluta', Icons.info_rounded, _about),
+  _LegalDoc('About', 'About Ozily', Icons.info_rounded, _about),
 ];
 
 /// Presents the hub as a FULL PAGE below the app header, with a genie open/close
@@ -407,7 +407,7 @@ class _VersionCardState extends State<_VersionCard> {
 
   Future<void> _copy(PackageInfo info) async {
     await Clipboard.setData(ClipboardData(
-        text: 'Aluta ${info.version}+${_build(info)} · ${_platformLabel()}'));
+        text: 'Ozily ${info.version}+${_build(info)} · ${_platformLabel()}'));
     if (!mounted) return;
     setState(() => _copied = true);
     await Future<void>.delayed(const Duration(seconds: 2));
@@ -453,7 +453,7 @@ class _VersionCardState extends State<_VersionCard> {
                       children: [
                         Row(
                           children: [
-                            Text('Aluta',
+                            Text('Ozily',
                                 style: TextStyle(
                                     fontSize: 16.5,
                                     fontWeight: FontWeight.w800,
@@ -636,10 +636,10 @@ List<Widget> _legalBody(BuildContext context, String raw) {
 // Mirrors the hosted /privacy, /terms and /about pages. When these change (and
 // the backend CURRENT_POLICY_VERSION is bumped), update this content too.
 const String _privacy = '''
-Aluta — Privacy Policy
+Ozily — Privacy Policy
 Development / Beta build · Last updated: 8 December 2026
 
-Aluta is an app in active development, provided for early testing. Features and
+Ozily is an app in active development, provided for early testing. Features and
 data practices change frequently, and it is not yet intended for public
 production use. This Policy describes how the current build handles your
 information. It is a good-faith draft by the developer, not legal advice.
@@ -651,7 +651,7 @@ information. It is a good-faith draft by the developer, not legal advice.
 - Invitations: if you joined with a friend's invite, which member invited you
   (shown only to the two of you as "brought you here"), and the invite codes you
   create — anyone you give a code to sees your first name before joining. Your
-  member number is your place in the order Aluta accounts were created. If you
+  member number is your place in the order Ozily accounts were created. If you
   join the waiting list, the email or phone number you give, used only to tell you
   when you can join.
 - Your phone number belongs to your email: each number an account uses is kept with
@@ -683,7 +683,7 @@ information. It is a good-faith draft by the developer, not legal advice.
 - Stories: the ephemeral photo, video, text or "now playing" Stories you post and
   a list of which friends viewed them. Stories expire about 24 hours after posting.
 - Shared Spaces and diary ("Our Space"): when you and another person pin a bond,
-  Aluta creates a private Space that the two of you both see. Nothing about a
+  Ozily creates a private Space that the two of you both see. Nothing about a
   bond (the Space, partner marks or bond notifications) starts until the other
   person accepts your bond request. It can hold a shared
   playlist, "pinned moments" (with reactions), your shared listening history, and
@@ -716,10 +716,10 @@ information. It is a good-faith draft by the developer, not legal advice.
   copies it cannot read. To run it, the server sees who is in each wallet, who
   added an entry and when, which member an entry names and whether they
   confirmed it, and requests to join with their yes / no answers. Everyone in a
-  wallet sees all its entries. Aluta only keeps records; it never holds, sends or
+  wallet sees all its entries. Ozily only keeps records; it never holds, sends or
   moves money.
 - Wallet Diary reading: receipts, statements and money messages are read on your
-  device (on Android and Windows a PDF's own text by software inside Aluta, a
+  device (on Android and Windows a PDF's own text by software inside Ozily, a
   picture by your device's own text recognition) and never uploaded. If you choose
   Send format or Report this layout for one it can't read, we get its layout only —
   every name, number, amount and date replaced on your phone, shown to you first.
@@ -737,11 +737,11 @@ information. It is a good-faith draft by the developer, not legal advice.
   a few people report is taken down until our team checks it. The evening reminder,
   if you turn it on, is set on your device.
 - Contacts (only with your permission): to help you find friends, the app can
-  read your address book and check which numbers belong to Aluta users; your saved
+  read your address book and check which numbers belong to Ozily users; your saved
   contact names may be backed up privately so they show on your other devices.
 - Device and technical data: a push-notification token (Firebase Cloud Messaging)
   to wake your device for messages and calls, on-device reminder notifications
-  that Aluta schedules locally for the plans you pin in a Space (these stay on
+  that Ozily schedules locally for the plans you pin in a Space (these stay on
   your device), information about linked devices so you can sign them out, the
   app version, platform and device model each device reports (so we can announce
   updates, support older devices and keep the service healthy), and
@@ -760,7 +760,7 @@ information. It is a good-faith draft by the developer, not legal advice.
   "Listen Together" session audio is streamed between participants (relayed for
   sync). "Identify a song" sends a short audio sample to a third-party service.
 - Biometric unlock (fingerprint/face) is handled entirely by your device's
-  operating system. Aluta never receives or stores your biometric data.
+  operating system. Ozily never receives or stores your biometric data.
 
 3. How we use your information
 We use your information only to operate the app: to authenticate you, deliver
@@ -771,7 +771,7 @@ diagnose crashes. We do NOT
 sell your personal data or use your messages for advertising.
 
 4. Third-party services
-Aluta relies on a few third parties, and using those features shares limited data
+Ozily relies on a few third parties, and using those features shares limited data
 with them under their own policies:
 - Google Firebase (Cloud Messaging) — push notifications.
 - GIPHY — GIF and sticker search.
@@ -783,7 +783,7 @@ with them under their own policies:
 - Ozilane Key (auth.ozilane.com) — optional phone approvals for sign-in and
   password recovery, if you link it. It receives an anonymous id, never your
   name, email or phone number.
-- TURN/STUN relays — Aluta's own TURN relay (turn.ozilane.com) and public STUN
+- TURN/STUN relays — Ozily's own TURN relay (turn.ozilane.com) and public STUN
   servers such as Google's — connecting calls behind firewalls/NAT.
 
 We also share content with other users as an inherent part of the product — the
@@ -818,7 +818,7 @@ hearts and statuses) and Listen Together chat are locked on your device and can 
 read only on the devices of the people they're for — not by our server. Private
 keys never leave your devices; linking a computer by QR sends your history locked
 for that computer only; once a chat has been encrypted on your device it never
-falls back to plain text (a friend still on an older Aluta, with no keys, gets
+falls back to plain text (a friend still on an older Ozily, with no keys, gets
 plain text until they update). Photos, videos, voice notes, files of any size and
 songs (with their titles) are locked on your phone before they're sent, with their
 captions and names — and so is anything inside a secret heart. A backup you keep on our server (optional) is locked on your phone with a
@@ -842,18 +842,18 @@ that two are the same emoji, never which. The server still sees Our Playlist's s
 titles, and who you talk to and when, so it can deliver messages.
 
 7. Children
-Aluta is not directed to children. You must be at least the age of digital
+Ozily is not directed to children. You must be at least the age of digital
 consent in your country (and at least 13) to use it. We do not knowingly collect
 data from children below that age; if you believe a child has provided us data,
 contact us and we will remove it.
 
 8. International use
-Aluta is operated from Tanzania and your information may be processed on servers
+Ozily is operated from Tanzania and your information may be processed on servers
 in other countries where our infrastructure or providers operate. By using the
 app you consent to such processing where permitted by law.
 
 9. Changes to this Policy
-Because Aluta is evolving quickly, we may update this Policy. Material changes are
+Because Ozily is evolving quickly, we may update this Policy. Material changes are
 reflected by updating the date shown above and, where appropriate, an in-app
 notice.
 
@@ -863,13 +863,13 @@ For any privacy questions or requests, use Help & feedback in the app menu
 ''';
 
 const String _terms = '''
-Aluta — Terms of Service
+Ozily — Terms of Service
 Development / Beta build · Last updated: 26 November 2026
 
-Aluta is in active development, provided for early testing. Features change
+Ozily is in active development, provided for early testing. Features change
 frequently, data may be reset, and the service may be unavailable or contain
 bugs. These Terms are a good-faith draft by the developer, not legal advice. By
-using Aluta you agree to these Terms; if you do not agree, please do not use it.
+using Ozily you agree to these Terms; if you do not agree, please do not use it.
 
 1. Beta status and no warranty
 The Service is a pre-release, development build offered "as is" and "as
@@ -890,7 +890,7 @@ keeping your password and linked-device sessions secure. Tell us promptly if you
 believe your account has been compromised, and do not impersonate others.
 
 3. Acceptable use
-You agree not to use Aluta to: break the law or infringe anyone's rights; send
+You agree not to use Ozily to: break the law or infringe anyone's rights; send
 spam, scams or malware; harass, threaten or abuse others, or post hateful,
 violent or sexually exploitative content — especially anything that sexualises or
 endangers children; share content you do not have the right to share; hack,
@@ -908,7 +908,7 @@ licence ends when the content is deleted, subject to normal backups. We do not u
 your content for advertising and do not sell it.
 
 5. Music and third-party content
-Aluta plays music that already exists on your device and lets you share "now
+Ozily plays music that already exists on your device and lets you share "now
 playing" moments and listen together. You are responsible for having the rights
 to any music or media you play, share or stream. Song-recognition, GIF/sticker
 search and similar features rely on third-party providers and are offered "as is".
@@ -931,21 +931,21 @@ those features is also subject to those providers' terms and privacy policies.
 
 8. Limitation of liability
 To the fullest extent permitted by law, and given that the Service is a free
-development build, Aluta is not liable for any indirect, incidental, special or
+development build, Ozily is not liable for any indirect, incidental, special or
 consequential damages, or for any loss of data, profits or goodwill, arising from
 your use of (or inability to use) the Service.
 
 9. Suspension and termination
-You may stop using Aluta at any time and delete your account from the Profile
+You may stop using Ozily at any time and delete your account from the Profile
 page. We may suspend or terminate access if you breach these Terms, to protect
 users or the Service, or because we are winding down a development build.
 
 10. Updates and app versions
-Aluta is not yet in an app store. Android builds are shared directly as an APK,
-so only install Aluta from official sources (the in-app update notice or
+Ozily is not yet in an app store. Android builds are shared directly as an APK,
+so only install Ozily from official sources (the in-app update notice or
 Ozilane's own links). When a new version is released, the app tells you and
 reminds you every few hours until you update. Older versions may lose features
-or stop working as the Service changes, so please keep Aluta up to date.
+or stop working as the Service changes, so please keep Ozily up to date.
 
 11. Governing law
 These Terms are governed by the laws of the United Republic of Tanzania, and
@@ -959,10 +959,10 @@ Help & feedback in the app ("Get help"), or email support@ozilane.com.
 ''';
 
 const String _about = '''
-About Aluta
+About Ozily
 Development / Beta build · Last updated: 26 November 2026
 
-Aluta is a social app that brings your conversations and your music into one
+Ozily is a social app that brings your conversations and your music into one
 place — private and group chat, voice and group calls, ephemeral Stories, a
 built-in music player with a shared "Listen Together" mode, and private
 two-person Spaces with a shared diary. It runs on Android, Windows desktop and
@@ -985,7 +985,7 @@ the web.
 - Our Space and Our Diary: pin a bond with someone to open a private shared
   Space — a shared playlist, pinned moments you can react to, live "Listen
   Together", and a shared diary of memories and future plans that you can both
-  react to and comment on. Pin a plan and Aluta reminds you when it's near.
+  react to and comment on. Pin a plan and Ozily reminds you when it's near.
 - Presence and friends: online/last-seen presence, a friends list built from your
   contacts (with permission), and status rings.
 - Your account and devices: email sign-up, optional phone number and avatar,
@@ -1001,5 +1001,5 @@ Terms of Service. How your information is handled is in the Privacy Policy.
 # Powered by Ozilane
 Questions, help or feedback: Help & feedback in the app menu — or email
 support@ozilane.com.
-© 2026 Aluta. All rights reserved.
+© 2026 Ozily. All rights reserved.
 ''';

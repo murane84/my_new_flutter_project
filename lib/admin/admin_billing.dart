@@ -17,7 +17,7 @@ String fmtTzs(num? n) =>
     'TZS ${NumberFormat.decimalPattern().format(n ?? 0)}';
 
 String _planName(String? code) => switch (code) {
-      'together' => 'Aluta Together',
+      'together' => 'Ozily Together',
       'together_plus' => 'Together Plus',
       'space_plus' => 'Bigger Our Space',
       _ => code ?? '—',
@@ -330,7 +330,7 @@ class _AdminBillingPageState extends State<AdminBillingPage> {
     final pw = await askPassword(context,
         title: 'Give ${_planName(r['plan_code'] as String?)}?',
         message: 'Free of charge, ${r['months']} month(s), '
-            'for ${r['label']}. They are told it’s a gift from Aluta.',
+            'for ${r['label']}. They are told it’s a gift from Ozily.',
         action: 'Give plan');
     if (pw == null) return;
     r.remove('label');
@@ -653,7 +653,7 @@ class _AdminBillingPageState extends State<AdminBillingPage> {
                   icon: Icons.hourglass_top_rounded,
                   accent: _kGold),
               AdminStat(
-                  label: 'Aluta Together',
+                  label: 'Ozily Together',
                   value: fmtInt(o['active_together'] as num?),
                   icon: Icons.workspace_premium_rounded,
                   accent: _kGold,

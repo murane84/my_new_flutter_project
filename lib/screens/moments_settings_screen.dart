@@ -353,11 +353,11 @@ class _MomentsSettingsScreenState extends State<MomentsSettingsScreen> {
                 'Browser notifications',
                 switch (perm) {
                   'granted' =>
-                    'On — Aluta notifies you while its tab is in the background',
+                    'On — Ozily notifies you while its tab is in the background',
                   'denied' =>
                     'Blocked in your browser — allow notifications for this site in its settings',
                   'unsupported' => 'This browser can’t show notifications',
-                  _ => 'Get messages, calls and invites when Aluta isn’t on screen',
+                  _ => 'Get messages, calls and invites when Ozily isn’t on screen',
                 },
                 on,
                 (v) async {
@@ -461,14 +461,14 @@ class _MomentsSettingsScreenState extends State<MomentsSettingsScreen> {
           OutlinedButton.icon(
             onPressed: () => WelcomeTour.show(context),
             icon: const Icon(Icons.replay_rounded, size: 18),
-            label: const Text('Replay the Aluta tour'),
+            label: const Text('Replay the Ozily tour'),
             style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(44),
                 shape: const StadiumBorder()),
           ),
           const SizedBox(height: 10),
           Text(
-            'What Aluta learns for these moments is kept with your account, so it '
+            'What Ozily learns for these moments is kept with your account, so it '
             'follows you to a new phone. Your partner sees your week in music '
             'only if you share what you\u2019re listening to.',
             textAlign: TextAlign.center,

@@ -2099,8 +2099,8 @@ class _ChatPageState extends State<ChatPage>
               _ActionTile(
                 icon: Icons.wifi_calling_3_rounded,
                 label: online
-                    ? 'Aluta call (over the internet)'
-                    : 'Aluta call — you’re offline',
+                    ? 'Ozily call (over the internet)'
+                    : 'Ozily call — you’re offline',
                 color: online ? scheme.primary : scheme.onSurfaceVariant,
                 onTap: () {
                   Navigator.pop(ctx);
@@ -2208,7 +2208,7 @@ class _ChatPageState extends State<ChatPage>
           showToast(
               context,
               e is SealPeerAway
-                  ? "They aren't signed in to Aluta right now — try again later"
+                  ? "They aren't signed in to Ozily right now — try again later"
                   : 'Couldn’t forward that — try again',
               type: ToastType.error);
         }
@@ -5074,9 +5074,10 @@ class _ChatPageState extends State<ChatPage>
   void _jumpToQuoted(String quoted, {String? fromId}) {
     // Quoted from an older Aluta that showed only the "update" note in
     // place of an encrypted message: it can't say which one it was.
-    if (quoted.trim().startsWith('🔒 Encrypted message — update Aluta')) {
+    // (The note said "update Aluta" before the rename, "update Ozily" after.)
+    if (quoted.trim().startsWith('🔒 Encrypted message — update ')) {
       showToast(context,
-          'They replied before updating Aluta — that message can\'t be found',
+          'They replied before updating Ozily — that message can\'t be found',
           type: ToastType.info);
       return;
     }

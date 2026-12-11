@@ -119,7 +119,7 @@ class _OurDayState extends State<_OurDay> with SingleTickerProviderStateMixin {
                           fontWeight: FontWeight.w600)),
                   const SizedBox(height: 14),
                   Text(
-                      'Today is your day. Aluta will remember it.\n'
+                      'Today is your day. Ozily will remember it.\n'
                       'Leo ni siku yenu.',
                       textAlign: TextAlign.center,
                       style: TextStyle(

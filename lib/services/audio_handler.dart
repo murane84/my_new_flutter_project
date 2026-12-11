@@ -120,8 +120,8 @@ class AlutaAudioHandler extends BaseAudioHandler {
       _lastId = id;
       mediaItem.add(MediaItem(
         id: id,
-        title: title.isEmpty ? 'Aluta' : title,
-        artist: artist.isEmpty ? 'Aluta' : artist,
+        title: title.isEmpty ? 'Ozily' : title,
+        artist: artist.isEmpty ? 'Ozily' : artist,
         album: line,
         duration: duration,
         // The song's cover when we know it (see [setArt]); else the Aluta
@@ -133,14 +133,14 @@ class AlutaAudioHandler extends BaseAudioHandler {
       if (mi != null &&
           ((duration != null && mi.duration != duration) ||
               (mi.album ?? '') != (line ?? '') ||
-              mi.title != (title.isEmpty ? 'Aluta' : title) ||
-              mi.artist != (artist.isEmpty ? 'Aluta' : artist))) {
+              mi.title != (title.isEmpty ? 'Ozily' : title) ||
+              mi.artist != (artist.isEmpty ? 'Ozily' : artist))) {
         mediaItem.add(mi.copyWith(
           duration: duration ?? mi.duration,
           // (copyWith keeps a null; '' clears a line that no longer applies)
           album: line ?? '',
-          title: title.isEmpty ? 'Aluta' : title,
-          artist: artist.isEmpty ? 'Aluta' : artist,
+          title: title.isEmpty ? 'Ozily' : title,
+          artist: artist.isEmpty ? 'Ozily' : artist,
         ));
       }
     }
@@ -197,7 +197,7 @@ Future<void> initAudioService() async {
       builder: () => AlutaAudioHandler(),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.aluta.playback',
-        androidNotificationChannelName: 'Aluta playback',
+        androidNotificationChannelName: 'Ozily playback',
         // Clean monochrome glyph instead of the colored logo (which Android
         // was showing as a small duplicate copy on the notification).
         androidNotificationIcon: 'drawable/ic_notification',

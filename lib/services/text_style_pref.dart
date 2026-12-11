@@ -13,7 +13,7 @@ enum AlutaFont { aluta, harmony, soft, easyRead }
 
 extension AlutaFontInfo on AlutaFont {
   String get title => switch (this) {
-        AlutaFont.aluta => 'Aluta',
+        AlutaFont.aluta => 'Ozily',
         AlutaFont.harmony => 'Harmony',
         AlutaFont.soft => 'Soft',
         AlutaFont.easyRead => 'Easy read',
@@ -22,7 +22,7 @@ extension AlutaFontInfo on AlutaFont {
   String get blurb => switch (this) {
         AlutaFont.aluta => 'Today’s font — the default',
         AlutaFont.harmony =>
-          'Aluta’s own: a calm book serif, easy on the eyes in messages, '
+          'Ozily’s own: a calm book serif, easy on the eyes in messages, '
               'heart dots in headings',
         AlutaFont.soft => 'Rounded and warm',
         AlutaFont.easyRead =>

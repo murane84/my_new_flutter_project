@@ -117,7 +117,7 @@ class _VerifyEncryptionScreenState extends State<VerifyEncryptionScreen> {
           title: const Text('The codes don’t match'),
           content: Text(
               'Make sure both of you opened this check for each other and '
-              'that Aluta is up to date on both phones, then try again. If '
+              'that Ozily is up to date on both phones, then try again. If '
               'they still differ, avoid sharing anything private with '
               '$_first here until they match.'),
           actions: [
@@ -127,7 +127,7 @@ class _VerifyEncryptionScreenState extends State<VerifyEncryptionScreen> {
         ),
       );
     } else {
-      showToast(context, 'That isn’t $_first’s Aluta check code',
+      showToast(context, 'That isn’t $_first’s Ozily check code',
           type: ToastType.error);
     }
   }
@@ -172,7 +172,7 @@ class _VerifyEncryptionScreenState extends State<VerifyEncryptionScreen> {
               'locked on your phones. This code comes from both of your '
               'devices’ keys: if it matches on both screens, nobody else’s '
               'device is in this chat. It changes when either of you '
-              'reinstalls Aluta or links or removes a device.',
+              'reinstalls Ozily or links or removes a device.',
               style: TextStyle(
                   fontSize: 12.5, height: 1.45, color: scheme.onSurfaceVariant),
             ),
@@ -334,7 +334,7 @@ class _VerifyEncryptionScreenState extends State<VerifyEncryptionScreen> {
             const SizedBox(height: 8),
             Text(
                 'Can’t show the code right now — check your connection. (If '
-                '$_first is on an older Aluta, the chat isn’t encrypted yet.)',
+                '$_first is on an older Ozily, the chat isn’t encrypted yet.)',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 10),

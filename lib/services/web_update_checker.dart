@@ -73,7 +73,7 @@ class WebUpdateChecker {
     m.clearSnackBars();
     m.showSnackBar(
       SnackBar(
-        content: const Text('A new version of Aluta is available.'),
+        content: const Text('A new version of Ozily is available.'),
         duration: const Duration(days: 365), // persistent until acted on
         behavior: SnackBarBehavior.floating,
         action: SnackBarAction(label: 'Reload', onPressed: reloadApp),

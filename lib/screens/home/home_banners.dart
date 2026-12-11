@@ -86,7 +86,7 @@ extension _HomeBanners on HomePageState {
           }),
         if (showDm)
           _CallTicker(builder: () {
-            final n = dm.peerName.isEmpty ? 'Aluta call' : dm.peerName;
+            final n = dm.peerName.isEmpty ? 'Ozily call' : dm.peerName;
             final e = dm.elapsedLabel;
             return _capsule(
               context,

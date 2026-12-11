@@ -72,7 +72,7 @@ class NetStatus {
     if (code == 408) return 'the connection timed out';
     if (code == 413) return 'that file is too large';
     if (code == 429) return 'too many tries — wait a moment';
-    if (code >= 500) return "Aluta's server is busy — try again shortly";
+    if (code >= 500) return "Ozily's server is busy — try again shortly";
     return detail ?? "the server didn't accept it";
   }
 }

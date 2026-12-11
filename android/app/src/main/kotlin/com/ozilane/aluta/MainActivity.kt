@@ -535,13 +535,13 @@ class MainActivity : AudioServiceFragmentActivity() {
             "reportIncoming" -> result.success(
                 reportIncoming(
                     call.argument<String>("callId") ?: "",
-                    call.argument<String>("name") ?: "Aluta"
+                    call.argument<String>("name") ?: "Ozily"
                 )
             )
             "startOutgoing" -> result.success(
                 startOutgoing(
                     call.argument<String>("callId") ?: "",
-                    call.argument<String>("name") ?: "Aluta"
+                    call.argument<String>("name") ?: "Ozily"
                 )
             )
             "ringback" -> {
@@ -556,7 +556,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             "ongoingStart", "ongoingUpdate" -> {
                 try {
                     val i = Intent(this, AlutaCallFgService::class.java)
-                        .putExtra(AlutaCallFgService.EXTRA_NAME, call.argument<String>("name") ?: "Aluta call")
+                        .putExtra(AlutaCallFgService.EXTRA_NAME, call.argument<String>("name") ?: "Ozily call")
                         .putExtra(AlutaCallFgService.EXTRA_SINCE,
                             (call.argument<Number>("since") ?: System.currentTimeMillis()).toLong())
                         .putExtra(AlutaCallFgService.EXTRA_MUTED, call.argument<Boolean>("muted") == true)
@@ -629,7 +629,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         return try {
             val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            val account = PhoneAccount.builder(telecomHandle(), "Aluta")
+            val account = PhoneAccount.builder(telecomHandle(), "Ozily")
                 .setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
                 .build()
             tm.registerPhoneAccount(account)

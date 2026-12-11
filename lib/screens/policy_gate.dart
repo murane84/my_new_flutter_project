@@ -121,7 +121,7 @@ class _PolicyGateDialogState extends State<_PolicyGateDialog> {
                       child: Text(
                         _isUpdate
                             ? 'We’ve updated our terms'
-                            : 'Welcome to Aluta',
+                            : 'Welcome to Ozily',
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w700,
@@ -150,7 +150,7 @@ class _PolicyGateDialogState extends State<_PolicyGateDialog> {
                         Text(
                           _summary.isNotEmpty
                               ? _summary
-                              : 'Please review and accept Aluta’s Privacy Policy '
+                              : 'Please review and accept Ozily’s Privacy Policy '
                                   'and Terms of Use to continue.',
                           style: TextStyle(
                             fontSize: 14.5,

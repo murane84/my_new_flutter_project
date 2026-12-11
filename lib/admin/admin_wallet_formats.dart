@@ -210,7 +210,7 @@ class _AdminWalletFormatsPageState extends State<AdminWalletFormatsPage> {
     // Mark fixed: one reply to everyone who sent this format.
     final note = TextEditingController(
         text: 'Thank you! Your Wallet Diary now reads this format — update '
-            'Aluta and it records it for you.');
+            'Ozily and it records it for you.');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

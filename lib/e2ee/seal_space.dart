@@ -488,7 +488,7 @@ class SealSpace {
           {bool stay = false, bool fixed = false}) =>
       _locked(() async {
         if (text.isEmpty || SealScope.isSealed(text)) return text;
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         final ids = members.toSet().toList();
         if (ids.length < 2) throw SealSpaceNotReady();
@@ -543,7 +543,7 @@ class SealSpace {
   Future<String> sealNamedAsReader(String scope, String text) =>
       _locked(() async {
         if (text.isEmpty || SealScope.isSealed(text)) return text;
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         if (!_keys.isReady) throw SealError('my keys are not ready yet');
         final k = await _currentKey(scope, make: false);
@@ -557,7 +557,7 @@ class SealSpace {
   /// now (never plain then) — callers check [namedReady] first.
   Future<String> sealNamed(String scope, String text) => _locked(() async {
         if (text.isEmpty || SealScope.isSealed(text)) return text;
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         if (!_keys.isReady) throw SealError('my keys are not ready yet');
         // (A Story audience changes without any event reaching this phone:

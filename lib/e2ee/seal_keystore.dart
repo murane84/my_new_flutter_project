@@ -193,7 +193,7 @@ class SealKeyStore {
 
   /// Keys change only in the tab in use (see [SealTab]).
   static void _mustBeInUse() {
-    if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+    if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
   }
 
   void _forget() {

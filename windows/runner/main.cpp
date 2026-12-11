@@ -25,11 +25,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
-  // Started with files ("Send to -> Aluta" in File Explorer) while Aluta is
+  // Started with files ("Send to -> Ozily" in File Explorer) while Ozily is
   // already open: hand them to that window and leave, so they go into the
-  // Aluta you're signed in to ("Where should this go?").
+  // Ozily you're signed in to ("Where should this go?"). (Its window was
+  // titled "Aluta" before the rename.)
   if (!command_line_arguments.empty()) {
-    HWND running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Aluta");
+    HWND running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Ozily");
+    if (!running) {
+      running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Aluta");
+    }
     if (running) {
       int argc = 0;
       wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
@@ -59,7 +63,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Aluta", origin, size)) {
+  if (!window.Create(L"Ozily", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

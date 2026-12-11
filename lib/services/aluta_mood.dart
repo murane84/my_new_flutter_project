@@ -73,7 +73,7 @@ class AlutaMood {
           'Early start$you? ☀️',
           'Habari za asubuhi$you',
           'Umeamka mapema$you 🌅',
-          'A quiet morning with Aluta$you',
+          'A quiet morning with Ozily$you',
           'Asubuhi njema$you',
         ]);
         break;
@@ -90,7 +90,7 @@ class AlutaMood {
       case AlutaMoment.afternoon:
         lines.addAll([
           'Good afternoon$you',
-          'Lunch break with Aluta$you? 🍲',
+          'Lunch break with Ozily$you? 🍲',
           'Habari za mchana$you',
           'Mchana mwema$you',
           'Afternoon catch-up$you',
@@ -131,7 +131,7 @@ class AlutaMood {
   /// The first stage line under the greeting while the app warms up.
   static String wakeLine(
       {bool firstRun = false, String? topSong, bool hasCalm = false}) {
-    if (firstRun) return 'Setting up your Aluta…';
+    if (firstRun) return 'Setting up your Ozily…';
     // Sometimes, your own songs for this moment (SongInsights).
     if (_rng.nextInt(3) == 0) {
       if (moment == AlutaMoment.night && hasCalm) {

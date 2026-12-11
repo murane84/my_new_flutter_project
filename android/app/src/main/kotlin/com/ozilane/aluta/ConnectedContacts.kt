@@ -25,6 +25,8 @@ import android.provider.ContactsContract.RawContacts
  */
 object ConnectedContacts {
     const val ACCOUNT_TYPE = "com.ozilane.aluta"
+    // The account's identity on the phone: stays "Aluta" after the rename
+    // (a new name would make a second account); its label says Ozily.
     const val ACCOUNT_NAME = "Aluta"
     const val MIME_CALL = "vnd.android.cursor.item/vnd.com.ozilane.aluta.call"
     const val MIME_MESSAGE = "vnd.android.cursor.item/vnd.com.ozilane.aluta.message"
@@ -83,7 +85,7 @@ object ConnectedContacts {
             val number = m["number"]?.toString()?.trim() ?: continue
             if (number.isEmpty()) continue
             val hasLocalName = (m["hasLocalName"] as? Boolean) ?: false
-            val name = m["name"]?.toString()?.takeIf { it.isNotBlank() } ?: "Aluta user"
+            val name = m["name"]?.toString()?.takeIf { it.isNotBlank() } ?: "Ozily user"
             val existingRawId = existing[userId]
             if (hasLocalName) {
                 // The user already named this number. Our raw contact was NOT
@@ -155,8 +157,8 @@ object ConnectedContacts {
                 .withValue(Phone.TYPE, Phone.TYPE_OTHER)
                 .build()
         )
-        ops.add(customRow(raw, MIME_CALL, number, userId, "Aluta", "Voice call on Aluta"))
-        ops.add(customRow(raw, MIME_MESSAGE, number, userId, "Aluta", "Message on Aluta"))
+        ops.add(customRow(raw, MIME_CALL, number, userId, "Ozily", "Voice call on Ozily"))
+        ops.add(customRow(raw, MIME_MESSAGE, number, userId, "Ozily", "Message on Ozily"))
         try {
             cr.applyBatch(ContactsContract.AUTHORITY, ops)
         } catch (_: Exception) {

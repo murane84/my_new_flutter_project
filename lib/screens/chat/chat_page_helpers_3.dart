@@ -755,7 +755,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     final cut = base.length > 120 ? base.substring(0, 120).trim() : base;
-    return '${cut.isEmpty ? 'Aluta song' : cut}$ext';
+    return '${cut.isEmpty ? 'Ozily song' : cut}$ext';
   }
 
   /// Tell the player the title/artist of a song file we just saved, so it
@@ -2650,7 +2650,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
               TextSpan(
                   text: '${_sealedMediaSeen ? 'Messages and media are' : 'Text messages are'}'
                       ' end-to-end encrypted${again ? ' again' : ''}. '
-                      '${_isGroup ? 'Only the group’s members can read them — not even Aluta. ' : 'Only the two of you can read them — not even Aluta. '}'),
+                      '${_isGroup ? 'Only the group’s members can read them — not even Ozily. ' : 'Only the two of you can read them — not even Ozily. '}'),
               // (The safety-code check is for 1:1 chats.)
               if (!_isGroup)
                 TextSpan(

@@ -122,7 +122,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Enter their exact Aluta username or full phone number. Only people '
+            'Enter their exact Ozily username or full phone number. Only people '
             'you look up here (or who are in your contacts) join your circle.',
             style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
           ),
@@ -181,7 +181,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'No Aluta user with that username or number.',
+                'No Ozily user with that username or number.',
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             ),
@@ -189,7 +189,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
         ),
       );
     }
-    final name = ContactNames.instance.displayName(of: u, registered: (u['username'] ?? 'Aluta user').toString());
+    final name = ContactNames.instance.displayName(of: u, registered: (u['username'] ?? 'Ozily user').toString());
     final phone = (u['phone'] ?? '').toString();
     return Container(
       padding: const EdgeInsets.all(12),

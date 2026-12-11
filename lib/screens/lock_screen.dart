@@ -35,7 +35,7 @@ class _LockScreenState extends State<LockScreen> {
       _authenticating = true;
       _failed = false;
     });
-    final ok = await BiometricService.instance.authenticate('Unlock Aluta');
+    final ok = await BiometricService.instance.authenticate('Unlock Ozily');
     if (!mounted) return;
     if (ok) {
       // Just checked: opening a wallet or Our Space straight away (a
@@ -125,7 +125,7 @@ class _LockScreenState extends State<LockScreen> {
                       ),
                       const SizedBox(height: 20),
                       Text(
-                        'Aluta is locked',
+                        'Ozily is locked',
                         style: TextStyle(
                           color: titleColor,
                           fontSize: 24,

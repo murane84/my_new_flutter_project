@@ -130,7 +130,7 @@ class LocalBackupService {
       throw Exception('Not a valid backup file');
     }
     if (env['app'] != 'aluta' || env['ct'] == null) {
-      throw Exception('Not an Aluta backup file');
+      throw Exception('Not an Ozily backup file');
     }
     final salt = base64Decode(env['salt'] as String);
     final nonce = base64Decode(env['nonce'] as String);
@@ -154,7 +154,7 @@ class LocalBackupService {
   Future<int> _apply(List<int> clear, {bool keepHere = false}) async {
     final obj = jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
     if (obj['magic'] != _magic) {
-      throw Exception('Not an Aluta backup');
+      throw Exception('Not an Ozily backup');
     }
     final data = (obj['data'] as Map).cast<String, dynamic>();
     final prefs = await SharedPreferences.getInstance();
@@ -260,7 +260,7 @@ class LocalBackupService {
   Future<List<int>> openFromCloud(List<int> blob, List<int> recovery) async {
     if (blob.length < 4 + 12 + 16 ||
         String.fromCharCodes(blob.sublist(0, 4)) != 'ACB1') {
-      throw Exception('Not an Aluta backup');
+      throw Exception('Not an Ozily backup');
     }
     final nonce = blob.sublist(4, 16);
     final ct = blob.sublist(16, blob.length - 16);

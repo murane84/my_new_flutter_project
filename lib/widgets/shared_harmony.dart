@@ -107,7 +107,7 @@ class _SharedHarmonyState extends State<SharedHarmony> {
       final open = SessionEvents.instance.openPlans;
       Future.microtask(() {
         if (!root.mounted) return;
-        showToast(root, 'Liked Harmony? Get it everywhere with Aluta Together',
+        showToast(root, 'Liked Harmony? Get it everywhere with Ozily Together',
             type: ToastType.info,
             duration: const Duration(seconds: 5),
             actions: [if (open != null) ToastAction('See plans', open)]);

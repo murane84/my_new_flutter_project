@@ -128,7 +128,7 @@ class _WelcomeRitualState extends State<_WelcomeRitual>
                     const SizedBox(height: 32),
                     _line(
                       _at(0.15, 0.4),
-                      const Text('Karibu Aluta',
+                      const Text('Karibu Ozily',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: ink,

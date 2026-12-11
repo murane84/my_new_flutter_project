@@ -874,7 +874,7 @@ extension _HomeFriendListView on HomePageState {
                         color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 12),
                 Text(
-                    'On Aluta, you and a friend choose each other. Find the '
+                    'On Ozily, you and a friend choose each other. Find the '
                     'people you already know who are here.',
                     textAlign: TextAlign.center,
                     style: TextStyle(

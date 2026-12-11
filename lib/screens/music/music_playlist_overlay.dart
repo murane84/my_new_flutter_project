@@ -1056,7 +1056,7 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
     if (!mounted) return;
     if (res == null || res['matched'] != true) {
       final why = !readable
-          ? 'Aluta can’t open this file to listen to it'
+          ? 'Ozily can’t open this file to listen to it'
           : res?['error'] == 'limit'
           ? (res?['detail'] ?? '').toString()
           : res?['error'] == 'not_configured'
@@ -1395,7 +1395,7 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
-                    'Voice notes and recordings aren’t songs, so Aluta keeps '
+                    'Voice notes and recordings aren’t songs, so Ozily keeps '
                     'them out. Nothing is deleted — bring back any that are '
                     'really songs.',
                     style: TextStyle(

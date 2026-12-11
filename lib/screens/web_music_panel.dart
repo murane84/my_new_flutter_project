@@ -2440,7 +2440,7 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
         leading: Icon(Icons.phonelink_rounded, color: accentInk(scheme)),
         content: Text(
           '$feature is only available in the Windows or Android app — '
-          'open Aluta there to use it.',
+          'open Ozily there to use it.',
           style: const TextStyle(fontSize: 13),
         ),
         actions: [

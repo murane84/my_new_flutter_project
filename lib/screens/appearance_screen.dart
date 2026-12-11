@@ -115,7 +115,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           if (_showGuide) ...[
             const SizedBox(height: 8),
             Text(
-              'Dark is Aluta\u2019s signature look — cover art and the glow pop '
+              'Dark is Ozily\u2019s signature look — cover art and the glow pop '
               'against it. System follows your device.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
@@ -238,7 +238,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   'switching tabs ticks too. ' : ''}'
               'Music nudges notice your '
               'songs on repeat and send a Sunday recap. Section transitions '
-              'set how Aluta moves everywhere: Circle\u2019s All · Status · '
+              'set how Ozily moves everywhere: Circle\u2019s All · Status · '
               'Listening · Circle, Glow\u2019s categories, and Harmony · '
               'Circle · Glow — on a phone the move follows your finger.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
@@ -678,7 +678,7 @@ class _ChatWallpaperSectionState extends State<_ChatWallpaperSection> {
       case 'motif':
         return 'Motif pattern';
       case 'watermark':
-        return 'Aluta watermark';
+        return 'Ozily watermark';
       case 'photo':
         return 'Photo wallpaper';
       default:
@@ -1274,7 +1274,7 @@ class _SectionTransitionsSection extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
                     child: Text(
-                        'How Aluta moves between Harmony · Circle · Glow, '
+                        'How Ozily moves between Harmony · Circle · Glow, '
                         'Circle\u2019s All · Status · Listening · Circle and '
                         'Glow\u2019s categories. Each one is playing below.',
                         style: TextStyle(
@@ -1394,7 +1394,7 @@ class _SectionTransitionsSection extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                                 color: scheme.onSurface)),
                         const SizedBox(height: 2),
-                        Text('${s.label} · how Aluta moves between sections',
+                        Text('${s.label} · how Ozily moves between sections',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1452,7 +1452,7 @@ class _MusicNudgesSection extends StatelessWidget {
                     Text(
                         on
                             ? 'Songs on repeat, the feel strip and your Sunday recap · kept with your account'
-                            : 'Aluta won\'t nudge you about your music',
+                            : 'Ozily won\'t nudge you about your music',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2047,9 +2047,9 @@ class _GalleryAutoSaveSectionState extends State<_GalleryAutoSaveSection> {
           icon: Icon(Icons.photo_library_rounded, color: accentInk(scheme)),
           title: const Text('Save to your Gallery?'),
           content: const Text(
-              'Photos and videos people send you leave Aluta\'s server after '
+              'Photos and videos people send you leave Ozily\'s server after '
               '24 hours. With this on, each one you receive from now on is '
-              'saved into an "Aluta" album in your Gallery as it arrives.\n\n'
+              'saved into an "Ozily" album in your Gallery as it arrives.\n\n'
               'Secret hearts are never saved this way.'),
           actions: [
             TextButton(
@@ -2072,7 +2072,7 @@ class _GalleryAutoSaveSectionState extends State<_GalleryAutoSaveSection> {
     await g.setOn(false);
     if (mounted) {
       showToast(context,
-          'Off — new media stays in Aluta only (it leaves the server after 24 h)');
+          'Off — new media stays in Ozily only (it leaves the server after 24 h)');
     }
   }
 
@@ -2262,12 +2262,12 @@ class _TextStyleSectionState extends State<_TextStyleSection> {
                     }
                   },
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('Get Harmony with Aluta Together'),
+                  label: const Text('Get Harmony with Ozily Together'),
                 ),
               ] else if (chosen.paid && !pref.hasHarmony) ...[
                 const SizedBox(height: 6),
                 Text(
-                    'Harmony comes back by itself when Aluta Together is on '
+                    'Harmony comes back by itself when Ozily Together is on '
                     'again.',
                     style: TextStyle(
                         fontSize: 12, color: accentInk(scheme))),

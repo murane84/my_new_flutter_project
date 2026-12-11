@@ -235,7 +235,7 @@ class _AdminShellState extends State<AdminShell> {
         content: const Text(
           'Use this if anything looks wrong. It ends every admin session '
           '(including this one), cancels pending requests and removes devices '
-          'still on probation. To unlock: change your Aluta password in the '
+          'still on probation. To unlock: change your Ozily password in the '
           'app, then sign in here from a trusted device.',
         ),
         actions: [
@@ -366,7 +366,7 @@ class _AdminShellState extends State<AdminShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Aluta',
+                Text('Ozily',
                     style: TextStyle(
                         color: p.text,
                         fontWeight: FontWeight.w800,

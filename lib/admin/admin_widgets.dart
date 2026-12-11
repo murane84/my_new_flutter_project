@@ -651,7 +651,7 @@ class AdminPasswordField extends StatefulWidget {
   const AdminPasswordField({
     super.key,
     required this.controller,
-    this.label = 'Your Aluta password',
+    this.label = 'Your Ozily password',
     this.autofocus = false,
     this.onSubmitted,
   });

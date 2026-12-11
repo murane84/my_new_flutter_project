@@ -17,7 +17,8 @@ import 'media_store.dart';
 ///
 /// Chat media leaves Aluta's server after 24 h. With this on, every photo
 /// (and, optionally, video) someone sends me is copied into the phone's own
-/// Gallery — an "Aluta" album — as it arrives, so nothing is lost.
+/// Gallery — an "Ozily" album (photos saved before the rename stay in
+/// "Aluta") — as it arrives, so nothing is lost.
 ///  • only media RECEIVED after the switch was turned on (never my history);
 ///  • never secret hearts (their media is the sender's to share);
 ///  • videos optionally only on Wi-Fi;
@@ -168,10 +169,10 @@ class GalleryAutoSave extends ChangeNotifier {
           : 'aluta_${DateTime.now().millisecondsSinceEpoch}${isVideo ? '.mp4' : '.jpg'}';
       if (isVideo) {
         await PhotoManager.editor
-            .saveVideo(f, title: fname, relativePath: 'Movies/Aluta');
+            .saveVideo(f, title: fname, relativePath: 'Movies/Ozily');
       } else {
         await PhotoManager.editor.saveImage(await f.readAsBytes(),
-            filename: fname, relativePath: 'Pictures/Aluta');
+            filename: fname, relativePath: 'Pictures/Ozily');
       }
       _saved.add(id);
       final p = await SharedPreferences.getInstance();

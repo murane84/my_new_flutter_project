@@ -458,7 +458,7 @@ class _WalletGateState extends State<WalletGate> with WidgetsBindingObserver {
               Text(
                   device
                       ? 'Your fingerprint, face or phone PIN opens it.'
-                      : 'Your Aluta password opens it.',
+                      : 'Your Ozily password opens it.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: scheme.onSurfaceVariant)),
               const SizedBox(height: 20),
@@ -540,8 +540,8 @@ class _PasswordCheckDialogState extends State<_PasswordCheckDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(kIsWeb || WalletLock.usesDeviceCached == true
-                ? 'Enter your Aluta password.'
-                : 'Enter your Aluta password. (Turn on quick unlock in '
+                ? 'Enter your Ozily password.'
+                : 'Enter your Ozily password. (Turn on quick unlock in '
                     'Profile to use your fingerprint or phone PIN instead.)'),
             const SizedBox(height: 14),
             TextField(

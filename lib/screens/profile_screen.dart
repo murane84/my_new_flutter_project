@@ -1180,7 +1180,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                 const SizedBox(height: 2),
                 Text(
-                  'Lock Aluta and sign in with biometrics or your device PIN. '
+                  'Lock Ozily and sign in with biometrics or your device PIN. '
                   'Your password is never stored on this device.',
                   style:
                       TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),

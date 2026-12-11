@@ -125,7 +125,7 @@ class AlutaConnectionService : ConnectionService() {
             else android.telecom.TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS
         val extras: Bundle = root.getBundle(nestedKey) ?: root
         val callId = extras.getString(EXTRA_CALL_ID) ?: "aluta_call"
-        val name = extras.getString(EXTRA_CALLER_NAME) ?: "Aluta"
+        val name = extras.getString(EXTRA_CALLER_NAME) ?: "Ozily"
         val conn = AlutaConnection(callId)
         conn.setCallerDisplayName(name, android.telecom.TelecomManager.PRESENTATION_ALLOWED)
         conn.setAudioModeIsVoip(true)

@@ -345,7 +345,7 @@ class _SongIdentifierSheetState extends State<_SongIdentifierSheet>
           scheme,
           Icons.mic_off_rounded,
           'Microphone needed',
-          'Allow microphone access so Aluta can listen to the song.',
+          'Allow microphone access so Ozily can listen to the song.',
           retry: true,
         );
       case _Phase.captureFailed:
@@ -406,7 +406,7 @@ class _SongIdentifierSheetState extends State<_SongIdentifierSheet>
             icon: Icons.smartphone_rounded,
             title: 'From this phone',
             subtitle: _deviceSupported
-                ? 'Recognise audio playing on this device (another app, or Aluta).'
+                ? 'Recognise audio playing on this device (another app, or Ozily).'
                 : 'Needs Android 10 or newer.',
             enabled: _deviceSupported,
             onTap: _deviceSupported ? _startDevice : null,

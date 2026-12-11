@@ -34,7 +34,7 @@ class _AdminAppState extends State<AdminApp> {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: adminThemeMode,
       builder: (context, mode, _) => MaterialApp(
-        title: 'Aluta Admin',
+        title: 'Ozily Admin',
         debugShowCheckedModeBanner: false,
         theme: adminTheme(Brightness.light),
         darkTheme: adminTheme(Brightness.dark),
@@ -150,7 +150,7 @@ class _AdminRootState extends State<_AdminRoot> {
     final email = _email.text.trim();
     final pw = _password.text;
     if (email.isEmpty || pw.isEmpty) {
-      setState(() => _error = 'Enter your Aluta email and password.');
+      setState(() => _error = 'Enter your Ozily email and password.');
       return;
     }
     setState(() {
@@ -418,7 +418,7 @@ class _AdminRootState extends State<_AdminRoot> {
             left ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Text(
-            'Aluta',
+            'Ozily',
             style: TextStyle(
               color: Colors.white,
               fontSize: left ? 54 : 36,
@@ -490,7 +490,7 @@ class _AdminRootState extends State<_AdminRoot> {
         ),
         const SizedBox(height: 26),
         const Text(
-          'Run Aluta without opening the server — metrics, people and plans in '
+          'Run Ozily without opening the server — metrics, people and plans in '
           'one place.',
           style: TextStyle(color: Colors.white, fontSize: 18, height: 1.4),
         ),
@@ -759,7 +759,7 @@ class _AdminRootState extends State<_AdminRoot> {
             const SizedBox(height: 18),
             _field(
               controller: _email,
-              label: 'Aluta email',
+              label: 'Ozily email',
               icon: Icons.email_outlined,
               keyboardType: TextInputType.emailAddress,
               action: TextInputAction.next,

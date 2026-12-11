@@ -272,8 +272,8 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
     final formats = list.where(_isFormatReport).length;
     return [
       list.length == 1
-          ? 'Aluta — a report from a user to resolve'
-          : 'Aluta — ${list.length} reports from users to resolve',
+          ? 'Ozily — a report from a user to resolve'
+          : 'Ozily — ${list.length} reports from users to resolve',
       '',
       for (final f in list) ...[_claudeEntry(f), ''],
       'Code: Aluta at D:\\new_flutter_project_fixed (Flutter app in lib/, admin in',
@@ -352,7 +352,7 @@ class _AdminFeedbackPageState extends State<AdminFeedbackPage> {
             : done
                 ? (f['kind'] == 'praise'
                     ? what.trim()
-                    : '${what}This is fixed — update Aluta to the latest version and it works.')
+                    : '${what}This is fixed — update Ozily to the latest version and it works.')
                 : '${what}It isn\'t planned for now — we\'ll tell you if that changes.');
     // All selected: a reply pasted from Claude replaces the offered text
     // instead of landing after it (two replies in one).

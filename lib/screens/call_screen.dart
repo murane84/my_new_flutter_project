@@ -181,7 +181,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    _call.peerName.isEmpty ? 'Aluta call' : _call.peerName,
+                    _call.peerName.isEmpty ? 'Ozily call' : _call.peerName,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 26,
@@ -262,7 +262,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             return 'Calling…';
         }
       case CallState.ringing:
-        return 'Incoming Aluta call';
+        return 'Incoming Ozily call';
       case CallState.connecting:
         return 'Connecting…';
       case CallState.connected:

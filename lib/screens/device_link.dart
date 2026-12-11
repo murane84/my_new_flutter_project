@@ -142,7 +142,7 @@ class _DesktopQrLoginScreenState extends State<DesktopQrLoginScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Scan this code with the Aluta app on your phone',
+                  'Scan this code with the Ozily app on your phone',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontSize: 16,

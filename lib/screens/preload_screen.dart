@@ -303,7 +303,7 @@ class _PreloadScreenState extends State<PreloadScreen>
                           child: Text(
                             _greeting.isNotEmpty
                                 ? _greeting
-                                : (first.isEmpty ? 'Aluta' : 'Welcome back, $first'),
+                                : (first.isEmpty ? 'Ozily' : 'Welcome back, $first'),
                             key: ValueKey('$first|$_greeting'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(

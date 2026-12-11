@@ -121,7 +121,7 @@ class ConnectedContactsService {
         list.add({
           'userId': id.toString(),
           'number': phone,
-          'name': name.isEmpty ? 'Aluta user' : name,
+          'name': name.isEmpty ? 'Ozily user' : name,
           // true → the user already named this number; native must NOT write a
           // name onto it (and should strip any name an older build wrote).
           'hasLocalName': hasLocalName,

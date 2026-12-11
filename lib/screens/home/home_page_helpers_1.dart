@@ -276,7 +276,7 @@ extension _HomePageHelpers1 on HomePageState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'So friends who have your number can find you on Aluta. '
+                  'So friends who have your number can find you on Ozily. '
                   'It stays private — only used for contact matching.',
                   style: TextStyle(
                       fontSize: 13, color: scheme.onSurfaceVariant),
@@ -769,7 +769,7 @@ extension _HomePageHelpers1 on HomePageState {
       room: room,
       title: (g['title'] ?? 'Group').toString(),
       myId: myId,
-      myName: _username.isNotEmpty ? _username : 'Aluta user',
+      myName: _username.isNotEmpty ? _username : 'Ozily user',
       members: members,
     );
     if (!ok && mounted) {
@@ -816,7 +816,7 @@ extension _HomePageHelpers1 on HomePageState {
       room: room,
       title: title,
       myId: myId,
-      myName: _username.isNotEmpty ? _username : 'Aluta user',
+      myName: _username.isNotEmpty ? _username : 'Ozily user',
       members: members,
     );
   }
@@ -2418,8 +2418,8 @@ extension _HomePageHelpers1 on HomePageState {
           showToast(
               context,
               added == 1
-                  ? '1 contact joined Aluta — added to your circle 🎉'
-                  : '$added contacts joined Aluta — added to your circle 🎉',
+                  ? '1 contact joined Ozily — added to your circle 🎉'
+                  : '$added contacts joined Ozily — added to your circle 🎉',
               type: ToastType.success);
           await _fetchFriends();
         }
@@ -2428,8 +2428,8 @@ extension _HomePageHelpers1 on HomePageState {
       showToast(
         context,
         matched == 0
-            ? 'None of your contacts are on Aluta yet.'
-            : 'Found $matched on Aluta · added $added new friend${added == 1 ? '' : 's'}.',
+            ? 'None of your contacts are on Ozily yet.'
+            : 'Found $matched on Ozily · added $added new friend${added == 1 ? '' : 's'}.',
         type: ToastType.success,
       );
       _fetchFriends(); // refresh the list with any newly-added friends
@@ -2511,8 +2511,8 @@ extension _HomePageHelpers1 on HomePageState {
                 leading: Icon(Icons.wifi_calling_3_rounded,
                     color: online ? scheme.primary : scheme.onSurfaceVariant),
                 title: Text(online
-                    ? 'Aluta call (over the internet)'
-                    : 'Aluta call — you’re offline'),
+                    ? 'Ozily call (over the internet)'
+                    : 'Ozily call — you’re offline'),
                 onTap: () {
                   Navigator.pop(ctx);
                   _startAlutaCall(friendId, name, avatar, phone);

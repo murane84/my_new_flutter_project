@@ -21,7 +21,7 @@ extension _HomePageHelpers2 on HomePageState {
       peerId: friendId,
       peerName: name,
       peerAvatar: avatar,
-      myName: _username.isNotEmpty ? _username : 'Aluta user',
+      myName: _username.isNotEmpty ? _username : 'Ozily user',
       myAvatar: _myAvatar,
       fallbackPhone: phone,
     );

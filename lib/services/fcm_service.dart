@@ -383,7 +383,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       final note = (data['note'] ?? '').toString().trim();
       await showAlutaNotification(
         channel: alutaTeamChannel,
-        title: '✨ Aluta ${data['version'] ?? ''} is ready',
+        title: '✨ Ozily ${data['version'] ?? ''} is ready',
         body: note.isEmpty
             ? 'Tap to update — your chats stay as they are'
             : '$note · tap to update',
@@ -423,7 +423,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       final note = (data['note'] ?? '').toString().trim();
       await showAlutaNotification(
         channel: alutaTeamChannel,
-        title: mine((data['body'] ?? 'Your partner wants you on the new Aluta 💞')
+        title: mine((data['body'] ?? 'Your partner wants you on the new Ozily 💞')
             .toString()),
         body: note.isEmpty ? 'Tap to update — your chats stay as they are'
             : '✨ $note · tap to update',
@@ -439,7 +439,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       await showAlutaNotification(
         channel: alutaTeamChannel,
         title: (data['title'] ?? 'New sign-in 🔐').toString(),
-        body: (data['body'] ?? 'A new device signed in to your Aluta.')
+        body: (data['body'] ?? 'A new device signed in to your Ozily.')
             .toString(),
         id: alutaNotifId('new_signin', sid),
         payload: {'kind': 'devices'},
@@ -462,7 +462,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       if (type == 'plan_updated') SessionEvents.instance.markPlanChanged();
       await showAlutaNotification(
         channel: alutaTeamChannel,
-        title: (data['title'] ?? 'Aluta').toString(),
+        title: (data['title'] ?? 'Ozily').toString(),
         body: (data['body'] ?? '').toString(),
         id: alutaNotifId(type, (data['title'] ?? '').toString()),
         payload: {'kind': type == 'plan_updated' ? 'plan' : 'admin'},
@@ -472,7 +472,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       // "Is your number still yours?" / "Your number was moved" → Profile.
       await showAlutaNotification(
         channel: alutaTeamChannel,
-        title: (data['title'] ?? 'Aluta').toString(),
+        title: (data['title'] ?? 'Ozily').toString(),
         body: (data['body'] ?? '').toString(),
         id: alutaNotifId('phone_claim', ''),
         payload: {'kind': 'phone_claim'},
@@ -482,7 +482,7 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       final fid = (data['feedback_id'] ?? '').toString();
       await showAlutaNotification(
         channel: alutaTeamChannel,
-        title: (data['title'] ?? 'Aluta team').toString(),
+        title: (data['title'] ?? 'Ozily team').toString(),
         body: (data['body'] ?? 'Tap to see it').toString(),
         id: alutaNotifId('feedback', fid),
         payload: {'kind': 'feedback', 'feedback_id': fid},

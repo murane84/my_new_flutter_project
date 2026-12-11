@@ -401,7 +401,7 @@ extension _ChatMentions on _ChatPageState {
                               peerName: name,
                               peerAvatar: rel,
                               myName:
-                                  _myName.isNotEmpty ? _myName : 'Aluta user',
+                                  _myName.isNotEmpty ? _myName : 'Ozily user',
                               myAvatar: _myAvatar,
                               fallbackPhone: phone,
                             );

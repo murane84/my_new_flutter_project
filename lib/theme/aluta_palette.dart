@@ -25,7 +25,7 @@ class AlutaFamily {
 
 const List<AlutaFamily> kAlutaFamilies = [
   AlutaFamily('Reds', [
-    AlutaSwatch('red', 'Aluta red', Color(0xFFD90429)),
+    AlutaSwatch('red', 'Ozily red', Color(0xFFD90429)),
     AlutaSwatch('crimson', 'Crimson', Color(0xFFE11D48)),
     AlutaSwatch('punch', 'Punch', Color(0xFFF43F5E)),
     AlutaSwatch('coral', 'Coral', Color(0xFFFF5A5F)),

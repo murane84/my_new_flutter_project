@@ -35,7 +35,7 @@ class AlutaCallFgService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val name = intent?.getStringExtra(EXTRA_NAME) ?: "Aluta call"
+        val name = intent?.getStringExtra(EXTRA_NAME) ?: "Ozily call"
         val since = intent?.getLongExtra(EXTRA_SINCE, System.currentTimeMillis())
             ?: System.currentTimeMillis()
         val muted = intent?.getBooleanExtra(EXTRA_MUTED, false) ?: false
@@ -75,7 +75,7 @@ class AlutaCallFgService : Service() {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Ongoing call", NotificationManager.IMPORTANCE_LOW)
                     .apply {
-                        description = "Shows while an Aluta call is in progress"
+                        description = "Shows while an Ozily call is in progress"
                         setSound(null, null)
                         enableVibration(false)
                     }
@@ -96,7 +96,7 @@ class AlutaCallFgService : Service() {
         else @Suppress("DEPRECATION") Notification.Builder(this)
         b.setSmallIcon(R.mipmap.launcher_icon)
             .setContentTitle(name)
-            .setContentText(if (muted) "Aluta call · muted" else "Aluta call")
+            .setContentText(if (muted) "Ozily call · muted" else "Ozily call")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)

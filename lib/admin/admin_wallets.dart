@@ -143,7 +143,7 @@ class _AdminWalletsPageState extends State<AdminWalletsPage> {
                   icon: Icons.person_rounded,
                   accent: const Color(0xFF2979FF),
                   hint: '${_n(shared, 'people_on_old_app')} still on an older '
-                      'Aluta that can’t show it'),
+                      'Ozily that can’t show it'),
               AdminStat(
                   label: 'Active wallets (7 d)',
                   value: _n(entries, 'active_wallets_7d'),

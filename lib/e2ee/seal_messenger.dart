@@ -252,7 +252,7 @@ class SealMessenger {
   Future<Map<String, String>> seal(int peerUid, int myUid, String text,
           {Map<String, dynamic>? media}) =>
       _locked(() async {
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         final theirs = await _devicesOf(peerUid);
         if (theirs == null) throw SealError('offline');
@@ -390,7 +390,7 @@ class SealMessenger {
   /// send fails rather than go unlocked, as text does.
   Future<bool> canSealMedia(int peerUid, int myUid, {String cap = 'm1'}) =>
       _locked(() async {
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         final theirs = await _devicesOf(peerUid);
         if (theirs == null) throw SealError('key directory unreachable');
@@ -421,7 +421,7 @@ class SealMessenger {
   Future<bool> canSealMediaFor(List<int> members, int myUid,
           {bool stay = false, String cap = 'm1'}) =>
       _locked(() async {
-        if (!SealTab.inUse) throw SealError('Aluta is in use in another tab');
+        if (!SealTab.inUse) throw SealError('Ozily is in use in another tab');
         await _keys.load();
         if (!_keys.isReady) throw SealError('my keys are not ready yet');
         for (final uid in {...members, myUid}) {

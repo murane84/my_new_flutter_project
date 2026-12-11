@@ -121,8 +121,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         'problem' =>
           'What happened, and what did you expect? Steps help us fix it fast.',
         'praise' => 'What do you love? It tells us what to protect.',
-        'idea' => 'What would make Aluta better for you?',
-        _ => 'Tell us anything about your Aluta experience.',
+        'idea' => 'What would make Ozily better for you?',
+        _ => 'Tell us anything about your Ozily experience.',
       };
 
   Future<void> _send() async {
@@ -307,14 +307,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('How is Aluta for you?',
+                        const Text('How is Ozily for you?',
                             style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
                                 color: Colors.white)),
                         const SizedBox(height: 4),
                         Text(
-                          'Straight to the people building Aluta. We read '
+                          'Straight to the people building Ozily. We read '
                           'everything — you\'ll see here when it\'s planned '
                           'or done.',
                           style: TextStyle(
@@ -353,7 +353,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               );
             }),
             const SizedBox(height: 18),
-            _label(scheme, 'Which part of Aluta? (optional)'),
+            _label(scheme, 'Which part of Ozily? (optional)'),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -431,7 +431,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                           : const Icon(Icons.send_rounded,
                               size: 18, color: Colors.white),
                       const SizedBox(width: 10),
-                      Text(_sending ? 'Sending…' : 'Send to the Aluta team',
+                      Text(_sending ? 'Sending…' : 'Send to the Ozily team',
                           style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
@@ -697,7 +697,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 border: Border(
                     left: BorderSide(color: scheme.primary, width: 3)),
               ),
-              child: Text('Aluta team: $reply',
+              child: Text('Ozily team: $reply',
                   style: TextStyle(fontSize: 13, color: scheme.onSurface)),
             ),
           ],

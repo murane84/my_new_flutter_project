@@ -143,14 +143,14 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
     // ten years who bonded here last year must not read "one year together".
     final title = yearly
         ? (years == 1
-            ? 'One year of your bond on Aluta'
-            : '$years years of your bond on Aluta')
-        : '$days days of your bond on Aluta';
+            ? 'One year of your bond on Ozily'
+            : '$years years of your bond on Ozily')
+        : '$days days of your bond on Ozily';
     final sw = yearly
         ? (years == 1
-            ? 'Mwaka mmoja pamoja kwenye Aluta'
-            : 'Miaka $years pamoja kwenye Aluta')
-        : 'Siku $days pamoja kwenye Aluta';
+            ? 'Mwaka mmoja pamoja kwenye Ozily'
+            : 'Miaka $years pamoja kwenye Ozily')
+        : 'Siku $days pamoja kwenye Ozily';
     final ink = readableOn(_accent);
     // What Aluta kept for them — only what's really recorded: their song and
     // the days they listened together.

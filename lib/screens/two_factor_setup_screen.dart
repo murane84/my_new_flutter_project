@@ -266,7 +266,7 @@ class _TwoFactorSetupScreenState extends State<TwoFactorSetupScreen> {
         const SizedBox(height: 10),
         Text(
           'Link any authenticator app — Authy, Microsoft Authenticator, '
-          '1Password, or your own Ozilane Key — to Aluta. It gives you a way '
+          '1Password, or your own Ozilane Key — to Ozily. It gives you a way '
           'back in if you ever forget your password: you just enter a 6-digit '
           'code from the app.',
           textAlign: TextAlign.center,

@@ -616,7 +616,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
         borderRadius: BorderRadius.circular(Radii.md),
         onTap: () async {
           if (kIsWeb) {
-            showToast(context, 'Open it in the Aluta app', type: ToastType.info);
+            showToast(context, 'Open it in the Ozily app', type: ToastType.info);
             return;
           }
           try {

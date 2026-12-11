@@ -52,7 +52,14 @@ class WindowsIntake {
       final appData = Platform.environment['APPDATA'];
       if (appData == null) return;
       final exe = Platform.resolvedExecutable;
-      final link = '$appData\\Microsoft\\Windows\\SendTo\\Aluta.lnk';
+      final sendTo = '$appData\\Microsoft\\Windows\\SendTo';
+      final link = '$sendTo\\Ozily.lnk';
+      // The shortcut was "Aluta" before the rename: take it away so the
+      // menu doesn't show both.
+      try {
+        final old = File('$sendTo\\Aluta.lnk');
+        if (old.existsSync()) old.deleteSync();
+      } catch (_) {}
       const key = 'aluta_sendto_exe';
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getString(key) == exe && File(link).existsSync()) return;
@@ -65,7 +72,7 @@ class WindowsIntake {
           '-Command',
           r'$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ALUTA_LNK); '
               r'$s.TargetPath = $env:ALUTA_EXE; $s.IconLocation = $env:ALUTA_EXE; '
-              r"$s.Description = 'Send to Aluta'; $s.Save()",
+              r"$s.Description = 'Send to Ozily'; $s.Save()",
         ],
         environment: {'ALUTA_LNK': link, 'ALUTA_EXE': exe},
       );

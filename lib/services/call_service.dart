@@ -179,7 +179,7 @@ class CallService {
       if (sig != _ongoingSig) {
         _ongoingSig = sig;
         unawaited(TelecomService.instance.ongoing(
-          name: peerName.isEmpty ? 'Aluta call' : peerName,
+          name: peerName.isEmpty ? 'Ozily call' : peerName,
           sinceMs: connectedAt!.millisecondsSinceEpoch,
           muted: muted,
           speaker: speakerOn,

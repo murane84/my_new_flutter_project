@@ -1439,8 +1439,8 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
                 children: [
                   Text(
                       sent
-                          ? 'Invited $name to Aluta $latest'
-                          : '$name is still on Aluta $mine',
+                          ? 'Invited $name to Ozily $latest'
+                          : '$name is still on Ozily $mine',
                       style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14.5,
@@ -2032,7 +2032,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
             (Icons.edit_rounded, 'Fix, never erase',
                 'Tap an entry you added to correct or cancel it. The old one stays in the history, crossed out.'),
             (Icons.lock_rounded, 'Locked to the two of you',
-                'Amounts and notes are locked on your phone before they leave it — not even Aluta can read them.'),
+                'Amounts and notes are locked on your phone before they leave it — not even Ozily can read them.'),
           ],
         );
       default:

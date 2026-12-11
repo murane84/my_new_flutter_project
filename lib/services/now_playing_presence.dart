@@ -361,11 +361,13 @@ class NowPlayingPresence extends ChangeNotifier {
     // are sharing in the session. Presence resumes (announcing the real local
     // track) the moment the session ends and the local player takes over.
     final inLiveSession = activeLiveSession != null;
-    // 'Aluta' is the handler's placeholder when nothing real is loaded.
+    // 'Ozily' is the handler's placeholder when nothing real is loaded
+    // ('Aluta' before the rename).
     final hasTrack = _shareEnabled &&
         !inLiveSession &&
         title.isNotEmpty &&
-        title != 'Aluta';
+        title != 'Aluta' &&
+        title != 'Ozily';
     final playing = hasTrack && localPlaying;
     // Paused (track still loaded): keep showing it for [_pauseGrace].
     if (hasTrack && !localPlaying) {
@@ -404,7 +406,7 @@ class NowPlayingPresence extends ChangeNotifier {
       'track': shown
           ? {
               'title': title,
-              'artist': artist == 'Aluta' ? '' : artist,
+              'artist': artist == 'Aluta' || artist == 'Ozily' ? '' : artist,
               if (pausedShown) 'paused': true,
               'color': ?_coverColor,
               // Where the song was when this went out — friends' lists fill

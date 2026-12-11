@@ -120,7 +120,7 @@ class RegisterPageState extends State<RegisterPage> {
     setState(() => _isLoading = false);
 
     if (result['success'] == true) {
-      showSuccessSnackBar(context, 'Karibu Aluta — welcome in 💞');
+      showSuccessSnackBar(context, 'Karibu Ozily — welcome in 💞');
       Navigator.pushReplacement(
         context,
         PageRouteBuilder(
@@ -304,7 +304,7 @@ class RegisterPageState extends State<RegisterPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Join Aluta',
+                          'Join Ozily',
                           style: TextStyle(
                             color: subColor,
                             fontSize: 15,

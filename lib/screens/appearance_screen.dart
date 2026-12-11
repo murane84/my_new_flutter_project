@@ -21,6 +21,7 @@ import '../utils/readable.dart';
 import '../services/account_prefs.dart';
 import '../services/gallery_autosave.dart';
 import '../services/section_transition.dart';
+import '../services/splash_style.dart';
 import '../widgets/section_switch.dart';
 import '../utils/toast_helper.dart';
 import '../services/haptics.dart';
@@ -224,6 +225,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     _SectionTransitionsSection(),
                   ],
                 ),
+          const SizedBox(height: 10),
+          // How Ozily opens (the splash).
+          const _SplashStyleSection(),
           if (_showGuide) ...[
             const SizedBox(height: 8),
             Text(
@@ -2372,6 +2376,171 @@ class _TextStyleSectionState extends State<_TextStyleSection> {
                         fontSize: 11, color: ink.withValues(alpha: 0.7)),
                     b)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// How Ozily opens: a different full opening on the first open of the day
+/// (or always one favourite), or always the quick fade.
+class _SplashStyleSection extends StatelessWidget {
+  const _SplashStyleSection();
+
+  static String _label(String c) => switch (c) {
+        'quick' => 'Quick',
+        'surprise' => 'Surprise me',
+        _ => SplashStyle.values
+            .firstWhere((s) => s.name == c,
+                orElse: () => SplashStyle.heartbeat)
+            .label,
+      };
+
+  void _pick(BuildContext context) {
+    showAdaptiveSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+          child: ValueListenableBuilder<String>(
+            valueListenable: SplashPrefs.choice,
+            builder: (ctx, cur, _) {
+              final scheme = Theme.of(ctx).colorScheme;
+              Widget option(String value, String title, String blurb) {
+                final on = value == cur;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Material(
+                    color: on
+                        ? scheme.primary.withValues(alpha: 0.10)
+                        : scheme.surfaceContainerHighest
+                            .withValues(alpha: 0.45),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.lg),
+                      side: BorderSide(
+                          color: on
+                              ? scheme.primary.withValues(alpha: 0.6)
+                              : Colors.transparent),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.lg),
+                      onTap: () => SplashPrefs.setChoice(value),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                        child: Row(children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14)),
+                                const SizedBox(height: 2),
+                                Text(blurb,
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: scheme.onSurfaceVariant)),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                              on
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                              color: on
+                                  ? accentInk(scheme)
+                                  : scheme.onSurfaceVariant),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 0, 8, 2),
+                    child: Text('Opening animation',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                    child: Text(
+                        'The full opening plays the first time you open Ozily '
+                        'each day; after that it\u2019s a quick fade, so '
+                        'it never slows you down.',
+                        style: TextStyle(
+                            fontSize: 12, color: scheme.onSurfaceVariant)),
+                  ),
+                  option('surprise', 'Surprise me',
+                      'A different one each day — the default'),
+                  for (final s in SplashStyle.values)
+                    option(s.name, s.label, s.blurb),
+                  option('quick', 'Quick',
+                      'Always the half-second fade'),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: _raisedCardDecoration(scheme, isDark),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.xl),
+          onTap: () => _pick(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: ValueListenableBuilder<String>(
+              valueListenable: SplashPrefs.choice,
+              builder: (context, c, _) => Row(
+                children: [
+                  _accentIconChip(scheme, Icons.auto_awesome_rounded),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Opening animation',
+                            style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface)),
+                        const SizedBox(height: 2),
+                        Text('${_label(c)} · how Ozily opens',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded,
+                      color: scheme.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

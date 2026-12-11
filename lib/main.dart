@@ -58,6 +58,7 @@ import 'utils/radii.dart';
 import 'utils/emoji_field.dart' show startPointerTracking;
 import 'utils/depth.dart';
 import 'widgets/ozily_wordmark.dart';
+import 'services/splash_style.dart';
 import 'services/emoji_font.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -686,6 +687,12 @@ class SplashScreenState extends State<SplashScreen>
       curve: const Interval(0.82, 1.0, curve: Curves.easeOut));
   bool _started = false;
 
+  // Which opening plays this time (decided once the phone's motion setting
+  // is known): the full one in a style, or the quick fade.
+  SplashPlan _plan = const SplashPlan.full(SplashStyle.heartbeat);
+  SplashStyle get _style => _plan.style;
+  bool get _heartbeat => !_plan.quick && _style == SplashStyle.heartbeat;
+
   // The line under the name changes from one splash to the next (like the
   // greetings) — never the same twice in a row. A phone set to Swahili sees
   // mostly Swahili lines, with an English one now and then; others the
@@ -756,12 +763,15 @@ class SplashScreenState extends State<SplashScreen>
     return AnimatedBuilder(
       animation: Listenable.merge([_entrance, _pulse, _exit]),
       builder: (_, child) {
-        final g = _glide.value;
+        // Unfurl: the logo rises like a flame, overshooting a touch.
+        final g = _style == SplashStyle.unfurl && !_plan.quick
+            ? Curves.easeOutBack.transform(_glide.value)
+            : _glide.value;
         final size = _kNativeLogo + (_kLogo - _kNativeLogo) * g;
         final ignite = (_entrance.value / 0.18).clamp(0.0, 1.0);
         final glow = ignite * (0.22 + _pulse.value * 0.38);
-        // A half-turn of depth while it travels, settling flat.
-        final tilt = math.sin(g * math.pi) * 0.42;
+        // Heartbeat: a half-turn of depth while it travels, settling flat.
+        final tilt = _heartbeat ? math.sin(g * math.pi) * 0.42 : 0.0;
         final m = Matrix4.identity()
           ..setEntry(3, 2, 0.0012)
           ..rotateY(tilt)
@@ -773,7 +783,7 @@ class SplashScreenState extends State<SplashScreen>
               alignment: Alignment.center,
               transform: m,
               child: Transform.scale(
-                scale: _beatScale(_beat.value),
+                scale: _heartbeat ? _beatScale(_beat.value) : 1.0,
                 child: Container(
                   width: size,
                   height: size,
@@ -803,14 +813,48 @@ class SplashScreenState extends State<SplashScreen>
     );
   }
 
-  // "Ozily": each letter flips up out of the page, glossy, one after another;
-  // then the logo-red dot pops onto the i.
+  // Bloom: one red dot at the logo opens into a wide glow, then settles
+  // into the soft light behind it.
+  Widget _bloomLayer(ColorScheme scheme) {
+    return AnimatedBuilder(
+      animation: _entrance,
+      builder: (context, _) {
+        final t = Curves.easeOutCubic
+            .transform((_entrance.value / 0.6).clamp(0.0, 1.0));
+        final sz = MediaQuery.sizeOf(context);
+        final r = 6 + t * sz.longestSide * 0.75;
+        final g = _glide.value;
+        return Center(
+          child: Transform.translate(
+            offset: Offset(0, -_kLogoRise * g),
+            child: Container(
+              width: r * 2,
+              height: r * 2,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  kOzilyRed.withValues(alpha: 0.85 - 0.6 * t),
+                  scheme.primary.withValues(alpha: 0.35 * (1 - t)),
+                  Colors.transparent,
+                ], stops: const [0.0, 0.55, 1.0]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // "Ozily", written in by the chosen opening: letters flip up (heartbeat),
+  // hop up (unfurl), grow in (bloom), or a red drop writes them and lands on
+  // the i (drop). The logo-red dot pops onto the i once it's in place.
   Widget _wordmark(ColorScheme scheme) {
     const word = kOzilyDotless;
+    const fs = 36.0;
     final base = scheme.primary;
     final style = TextStyle(
       fontFamily: 'Nunito', // the dot is placed for Nunito's own i
-      fontSize: 36,
+      fontSize: fs,
       height: 1.2,
       fontWeight: FontWeight.bold,
       color: base,
@@ -822,56 +866,91 @@ class SplashScreenState extends State<SplashScreen>
         ),
       ],
     );
-    final tp = TextPainter(
-      text: TextSpan(text: 'ı', style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
-    final dotRect = ozilyDotRect(
-        0, tp.computeDistanceToActualBaseline(TextBaseline.alphabetic), 36);
-    tp.dispose();
+    // Each letter's width (with its spacing), and where the i's dot sits.
+    final widths = <double>[];
+    var baseline = 0.0, lineH = 0.0;
+    for (var i = 0; i < word.length; i++) {
+      final tp = TextPainter(
+        text: TextSpan(text: word[i], style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+      )..layout();
+      widths.add(tp.width);
+      if (i == 2) {
+        baseline = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+        lineH = tp.height;
+      }
+      tp.dispose();
+    }
+    final dotRect = ozilyDotRect(0, baseline, fs);
+    final total = widths.fold<double>(0, (a, w) => a + w);
+    final left = <double>[];
+    var x = 0.0;
+    for (final w in widths) {
+      left.add(x);
+      x += w;
+    }
+    const boxH = 46.0;
+    final top = (boxH - lineH) / 2; // the Row centres the letters
+    final drop = _style == SplashStyle.drop;
+
+    Widget shaded(String ch) => ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (r) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(base, Colors.white, 0.55)!,
+              base,
+              Color.lerp(base, Colors.black, 0.35)!,
+            ],
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(r),
+          child: Text(ch, style: style, textScaler: TextScaler.noScaling),
+        );
+
     return SizedBox(
-      height: 46,
+      height: boxH,
+      width: total,
       child: AnimatedBuilder(
         animation: _titleAnim,
-        builder: (_, _) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        builder: (_, _) {
+          final v = _titleAnim.value;
+          // The drop: sweeps left → right writing the letters (first 70%),
+          // then hops back in an arc and becomes the i's dot.
+          final sweep = (v / 0.7).clamp(0.0, 1.0);
+          final dropX = -8 + (total + 12) * sweep;
+          final letters = <Widget>[
             for (var i = 0; i < word.length; i++)
               Builder(builder: (_) {
-                final t = ((_titleAnim.value * 1.6) - i * 0.15).clamp(0.0, 1.0);
+                final t = drop
+                    ? ((dropX - left[i]) / widths[i]).clamp(0.0, 1.0)
+                    : ((v * 1.6) - i * 0.15).clamp(0.0, 1.0);
                 final e = Curves.easeOutBack.transform(t);
-                final letter = Opacity(
-                  opacity: t,
-                  child: Transform(
-                    alignment: Alignment.bottomCenter,
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, 0.003)
-                      ..rotateX((1 - e) * 1.35),
-                    child: ShaderMask(
-                      blendMode: BlendMode.srcIn,
-                      shaderCallback: (r) => LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color.lerp(base, Colors.white, 0.55)!,
-                          base,
-                          Color.lerp(base, Colors.black, 0.35)!,
-                        ],
-                        stops: const [0.0, 0.5, 1.0],
-                      ).createShader(r),
-                      child: Text(
-                        word[i],
-                        style: style,
-                        textScaler: TextScaler.noScaling,
-                      ),
+                final glyph = shaded(word[i]);
+                final Widget moved = switch (_style) {
+                  SplashStyle.heartbeat => Transform(
+                      alignment: Alignment.bottomCenter,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.003)
+                        ..rotateX((1 - e) * 1.35),
+                      child: glyph,
                     ),
-                  ),
-                );
-                if (i != 2) return letter;
-                // The red dot lands once the i has flipped up.
+                  SplashStyle.unfurl => Transform.translate(
+                      offset: Offset(0, (1 - e) * 22),
+                      child: glyph,
+                    ),
+                  SplashStyle.bloom => Transform.scale(
+                      scale: 0.6 + 0.4 * e,
+                      child: glyph,
+                    ),
+                  SplashStyle.drop => glyph,
+                };
+                final letter = Opacity(opacity: t, child: moved);
+                if (i != 2 || drop) return letter;
+                // The red dot lands once the i is in place.
                 final d = Curves.easeOutBack.transform(
-                    ((_titleAnim.value - 0.8125) / 0.1875).clamp(0.0, 1.0));
+                    ((v - 0.8125) / 0.1875).clamp(0.0, 1.0));
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -886,8 +965,32 @@ class SplashScreenState extends State<SplashScreen>
                   ],
                 );
               }),
-          ],
-        ),
+          ];
+          final row = Row(mainAxisSize: MainAxisSize.min, children: letters);
+          if (!drop) return Center(child: row);
+          // Where the drop is: on the sweep it rides mid-letter; then it
+          // arcs back to the i's dot.
+          final land = ((v - 0.7) / 0.3).clamp(0.0, 1.0);
+          final l = Curves.easeInOutCubic.transform(land);
+          final midY = top + baseline - 0.3 * fs;
+          final iDot = dotRect.shift(Offset(left[2], top));
+          final cx = land == 0 ? dropX : dropX + (iDot.center.dx - dropX) * l;
+          final cy = (land == 0 ? midY : midY + (iDot.center.dy - midY) * l) -
+              math.sin(land * math.pi) * 22;
+          final size = dotRect.width * (land == 0 ? 1.35 : 1.35 - 0.35 * l);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: Center(child: row)),
+              if (v > 0)
+                Positioned(
+                  left: cx - size / 2,
+                  top: cy - size / 2,
+                  child: OzilyDot(size: size),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1009,6 +1112,7 @@ class SplashScreenState extends State<SplashScreen>
     // Keep the native launch logo up until our logo is decoded, then lift it
     // and start the timeline on the very same picture — no black blink.
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _plan = SplashPrefs.pick(reduceMotion: still);
     precacheImage(const AssetImage('assets/images/logo.png'), context)
         .timeout(const Duration(milliseconds: 600), onTimeout: () {})
         .catchError((_) {})
@@ -1017,12 +1121,19 @@ class SplashScreenState extends State<SplashScreen>
       if (!mounted) return;
       if (still) {
         _entrance.value = 1;
+      } else if (_plan.quick) {
+        // Already opened today: everything in place, one soft fade in.
+        _entrance.value = 1;
+        _exit.value = 1;
+        _exit.reverse();
       } else {
         _entrance.forward();
         // Feel the heartbeat on phones.
-        Future.delayed(const Duration(milliseconds: 90), () {
-          if (mounted) Haptics.lightImpact();
-        });
+        if (_heartbeat) {
+          Future.delayed(const Duration(milliseconds: 90), () {
+            if (mounted) Haptics.lightImpact();
+          });
+        }
       }
     });
   }
@@ -1050,7 +1161,9 @@ class SplashScreenState extends State<SplashScreen>
           onTimeout: () {}),
       // Hold long enough for the whole entrance (heartbeat → burst → glide →
       // wordmark → tagline → field) to play before moving on.
-      if (!forCall) Future.delayed(const Duration(milliseconds: 2400)),
+      // (The quick fade needs only a moment.)
+      if (!forCall)
+        Future.delayed(Duration(milliseconds: _plan.quick ? 700 : 2400)),
     ]);
     if (!mounted) return;
     final prefs = await SharedPreferences.getInstance();
@@ -1134,7 +1247,13 @@ class SplashScreenState extends State<SplashScreen>
                   ),
                 ),
                 SplashParticles(color: scheme.primary, reveal: _fieldAnim),
-                SplashBurst(progress: _burst, color: scheme.primary),
+                if (_style == SplashStyle.bloom && !_plan.quick)
+                  _bloomLayer(scheme),
+                SplashBurst(
+                    progress: _heartbeat
+                        ? _burst
+                        : const AlwaysStoppedAnimation(0.0),
+                    color: scheme.primary),
                 Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

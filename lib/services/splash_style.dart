@@ -1,0 +1,86 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../utils/prefs_now.dart';
+
+/// How Ozily opens. The full, animated opening plays on the first open of
+/// the day; every other open that day is a quick half-second fade, so the
+/// app never feels slow. Which full opening plays is drawn at random (never
+/// the same twice in a row) unless the person picked a favourite.
+enum SplashStyle { heartbeat, unfurl, drop, bloom }
+
+extension SplashStyleInfo on SplashStyle {
+  String get label => switch (this) {
+        SplashStyle.heartbeat => 'Heartbeat',
+        SplashStyle.unfurl => 'Ribbon unfurl',
+        SplashStyle.drop => 'The drop writes the name',
+        SplashStyle.bloom => 'The red dot blooms',
+      };
+
+  String get blurb => switch (this) {
+        SplashStyle.heartbeat =>
+          'The logo beats twice and bursts, then turns into place',
+        SplashStyle.unfurl => 'The logo rises like a flame, the letters hop up',
+        SplashStyle.drop =>
+          'A red drop writes the letters and lands on the i',
+        SplashStyle.bloom => 'A red dot opens into a glow around the logo',
+      };
+}
+
+/// What this open shows: the full opening in [style], or the quick fade.
+class SplashPlan {
+  const SplashPlan.full(this.style) : quick = false;
+  const SplashPlan.quick()
+      : quick = true,
+        style = SplashStyle.heartbeat;
+  final bool quick;
+  final SplashStyle style;
+}
+
+class SplashPrefs {
+  SplashPrefs._();
+
+  static const _kChoice = 'splash_choice_v1'; // surprise | quick | <style>
+  static const _kDay = 'splash_full_day'; // the day the full one last played
+  static const _kLast = 'splash_last_style';
+
+  /// 'surprise' (default), 'quick', or a [SplashStyle] name.
+  static final ValueNotifier<String> choice =
+      ValueNotifier<String>(prefsNow?.getString(_kChoice) ?? 'surprise');
+
+  static void setChoice(String v) {
+    choice.value = v;
+    prefsNow?.setString(_kChoice, v);
+  }
+
+  static String _today() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
+
+  /// Decide (and remember) what this open shows. [reduceMotion]: the phone
+  /// asks for less motion → always the quick fade.
+  static SplashPlan pick({required bool reduceMotion}) {
+    final p = prefsNow;
+    final c = p?.getString(_kChoice) ?? 'surprise';
+    if (reduceMotion || c == 'quick') return const SplashPlan.quick();
+    final today = _today();
+    if (p != null && p.getString(_kDay) == today) {
+      return const SplashPlan.quick();
+    }
+    SplashStyle style;
+    final fav = SplashStyle.values.where((s) => s.name == c);
+    if (fav.isNotEmpty) {
+      style = fav.first;
+    } else {
+      final last = p?.getString(_kLast);
+      final pool =
+          SplashStyle.values.where((s) => s.name != last).toList();
+      style = pool[math.Random().nextInt(pool.length)];
+    }
+    p?.setString(_kDay, today);
+    p?.setString(_kLast, style.name);
+    return SplashPlan.full(style);
+  }
+}

@@ -922,7 +922,7 @@ def admin_lock_now(bg: BackgroundTasks, ctx: AdminCtx = Depends(admin_ctx),
 
 _LOCK_PAGE = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aluta Admin</title><style>body{{font-family:system-ui,sans-serif;
+<title>Ozily Admin</title><style>body{{font-family:system-ui,sans-serif;
 background:#0f0f14;color:#eee;display:flex;min-height:100vh;align-items:center;
 justify-content:center;margin:0;padding:16px}}.c{{max-width:420px;background:#1b1b24;
 border-radius:16px;padding:24px}}h1{{font-size:20px}}button{{background:#c62828;

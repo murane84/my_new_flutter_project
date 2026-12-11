@@ -793,7 +793,7 @@ def pair_invite_update(fid: int, db: Session = Depends(get_db),
     place = _pair(db, fid, me.id)
     if _has_wallet(db, fid):
         raise HTTPException(status_code=409,
-                            detail="Their Aluta already has Our Wallet Diary")
+                            detail="Their Ozily already has Our Wallet Diary")
     if _invited(db, me.id, fid):
         raise HTTPException(status_code=409,
                             detail="You've already invited them — it's waiting for them")

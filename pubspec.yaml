@@ -1,7 +1,7 @@
 name: aluta
 description: "Ozily — Closer, cozily: music, chat & shared moments"
 publish_to: 'none'
-version: 1.0.36+37
+version: 1.0.37+38
 
 environment:
   sdk: ^3.9.2

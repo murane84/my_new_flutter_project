@@ -60,8 +60,8 @@ extension OzilyDayInfo on OzilyDay {
 }
 
 /// The two Eids follow the moon, so their dates come from this list
-/// (expected dates for Tanzania; the sighting can move them by a day, so
-/// the mark stays up for the day after too).
+/// (expected dates for Tanzania). The sighting can move them a day either
+/// way, so the mark is up from the day before to the day after.
 const Map<OzilyDay, List<(int, int, int)>> _eids = {
   OzilyDay.eidFitr: [
     (2026, 3, 20), (2027, 3, 10), (2028, 2, 27), (2029, 2, 15),
@@ -92,7 +92,7 @@ OzilyDay? specialDayOn(DateTime now) {
     for (final (y, mm, dd) in e.value) {
       final day = DateTime(y, mm, dd);
       final diff = today.difference(day).inDays;
-      if (diff == 0 || diff == 1) return e.key;
+      if (diff >= -1 && diff <= 1) return e.key;
     }
   }
   return null;

@@ -6883,7 +6883,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
           !musicPaneVisible &&
           !barShowing &&
           _activeFriendId == null &&
-          _activeGroup == null;
+          _activeGroup == null &&
+          // The Wallet Diary has its own buttons down there.
+          _friendLayer != 'pochi';
       if (!show) return const SizedBox.shrink();
       final hasRealTrack =
           np.track.isNotEmpty && np.track != 'No track loaded';

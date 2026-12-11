@@ -789,10 +789,12 @@ class FcmService {
       FirebaseMessaging.onMessageOpenedApp.listen((m) {
         pushTapped.value = Map<String, dynamic>.from(m.data);
       });
-      final first = await fm.getInitialMessage();
-      if (first != null) {
-        pushTapped.value = Map<String, dynamic>.from(first.data);
-      }
+      // Not awaited: start-up never waits on Firebase for this.
+      fm.getInitialMessage().then((first) {
+        if (first != null) {
+          pushTapped.value = Map<String, dynamic>.from(first.data);
+        }
+      }).catchError((_) {});
       // Rotated token → re-register with the backend.
       fm.onTokenRefresh.listen((t) {
         if (t.isNotEmpty) ApiService().saveDeviceToken(t);

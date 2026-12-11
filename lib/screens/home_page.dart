@@ -7469,7 +7469,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
             // The name: tap → the open list back to its top; double-tap →
             // the next chat with unread messages.
             Tooltip(
-              message: 'Tap: back to the top · Double-tap: next unread chat',
+              message: 'Tap: back to the top · Double-tap: next unread chat'
+                  ' · Hold: server settings',
               waitDuration: const Duration(milliseconds: 800),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -7503,8 +7504,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       // crescent at Eid, a star at Christmas…).
                       dot: _serverReachable
                           ? todayMarkBuilder()
+                          // (a grey that still shows against the silver
+                          // ink in dark mode)
                           : (s) => OzilyDot(
-                              size: s, color: const Color(0xFF9A9396)),
+                              size: s,
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF6E676A)
+                                  : const Color(0xFF9A9396)),
                     ),
                   ),
                 ),

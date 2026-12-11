@@ -8371,11 +8371,18 @@ class _ChatPageState extends State<ChatPage>
                           final msg = _messages[msgIdx];
                           final isMe =
                               msg['sender_id'].toString() == _myId;
+                          // An album's grid stands for its older photos too:
+                          // judge the run from its oldest one, so the grid
+                          // keeps the avatar and tail its first photo had.
+                          var runIdx = msgIdx;
+                          while (_sameAlbum(msgIdx, runIdx + 1)) {
+                            runIdx++;
+                          }
                           // showAvatar = last message in a group (bottom-most)
-                          final showAvatar = !isMe && !_grouped(msgIdx);
+                          final showAvatar = !isMe && !_grouped(runIdx);
                           // The bottom-most bubble of each group (either side)
                           // gets the little tail/beak pointing to its sender.
-                          final showTail = !_grouped(msgIdx);
+                          final showTail = !_grouped(runIdx);
                           // isFirst = first message in group (top-most, newest)
                           final isFirst = msgIdx == 0 ||
                               !_grouped(msgIdx - 1);

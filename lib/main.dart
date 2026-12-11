@@ -761,7 +761,7 @@ class SplashScreenState extends State<SplashScreen>
   // The logo, from the native launch spot to its place above the wordmark.
   Widget _logoLayer(ColorScheme scheme) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_entrance, _pulse, _exit]),
+      animation: Listenable.merge([_entrance, _pulse, _exit, _eq]),
       builder: (_, child) {
         // Unfurl: the logo rises like a flame, overshooting a touch.
         final g = _style == SplashStyle.unfurl && !_plan.quick
@@ -797,7 +797,21 @@ class SplashScreenState extends State<SplashScreen>
                       ),
                     ],
                   ),
-                  child: child,
+                  child: _style == SplashStyle.equaliser && !_plan.quick
+                      ? Stack(fit: StackFit.expand, children: [
+                          child!,
+                          CustomPaint(
+                            painter: _DotBarsPainter(
+                              // Dance from 25% to 90% of the opening, from
+                              // and back to still dots.
+                              amount: math.sin(math.pi *
+                                  ((_entrance.value - 0.25) / 0.65)
+                                      .clamp(0.0, 1.0)),
+                              phase: _eq.value,
+                            ),
+                          ),
+                        ])
+                      : child,
                 ),
               ),
             ),
@@ -951,6 +965,10 @@ class SplashScreenState extends State<SplashScreen>
                       child: glyph,
                     ),
                   SplashStyle.drop => glyph,
+                  SplashStyle.equaliser => Transform.translate(
+                      offset: Offset(0, (1 - e) * 10),
+                      child: glyph,
+                    ),
                 };
                 final letter = Opacity(opacity: t, child: moved);
                 if (i != 2 || drop) return letter;
@@ -1311,6 +1329,52 @@ class SplashScreenState extends State<SplashScreen>
       }),
     );
   }
+}
+
+/// The equaliser opening: the logo's three chat dots stretch into dancing
+/// bars and shrink back into dots. Each bar is exactly a dot's width and,
+/// with [amount] 0, exactly the dot — so it starts and ends seamlessly.
+/// The dots' place in logo.png: centres at 40.0 / 47.6 / 55.2 % across,
+/// 61.9 % down; 4.2 % wide.
+class _DotBarsPainter extends CustomPainter {
+  _DotBarsPainter({required this.amount, required this.phase});
+
+  final double amount; // 0 = still dots … 1 = full dance
+  final double phase; // 0..1, the equaliser's beat
+
+  static const _xs = [0.4004, 0.4760, 0.5519];
+  static const _cy = 0.619, _d = 0.042;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (amount <= 0) return;
+    final d = _d * size.width;
+    final bottom = _cy * size.height + d / 2;
+    for (var i = 0; i < 3; i++) {
+      // Each bar on its own rhythm; the middle one reaches highest.
+      final wave = 0.5 +
+          0.5 * math.sin(phase * 2 * math.pi * (i == 1 ? 2 : 1) + i * 1.9);
+      final h = d + amount * d * (i == 1 ? 3.4 : 2.4) * wave;
+      final r = Rect.fromLTWH(_xs[i] * size.width - d / 2, bottom - h, d, h);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, Radius.circular(d / 2)),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(kOzilyRed, Colors.white, 0.35)!,
+              kOzilyRed,
+              Color.lerp(kOzilyRed, Colors.black, 0.3)!,
+            ],
+          ).createShader(r),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotBarsPainter old) =>
+      old.amount != amount || old.phase != phase;
 }
 
 /// App-wide scroll behavior: enable drag-scrolling with every pointer kind so

@@ -8,7 +8,7 @@ import '../utils/prefs_now.dart';
 /// the day; every other open that day is a quick half-second fade, so the
 /// app never feels slow. Which full opening plays is drawn at random (never
 /// the same twice in a row) unless the person picked a favourite.
-enum SplashStyle { heartbeat, unfurl, drop, bloom }
+enum SplashStyle { heartbeat, unfurl, drop, bloom, equaliser }
 
 extension SplashStyleInfo on SplashStyle {
   String get label => switch (this) {
@@ -16,6 +16,7 @@ extension SplashStyleInfo on SplashStyle {
         SplashStyle.unfurl => 'Ribbon unfurl',
         SplashStyle.drop => 'The drop writes the name',
         SplashStyle.bloom => 'The red dot blooms',
+        SplashStyle.equaliser => 'The dots dance',
       };
 
   String get blurb => switch (this) {
@@ -25,6 +26,8 @@ extension SplashStyleInfo on SplashStyle {
         SplashStyle.drop =>
           'A red drop writes the letters and lands on the i',
         SplashStyle.bloom => 'A red dot opens into a glow around the logo',
+        SplashStyle.equaliser =>
+          'The logo\u2019s three dots dance like an equaliser, then settle',
       };
 }
 

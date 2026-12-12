@@ -283,7 +283,14 @@ extension _HomeBar on HomePageState {
             top: 4,
             left: 10,
             right: 10,
-            child: AnimatedSwitcher(
+            child: Align(
+              // Computers: under the title, at most a comfortable width.
+              alignment:
+                  _phoneHeader ? Alignment.topCenter : Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: _phoneHeader ? double.infinity : 880),
+                child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
               switchInCurve: Curves.easeOutBack,
               switchOutCurve: Curves.easeInCubic,
@@ -299,6 +306,8 @@ extension _HomeBar on HomePageState {
                   ? KeyedSubtree(
                       key: const ValueKey('hub'), child: _hubPanel(scheme))
                   : const SizedBox.shrink(key: ValueKey('no-hub')),
+                ),
+              ),
             ),
           ),
         ]),
@@ -362,7 +371,8 @@ extension _HomeBar on HomePageState {
             ),
           ),
           const SizedBox(height: 10),
-          Row(children: [
+          LayoutBuilder(builder: (context, box) {
+          final cards = <Widget>[
             _hubCard(scheme, 'harmony', 0,
                 badge: _harmonyBadge(),
                 live: [
@@ -377,7 +387,6 @@ extension _HomeBar on HomePageState {
                         overflow: TextOverflow.ellipsis,
                         style: line(10.5)),
                 ]),
-            const SizedBox(width: 10),
             _hubCard(scheme, 'circle', 1, live: [
               Text(unread > 0 ? '$unread unread' : 'All caught up',
                   style: big()),
@@ -387,9 +396,6 @@ extension _HomeBar on HomePageState {
                   child: Text('● $online online', style: line()),
                 ),
             ]),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
             _hubCard(scheme, 'glow', 2, live: [
               Text(
                   newStories > 0
@@ -397,13 +403,162 @@ extension _HomeBar on HomePageState {
                       : 'Moments & stories',
                   style: line()),
             ]),
-            const SizedBox(width: 10),
             // Never the amounts here: the Wallet Diary opens behind its lock.
             _hubCard(scheme, 'pochi', 3, live: [
               Text('🔒 Opens with your lock', style: line()),
             ]),
-          ]),
+          ];
+          const gap = SizedBox(width: 10);
+          // Wide (a computer): one row of four. Narrow: two by two.
+          if (box.maxWidth >= 600) {
+            return Row(children: [
+              cards[0], gap, cards[1], gap, cards[2], gap, cards[3],
+            ]);
+          }
+          return Column(children: [
+            Row(children: [cards[0], gap, cards[1]]),
+            const SizedBox(height: 10),
+            Row(children: [cards[2], gap, cards[3]]),
+          ]);
+          }),
+          if (!_phoneHeader)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                  'Ctrl+1–4 a section · Ctrl+Tab the next · Alt+← back · '
+                  'right-click a card for its quick actions · Esc to close',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 10.5, color: scheme.onSurfaceVariant)),
+            ),
         ]),
+      ),
+    );
+  }
+
+  // ── Computers: the chat engine's header ─────────────────────────────────
+
+  /// The section's title in the chat engine's header (click: the hub), lent
+  /// for a moment to short notes like on phones. (The network's state has
+  /// its own chip at the header's right on computers.)
+  Widget _deskTitleZone(ColorScheme scheme) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: TitleLend.text,
+      builder: (context, hint, _) => AnimatedSwitcher(
+        duration: Motion.standard,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween<Offset>(
+                    begin: const Offset(0, 0.35), end: Offset.zero)
+                .animate(anim),
+            child: child,
+          ),
+        ),
+        child: hint != null
+            ? KeyedSubtree(
+                key: ValueKey('hint-$hint'),
+                child: _barNote(scheme, hint,
+                    icon: TitleLend.success ? Icons.check_rounded : null),
+              )
+            : KeyedSubtree(
+                key: ValueKey('desk-$_friendLayer'),
+                child: Tooltip(
+                  message: _friendLayer == 'harmony' ||
+                          _friendLayer == 'circle'
+                      ? 'Harmony and Circle · all sections (Ctrl+1–4)'
+                      : 'All sections (Ctrl+1–4) · Alt+← back',
+                  waitDuration: const Duration(milliseconds: 700),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: _toggleHub,
+                      child: _deskTitleChip(scheme),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  /// Harmony and Circle share the chat engine as two columns on computers,
+  /// each column already named — so their title is just their two icons
+  /// (the words would only repeat the columns).
+  Widget _deskTitleChip(ColorScheme scheme) {
+    final pair = _friendLayer == 'harmony' || _friendLayer == 'circle';
+    if (!pair) return _titleChip(scheme, _friendLayer);
+    final ink = scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(_kSecIcon['harmony'], size: 15, color: ink),
+        Text('  ·  ', style: TextStyle(fontSize: 13, color: ink)),
+        Icon(_kSecIcon['circle'], size: 15, color: ink),
+        const SizedBox(width: 4),
+        AnimatedRotation(
+          turns: _hubOpen ? 0.5 : 0,
+          duration: Motion.standard,
+          child: Icon(Icons.expand_more_rounded,
+              size: 16, color: ink.withValues(alpha: 0.7)),
+        ),
+      ]),
+    );
+  }
+
+  /// Search everything, always in view in the chat engine's header
+  /// (Ctrl+K from anywhere).
+  Widget _deskSearchField(ColorScheme scheme) {
+    final ink = scheme.onSurfaceVariant;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380, minWidth: 120),
+      child: Material(
+        color: scheme.onSurface.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            _closeHub();
+            _openDeepSearch();
+          },
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border:
+                  Border.all(color: scheme.onSurface.withValues(alpha: 0.09)),
+            ),
+            child: Row(children: [
+              Icon(Icons.search_rounded, size: 18, color: ink),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Search everything',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: ink)),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(5),
+                  border:
+                      Border.all(color: ink.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                    defaultTargetPlatform == TargetPlatform.macOS
+                        ? '⌘ K'
+                        : 'Ctrl K',
+                    style: TextStyle(fontSize: 10.5, color: ink)),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -432,6 +587,7 @@ extension _HomeBar on HomePageState {
               Haptics.tab();
               _hubQuick(layer);
             },
+            onSecondaryTapUp: (d) => _hubQuick(layer, at: d.globalPosition),
             child: Container(
               height: 132,
               padding: const EdgeInsets.all(12),
@@ -491,7 +647,7 @@ extension _HomeBar on HomePageState {
   }
 
   /// Hold a hub card: that section's quick actions.
-  void _hubQuick(String layer) {
+  void _hubQuick(String layer, {Offset? at}) {
     final primary = _primarySpace;
     final actions = <(IconData, String, VoidCallback)>[
       if (layer == 'harmony' && primary != null)
@@ -512,6 +668,27 @@ extension _HomeBar on HomePageState {
       (_kSecIcon[layer]!, 'Open ${_kSecLabel[layer]}', () => _hubGo(layer)),
     ];
     _closeHub();
+    if (at != null) {
+      // Computers (right-click): a small menu right at the pointer.
+      showMenu<int>(
+        context: context,
+        position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+        items: [
+          for (var k = 0; k < actions.length; k++)
+            PopupMenuItem<int>(
+              value: k,
+              child: Row(children: [
+                Icon(actions[k].$1, size: 18),
+                const SizedBox(width: 10),
+                Text(actions[k].$2),
+              ]),
+            ),
+        ],
+      ).then((k) {
+        if (k != null && mounted) actions[k].$3();
+      });
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,

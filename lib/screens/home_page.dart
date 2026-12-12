@@ -629,25 +629,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
     return ((c.dx - o.dx) / box.size.width).clamp(0.0, 1.0);
   }
 
-  /// Desktop Glow toggle: in AND out from the button itself — the ripple
-  /// starts under it and the wave / slide come from its side (it sits on
-  /// the left), instead of leaving toward the far right.
-  void _toggleGlowFrom(BuildContext button) {
-    final fx = _rippleXOf(button);
-    // forward = "comes from the right"; the button sits on the left, so
-    // both ways come from the left (backward).
-    final onRight = (fx ?? 0) >= 0.5;
-    _setFriendLayer(_friendLayer == 'glow' ? 'circle' : 'glow',
-        forward: onRight, rippleFrom: fx);
-  }
-
-  /// Desktop Wallet Diary toggle — the same in-and-out as Glow's.
-  void _togglePochiFrom(BuildContext button) {
-    final fx = _rippleXOf(button);
-    _setFriendLayer(_friendLayer == 'pochi' ? 'circle' : 'pochi',
-        forward: (fx ?? 0) >= 0.5, rippleFrom: fx);
-  }
-
   /// Close any open chat, then show [layer] (from the ⋮ menu).
   void _openLayerFresh(String layer) {
     setState(() {
@@ -667,10 +648,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// on screen with nothing over it.)
   bool _titleCanLend() =>
       mounted &&
-      _phoneHeader &&
       !_hubOpen &&
       !_playerExpanded &&
-      (ModalRoute.of(context)?.isCurrent ?? false);
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      // Computers: the title is in the chat engine's header, which a chat
+      // replaces; the chat engine must be showing.
+      (_phoneHeader ||
+          (_activeFriendId == null &&
+              _activeGroup == null &&
+              !_isMusicFullScreen));
 
   void _openHub() {
     if (_hubOpen) return;
@@ -928,6 +914,47 @@ class HomePageState extends rp.ConsumerState<HomePage>
       }
       _openCircleSearch();
       return true;
+    }
+    // Computers, Home in front: Ctrl+1–4 → a section, Ctrl+Tab → the next,
+    // Ctrl+K → Search everything, Alt+← → the section before (on a list),
+    // Esc → close the hub.
+    if (mounted &&
+        MediaQuery.sizeOf(context).width >= 640 &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      if (cmd && !kb.isShiftPressed && !kb.isAltPressed) {
+        final sec = [
+          LogicalKeyboardKey.digit1,
+          LogicalKeyboardKey.digit2,
+          LogicalKeyboardKey.digit3,
+          LogicalKeyboardKey.digit4,
+        ].indexOf(e.logicalKey);
+        if (sec >= 0) {
+          _hubGo(_kLayers[sec]);
+          return true;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.tab) {
+          _hubGo(_kLayers[(_kLayers.indexOf(_friendLayer) + 1) %
+              _kLayers.length]);
+          return true;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.keyK) {
+          _closeHub();
+          _openDeepSearch();
+          return true;
+        }
+      }
+      if (kb.isAltPressed &&
+          e.logicalKey == LogicalKeyboardKey.arrowLeft &&
+          _activeFriendId == null &&
+          _activeGroup == null &&
+          _prevLayer != _friendLayer) {
+        _jumpBack();
+        return true;
+      }
+      if (_hubOpen && e.logicalKey == LogicalKeyboardKey.escape) {
+        _closeHub();
+        return true;
+      }
     }
     if (!kb.isAltPressed) return false;
     final i = [
@@ -5014,7 +5041,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
           // Phones: "Search everything" lives at the top of the hub, and
           // each section has its own 🔍; this one stays only to search
           // the open Wallet Diary.
-          if (_phoneHeader && !wallet) return const SizedBox.shrink();
+          if (!wallet) return const SizedBox.shrink();
           return IconButton(
             tooltip: wallet ? 'Search my Wallet Diary' : 'Search messages',
             icon: const Icon(Icons.search_rounded),
@@ -6940,35 +6967,18 @@ class HomePageState extends rp.ConsumerState<HomePage>
             onTap: _toggleChatFullScreen,
           ),
           const SizedBox(width: 10),
-          // Brand mark leads the desktop header; the HARMONY / CIRCLE column
-          // headers below name the two layers, so no "Messages" title is needed.
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: Image.asset(
-              'assets/images/logo.png',
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: accentInk(scheme),
-                size: 20,
-              ),
+          // The section's title (click: the hub, one row of four cards),
+          // then Search everything (Ctrl+K). "Ozily" sits alone at the
+          // window's top-left.
+          _deskTitleZone(scheme),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: _deskSearchField(scheme),
             ),
           ),
-          const SizedBox(width: 12),
-          // Desktop: Glow takes over the panel; tap again to return.
-          Builder(
-            builder: (bctx) => _layerTab(
-                scheme, 'glow', 'Glow', Icons.auto_awesome_rounded, 0,
-                onTap: () => _toggleGlowFrom(bctx)),
-          ),
           const SizedBox(width: 10),
-          Builder(
-            builder: (bctx) => _layerTab(scheme, 'pochi', 'Wallet Diary',
-                Icons.account_balance_wallet_rounded, 0,
-                onTap: () => _togglePochiFrom(bctx)),
-          ),
-          const Spacer(),
         ],
         // Right side status — one place, always the same spot, and never a
         // pop-up over the header:
@@ -7131,6 +7141,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 ),
                 ),
                 _playlistDrawerHost(context, music: false),
+                // Computers: the hub drops down here, inside the chat
+                // engine, so the player stays in view.
+                if (!_phoneHeader) _hubLayer(scheme),
               ],
             ),
           ),
@@ -7783,7 +7796,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _saveLayoutState();
       },
       child: Listener(
-        onPointerDown: (_) => _onUserActivity(),
+        onPointerDown: (e) {
+          _onUserActivity();
+          // The mouse's back button (computers): the section before.
+          if ((e.buttons & 0x08) != 0 &&
+              !_phoneHeader &&
+              _activeFriendId == null &&
+              _activeGroup == null) {
+            _jumpBack();
+          }
+        },
         child: Scaffold(
       // Don't resize the (heavy) home body for the keyboard while the MUSIC
       // panel is the front surface. The only keyboard there is the edit-details

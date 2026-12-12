@@ -38,9 +38,14 @@ class MarqueeText extends StatelessWidget {
           return Text(text,
               style: style, maxLines: 1, overflow: TextOverflow.clip);
         }
-        return SizedBox(
+        // Two glides, then it rests on the start of the text. A marquee
+        // that never stops makes the phone redraw the whole screen ~60
+        // times a second, forever — the main cost behind the chat's jank.
+        return RepaintBoundary(child: SizedBox(
           height: height,
           child: Marquee(
+            key: ValueKey(text),
+            numberOfRounds: 2,
             text: text,
             style: style,
             blankSpace: 46,
@@ -51,7 +56,7 @@ class MarqueeText extends StatelessWidget {
             fadingEdgeEndFraction: 0.12,
             showFadingOnlyWhenScrolling: true,
           ),
-        );
+        ));
       },
     );
   }

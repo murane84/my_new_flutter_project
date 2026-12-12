@@ -98,10 +98,17 @@ class _ScrollingText extends StatelessWidget {
         if (!overflows) {
           return Text.rich(span, maxLines: 1, overflow: TextOverflow.clip);
         }
+        // Two glides, then it rests on the start of the text. A marquee
+        // that never stops makes the phone redraw the whole screen ~60
+        // times a second, forever — the main cost behind the chat's jank.
         if (bold != null) {
-          return _RichMarquee(span: span, width: tp.width);
+          return RepaintBoundary(
+              child: _RichMarquee(
+                  key: ValueKey(text), span: span, width: tp.width));
         }
-        return Marquee(
+        return RepaintBoundary(child: Marquee(
+          key: ValueKey(text),
+          numberOfRounds: 2,
           text: text,
           style: style,
           blankSpace: 46,
@@ -110,7 +117,7 @@ class _ScrollingText extends StatelessWidget {
           fadingEdgeStartFraction: 0.06,
           fadingEdgeEndFraction: 0.12,
           showFadingOnlyWhenScrolling: true,
-        );
+        ));
       },
     );
   }
@@ -119,7 +126,7 @@ class _ScrollingText extends StatelessWidget {
 /// The same glide as [Marquee] (26 px/s, 2 s rest each round, soft fading
 /// edges) but for styled text — the marquee package only takes a plain String.
 class _RichMarquee extends StatefulWidget {
-  const _RichMarquee({required this.span, required this.width});
+  const _RichMarquee({super.key, required this.span, required this.width});
   final TextSpan span;
   final double width;
 
@@ -144,7 +151,8 @@ class _RichMarqueeState extends State<_RichMarquee>
   }
 
   Future<void> _loop() async {
-    while (_alive && mounted) {
+    // Two glides, then rest on the start (see _ScrollingText).
+    for (var round = 0; round < 2 && _alive && mounted; round++) {
       await Future.delayed(const Duration(seconds: 2));
       if (!_alive || !mounted) return;
       try {
@@ -153,6 +161,7 @@ class _RichMarqueeState extends State<_RichMarquee>
         return; // disposed mid-glide
       }
     }
+    if (_alive && mounted) _c.value = 0; // back to the start, at rest
   }
 
   @override

@@ -309,7 +309,15 @@ class _GenieMenuSurfaceState extends State<_GenieMenuSurface> {
                                 color: scheme.outlineVariant
                                     .withValues(alpha: 0.5))
                             : _genieRow(context, c,
-                                onTap: () => _genieRunAndClose(context, c)),
+                                // A submenu inside the flyout opens in its
+                                // place (Friends → Who's online → names).
+                                onTap: c.children != null
+                                    ? () {
+                                        if (!c.enabled) return;
+                                        Haptics.selectionClick();
+                                        setState(() => _fly = c);
+                                      }
+                                    : () => _genieRunAndClose(context, c)),
                     ],
                   ),
                 ),

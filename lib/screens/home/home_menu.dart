@@ -89,37 +89,6 @@ extension _HomeMenu on HomePageState {
       tooltip: 'Menu',
       width: 252,
       entries: () => _walletMenuOr([
-        // Monetization lives at the TOP LEVEL so the upgrade is one tap away.
-        GenieMenuEntry(
-          icon: _isTogether
-              ? Icons.workspace_premium_rounded
-              : Icons.favorite_border_rounded,
-          label: _isTogether ? 'My plan ✓' : 'Ozily plans',
-          onTap: _openTogether,
-        ),
-        // Quick status — "Free to talk" / Busy / Driving / Sleeping, ends itself.
-        GenieMenuEntry(
-          icon: Icons.circle_notifications_rounded,
-          label: switch (QuickStatus.instance.mine) {
-            null => 'Set a status',
-            final m => '${QuickStatus.emoji(m.status)} '
-                '${QuickStatus.label(m.status)}',
-          },
-          onTap: _showQuickStatusSheet,
-        ),
-        // 💰 My Wallet Diary — the fourth layer (Harmony · Circle · Glow ·
-        // Wallet Diary): your own money diary, private to this account.
-        GenieMenuEntry(
-          icon: Icons.account_balance_wallet_rounded,
-          label: 'My Wallet Diary',
-          onTap: _openMyPochi,
-        ),
-        // Your listening, any day (not only the Sunday recap).
-        GenieMenuEntry(
-          icon: Icons.insights_rounded,
-          label: 'My week in music',
-          onTap: _openWeekInMusic,
-        ),
         GenieMenuEntry(
           icon: Icons.groups_rounded,
           label: 'Groups',
@@ -130,53 +99,54 @@ extension _HomeMenu on HomePageState {
             if (conv != null && mounted) openGroupInPanel(conv);
           },
         ),
-        // Who's online now (the count sits on Circle; the names live here).
-        () {
-          // Offline, the list would be stale (like Circle's count).
-          final online = _serverReachable
-              ? ref.read(presenceProvider).onlineIds
-              : const <int>{};
-          final people = [
-            for (final f in _allFriends)
-              if (online.contains((f['id'] as num?)?.toInt())) f,
-          ];
-          const green = Color(0xFF2FA84F);
-          final dot = Container(
-            width: 8,
-            height: 8,
-            decoration:
-                const BoxDecoration(color: green, shape: BoxShape.circle),
-          );
-          return GenieMenuEntry(
-            icon: Icons.wifi_tethering_rounded,
-            label: people.isEmpty
-                ? "Who's online"
-                : "Who's online · ${people.length}",
-            children: people.isEmpty
-                ? [
-                    GenieMenuEntry(
-                        label: _serverReachable
-                            ? 'Nobody right now'
-                            : "You're offline",
-                        enabled: false),
-                  ]
-                : [
-                    for (final f in people.take(15))
-                      GenieMenuEntry(
-                        icon: Icons.person_rounded,
-                        label: _contactDisplayName(f['phone']?.toString(),
-                            f['username'] as String? ?? ''),
-                        trailing: dot,
-                        onTap: () => openChat(f),
-                      ),
-                  ],
-          );
-        }(),
         // Friends — the two "grow your circle" actions together.
         GenieMenuEntry(
           icon: Icons.group_add_rounded,
           label: 'Friends',
           children: [
+            // Who's online now (the count sits on Circle; the names live here).
+            () {
+              // Offline, the list would be stale (like Circle's count).
+              final online = _serverReachable
+                  ? ref.read(presenceProvider).onlineIds
+                  : const <int>{};
+              final people = [
+                for (final f in _allFriends)
+                  if (online.contains((f['id'] as num?)?.toInt())) f,
+              ];
+              const green = Color(0xFF2FA84F);
+              final dot = Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    const BoxDecoration(color: green, shape: BoxShape.circle),
+              );
+              return GenieMenuEntry(
+                icon: Icons.wifi_tethering_rounded,
+                label: people.isEmpty
+                    ? "Who's online"
+                    : "Who's online · ${people.length}",
+                children: people.isEmpty
+                    ? [
+                        GenieMenuEntry(
+                            label: _serverReachable
+                                ? 'Nobody right now'
+                                : "You're offline",
+                            enabled: false),
+                      ]
+                    : [
+                        for (final f in people.take(15))
+                          GenieMenuEntry(
+                            icon: Icons.person_rounded,
+                            label: _contactDisplayName(f['phone']?.toString(),
+                                f['username'] as String? ?? ''),
+                            trailing: dot,
+                            onTap: () => openChat(f),
+                          ),
+                      ],
+              );
+            }(),
+            const GenieMenuEntry.divider(),
             GenieMenuEntry(
                 icon: Icons.contacts_rounded,
                 label: 'Find friends',
@@ -242,6 +212,38 @@ extension _HomeMenu on HomePageState {
           icon: Icons.account_circle_outlined,
           label: 'Account',
           children: [
+            // Yours: your plan, your status, your money, your music.
+            GenieMenuEntry(
+              icon: _isTogether
+                  ? Icons.workspace_premium_rounded
+                  : Icons.favorite_border_rounded,
+              label: _isTogether ? 'My plan ✓' : 'Ozily plans',
+              onTap: _openTogether,
+            ),
+            // Quick status — "Free to talk" / Busy / Driving / Sleeping, ends itself.
+            GenieMenuEntry(
+              icon: Icons.circle_notifications_rounded,
+              label: switch (QuickStatus.instance.mine) {
+                null => 'Set a status',
+                final m => '${QuickStatus.emoji(m.status)} '
+                    '${QuickStatus.label(m.status)}',
+              },
+              onTap: _showQuickStatusSheet,
+            ),
+            // 💰 My Wallet Diary — the fourth layer (Harmony · Circle · Glow ·
+            // Wallet Diary): your own money diary, private to this account.
+            GenieMenuEntry(
+              icon: Icons.account_balance_wallet_rounded,
+              label: 'My Wallet Diary',
+              onTap: _openMyPochi,
+            ),
+            // Your listening, any day (not only the Sunday recap).
+            GenieMenuEntry(
+              icon: Icons.insights_rounded,
+              label: 'My week in music',
+              onTap: _openWeekInMusic,
+            ),
+            const GenieMenuEntry.divider(),
             GenieMenuEntry(
               icon: Icons.person_rounded,
               label: 'Profile',

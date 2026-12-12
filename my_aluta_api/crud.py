@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from datetime import datetime, timezone
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from models import Message, User, Friend, MuteStatus, BlockStatus
 from schemas import MessageCreate, FriendWithUnread
@@ -267,7 +267,13 @@ def get_unread_messages_count_with_friend(db: Session, user_id: int, friend_id: 
     return db.query(Message).filter(
         Message.receiver_id == user_id,
         Message.sender_id == friend_id,
-        Message.is_read == False
+        Message.is_read == False,
+        # The same messages the chat can show: never one held back from me
+        # (sent while I had them blocked)…
+        Message.visible_to_receiver.isnot(False),
+        # …and a resend of an old message fills that message's bubble — it
+        # isn't a new one to count.
+        or_(Message.meta.is_(None), ~Message.meta.like('%"resent_of"%')),
     ).count()
 
 

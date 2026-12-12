@@ -3434,8 +3434,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // Keep it for the thread: opening that chat paints it at once (with the
       // "new messages" divider) instead of after the history fetch.
       LiveInbox.instance.add(data, _myUserId?.toString());
+      // A resend of an old message ("Sent before this device was set up")
+      // fills that message's own bubble: it isn't news — no banner, no
+      // badge, no jump to the top.
+      final resend = _isResendCarrier(data);
       // Its chat moves to the top of the list: glide + blink, or the chip.
-      _noteIncomingForList(data);
+      if (!resend) _noteIncomingForList(data);
       // "Save to Gallery" on → a received photo / video goes there now.
       GalleryAutoSave.instance.consider(data, _myUserId?.toString());
       if (mid != null &&
@@ -3477,7 +3481,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // below reconciles to the server's authoritative count a moment later.
       final senderId = (senderObj?['id'] as num?)?.toInt() ??
           (data['sender_id'] as num?)?.toInt();
-      if (!_appForeground) {
+      if (resend) {
+        // (quiet: see above)
+      } else if (!_appForeground) {
         // Every message now carries a conversation_id — DMs too — so only a
         // message with no receiver is a GROUP one. Treating DMs as groups gave
         // them a different notification slot than the push for the same
@@ -3524,12 +3530,28 @@ class HomePageState extends rp.ConsumerState<HomePage>
           );
         }
       }
-      if (senderId != null && senderId.toString() != _activeFriendId) {
+      if (!resend &&
+          senderId != null &&
+          senderId.toString() != _activeFriendId) {
         ref.read(unreadProvider.notifier).bump(senderId);
       }
       // Refresh the conversation list so previews/unread update either way.
       _fetchFriends();
     }
+  }
+
+  /// A resend carrier: a message sent again to fill an old bubble this
+  /// device couldn't open (its meta carries resent_of).
+  bool _isResendCarrier(Map<String, dynamic> data) {
+    var m = data['meta'];
+    if (m is String && m.isNotEmpty) {
+      try {
+        m = jsonDecode(m);
+      } catch (_) {
+        return false;
+      }
+    }
+    return m is Map && m['resent_of'] != null;
   }
 
   Future<void> _loadUserData() async {

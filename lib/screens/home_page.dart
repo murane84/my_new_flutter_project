@@ -4872,12 +4872,20 @@ class HomePageState extends rp.ConsumerState<HomePage>
       BuildContext context, ThemeProvider themeProvider, ColorScheme scheme) {
     _syncWalletBar();
     return [
-      IconButton(
-        tooltip: _walletBar ? 'Search my Wallet Diary' : 'Search messages',
-        icon: const Icon(Icons.search_rounded),
-        onPressed: () => _walletBar && myWalletBarHook.ready
-            ? myWalletBarHook.search()
-            : _openDeepSearch(),
+      // (Follows the Wallet Diary: its search only while the diary itself
+      // is in front — not on its Summary / Wallets / a page over it.)
+      ValueListenableBuilder<bool>(
+        valueListenable: myWalletBarHook.diaryInFront,
+        builder: (context, _, _) {
+          final wallet = _walletBar && myWalletBarHook.ready;
+          return IconButton(
+            tooltip: wallet ? 'Search my Wallet Diary' : 'Search messages',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => wallet && myWalletBarHook.ready
+                ? myWalletBarHook.search()
+                : _openDeepSearch(),
+          );
+        },
       ),
       // Single overflow menu with GROUPED submenus, so adding new actions
       // nests them under a parent instead of making the menu grow taller.

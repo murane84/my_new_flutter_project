@@ -478,6 +478,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Phones: the hub — the four sections as live cards — dropped down from
   /// the title in the Ozily bar.
   bool _hubOpen = false;
+  /// The chat open when the hub opened: if another opens meanwhile (a
+  /// notification, a call, a shared photo), the hub steps aside.
+  String _hubChat = '';
+  String get _chatKey => '$_activeFriendId|${_activeGroup?['id']}';
+  bool get _hubShown => _hubOpen && _hubChat == _chatKey;
   /// How far the Ozily bar is being dragged sideways (to the next section).
   double _barDrag = 0;
   /// The section last used: Ozily opens there again.
@@ -650,7 +655,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// on screen with nothing over it.)
   bool _titleCanLend() =>
       mounted &&
-      !_hubOpen &&
+      !_hubShown &&
       !_playerExpanded &&
       (ModalRoute.of(context)?.isCurrent ?? false) &&
       // The title is really on screen (on a computer it's in the chat
@@ -664,17 +669,20 @@ class HomePageState extends rp.ConsumerState<HomePage>
   final GlobalKey _deskTitleKey = GlobalKey(debugLabel: 'deskTitle');
 
   void _openHub() {
-    if (_hubOpen) return;
+    if (_hubShown) return;
     FocusManager.instance.primaryFocus?.unfocus();
     Haptics.tab();
-    setState(() => _hubOpen = true);
+    setState(() {
+      _hubOpen = true;
+      _hubChat = _chatKey;
+    });
   }
 
   void _closeHub() {
     if (_hubOpen) setState(() => _hubOpen = false);
   }
 
-  void _toggleHub() => _hubOpen ? _closeHub() : _openHub();
+  void _toggleHub() => _hubShown ? _closeHub() : _openHub();
 
   /// A hub card (or the title held): to [layer], closing an open chat.
   void _hubGo(String layer) {
@@ -697,7 +705,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       _phoneHeader &&
       _activeFriendId == null &&
       _activeGroup == null &&
-      !_hubOpen;
+      !_hubShown;
 
   void _onBarDrag(DragUpdateDetails d) {
     if (!_barSwipes) return;
@@ -960,7 +968,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _jumpBack();
         return true;
       }
-      if (_hubOpen && e.logicalKey == LogicalKeyboardKey.escape) {
+      if (_hubShown && e.logicalKey == LogicalKeyboardKey.escape) {
         _closeHub();
         return true;
       }
@@ -7741,7 +7749,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Phones, nothing else open: Back shows the hub first; Back again
     // (the hub open) leaves Ozily.
     final hubFirst = _phoneHeader &&
-        !_hubOpen &&
+        !_hubShown &&
         !circleSearch &&
         !circleMax &&
         !_playerExpanded &&

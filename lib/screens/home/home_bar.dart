@@ -254,7 +254,7 @@ extension _HomeBar on HomePageState {
                   fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
           const SizedBox(width: 2),
           AnimatedRotation(
-            turns: _hubOpen && layer == _friendLayer ? 0.5 : 0,
+            turns: _hubShown && layer == _friendLayer ? 0.5 : 0,
             duration: Motion.standard,
             child: Icon(Icons.expand_more_rounded,
                 size: 16, color: ink.withValues(alpha: 0.7)),
@@ -269,7 +269,7 @@ extension _HomeBar on HomePageState {
   /// Phones: the hub over the page, dropped down from the title. Tap
   /// outside (or Back) closes it; Back again leaves Ozily.
   Widget _hubLayer(ColorScheme scheme) {
-    final open = _hubOpen;
+    final open = _hubShown;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Positioned.fill(
       child: IgnorePointer(
@@ -518,7 +518,7 @@ extension _HomeBar on HomePageState {
         Icon(_kSecIcon['circle'], size: 15, color: ink),
         const SizedBox(width: 4),
         AnimatedRotation(
-          turns: _hubOpen ? 0.5 : 0,
+          turns: _hubShown ? 0.5 : 0,
           duration: Motion.standard,
           child: Icon(Icons.expand_more_rounded,
               size: 16, color: ink.withValues(alpha: 0.7)),

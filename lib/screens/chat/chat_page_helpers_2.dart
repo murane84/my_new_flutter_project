@@ -568,10 +568,16 @@ extension _ChatPageHelpers2 on _ChatPageState {
       // also gives accurate, cause-specific messages (https-needed,
       // allow-permission, in-use, or truly no camera).
       if (source == ImageSource.camera) {
-        final r = await captureMedia(context);
+        // Keep shooting: several photos go out together as one album.
+        final r = await captureMedia(context, multiShot: true);
         if (r == null) return;
         if (r.isVideo) {
           await _processAndSendVideo(r.file);
+        } else if (r.photos.length > 1) {
+          await _sendPhotoBatch([
+            for (final x in r.photos)
+              (load: x.readAsBytes, name: x.name, mime: 'image/jpeg'),
+          ]);
         } else {
           final bytes = await r.file.readAsBytes();
           await _previewAndSendImage(bytes, r.file.name, 'image/jpeg');

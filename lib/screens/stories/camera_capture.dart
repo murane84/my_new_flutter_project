@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -14,7 +14,11 @@ import '../../utils/toast_helper.dart';
 class CaptureResult {
   final XFile file;
   final bool isVideo;
-  const CaptureResult(this.file, {required this.isVideo});
+
+  /// Several photos taken in one go ([captureMedia] with multiShot): all
+  /// of them, in order ([file] is the first). Empty for a single capture.
+  final List<XFile> photos;
+  const CaptureResult(this.file, {required this.isVideo, this.photos = const []});
 }
 
 /// Open the in-app camera and let the user take a PHOTO or record a VIDEO.
@@ -33,6 +37,7 @@ Future<CaptureResult?> captureMedia(
   BuildContext context, {
   bool allowVideo = true,
   Duration? maxVideoDuration,
+  bool multiShot = false,
 }) async {
   // The browser camera API only exists in a secure context (https/localhost).
   if (kIsWeb && !_webSecureContext()) {
@@ -61,6 +66,7 @@ Future<CaptureResult?> captureMedia(
         cameras: cameras,
         allowVideo: allowVideo,
         maxVideoDuration: maxVideoDuration,
+        multiShot: multiShot,
       ),
     ),
   );
@@ -128,11 +134,17 @@ class CameraCaptureScreen extends StatefulWidget {
   final bool allowVideo;
   final Duration? maxVideoDuration;
 
+  /// Keep shooting: each photo joins a strip at the bottom, and Done sends
+  /// them all together (one album in a chat). A video still ends it at once
+  /// (only before the first photo).
+  final bool multiShot;
+
   const CameraCaptureScreen({
     super.key,
     required this.cameras,
     this.allowVideo = true,
     this.maxVideoDuration,
+    this.multiShot = false,
   });
 
   @override
@@ -151,6 +163,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   Timer? _ticker;
   Duration _elapsed = Duration.zero;
+
+  // Multi-shot: the photos taken so far, and a moment's white flash per shot.
+  final List<XFile> _shots = [];
+  bool _flash = false;
+  static const int _maxShots = 30;
 
   bool get _isMobile =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -202,6 +219,18 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
       await _init;
       final file = await c.takePicture();
       if (!mounted) return;
+      if (widget.multiShot) {
+        setState(() {
+          _shots.add(file);
+          _busy = false;
+          _flash = true;
+        });
+        Future.delayed(const Duration(milliseconds: 120), () {
+          if (mounted) setState(() => _flash = false);
+        });
+        if (_shots.length >= _maxShots) _finishShots();
+        return;
+      }
       Navigator.pop(context, CaptureResult(file, isVideo: false));
     } catch (e) {
       if (!mounted) return;
@@ -247,6 +276,40 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     }
   }
 
+  void _finishShots() {
+    if (_shots.isEmpty) return;
+    Navigator.pop(
+        context,
+        CaptureResult(_shots.first,
+            isVideo: false, photos: List<XFile>.of(_shots)));
+  }
+
+  /// Back with photos taken: keep them or throw them away.
+  Future<bool> _confirmLeave() async {
+    if (_shots.isEmpty) return true;
+    final r = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(_shots.length == 1
+            ? 'Send the photo you took?'
+            : 'Send the ${_shots.length} photos you took?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d, 'discard'),
+              child: const Text('Discard')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, 'keep'),
+              child: const Text('Continue')),
+        ],
+      ),
+    );
+    if (r == 'keep') {
+      _finishShots();
+      return false;
+    }
+    return r == 'discard';
+  }
+
   // Shutter tap: photo in Photo mode, start/stop in Video mode.
   void _onShutterTap() {
     if (_holdRecording) return; // a hold just ended; ignore the trailing tap
@@ -263,7 +326,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   // Press-and-hold shortcut (mobile): record while held, stop on release.
   void _onShutterHoldStart() {
-    if (!_isMobile || !widget.allowVideo || _recording) return;
+    if (!_isMobile || !widget.allowVideo || _recording || _shots.isNotEmpty) {
+      return;
+    }
     _holdRecording = true;
     _startRecording();
   }
@@ -296,12 +361,30 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _shots.isEmpty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmLeave() && mounted) Navigator.of(context).pop();
+      },
+      child: _scaffold(context),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
+    final canVideo = widget.allowVideo && _shots.isEmpty;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(_videoMode ? 'Record a video' : 'Take a photo'),
+        title: Text(_videoMode
+            ? 'Record a video'
+            : widget.multiShot
+                ? (_shots.isEmpty
+                    ? 'Take photos'
+                    : '${_shots.length} photo${_shots.length == 1 ? '' : 's'}')
+                : 'Take a photo'),
         actions: [
           if (widget.cameras.length > 1)
             IconButton(
@@ -335,6 +418,15 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
             alignment: Alignment.bottomCenter,
             children: [
               Center(child: CameraPreview(_controller!)),
+              // A soft white blink: the shot is in.
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 120),
+                  opacity: _flash ? 0.55 : 0,
+                  child: const ColoredBox(
+                      color: Colors.white, child: SizedBox.expand()),
+                ),
+              ),
 
               // Recording indicator (red dot + elapsed time).
               if (_recording)
@@ -372,23 +464,95 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (widget.allowVideo && !_recording) _modeToggle(),
-                    if (widget.allowVideo && !_recording)
+                    if (canVideo && !_recording) _modeToggle(),
+                    if (canVideo && !_recording)
                       const SizedBox(height: 16),
-                    if (_isMobile && widget.allowVideo && !_recording)
+                    if (_isMobile && canVideo && !_recording)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 10),
                         child: Text('Hold to record',
                             style: TextStyle(
                                 color: Colors.white54, fontSize: 12)),
                       ),
-                    _shutter(),
+                    // Multi-shot: the strip of photos so far · shutter ·
+                    // Done (N).
+                    if (widget.multiShot)
+                      SizedBox(
+                        width: double.infinity,
+                        child: Stack(alignment: Alignment.center, children: [
+                          _shutter(),
+                          if (_shots.isNotEmpty)
+                            Positioned(left: 16, child: _shotStack()),
+                          if (_shots.isNotEmpty)
+                            Positioned(
+                              right: 16,
+                              child: FilledButton.icon(
+                                onPressed: _busy ? null : _finishShots,
+                                icon: const Icon(Icons.send_rounded, size: 18),
+                                label: Text('Done · ${_shots.length}'),
+                              ),
+                            ),
+                        ]),
+                      )
+                    else
+                      _shutter(),
                   ],
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// The latest photos, fanned a little; tap to take the last one back.
+  Widget _shotStack() {
+    final last = _shots.last;
+    return Tooltip(
+      message: 'Remove the last photo',
+      child: GestureDetector(
+        onTap: () => setState(() => _shots.removeLast()),
+        child: Stack(clipBehavior: Clip.none, children: [
+          if (_shots.length > 1)
+            Transform.rotate(
+              angle: -0.12,
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(Radii.md),
+                ),
+              ),
+            ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.md),
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white, width: 2),
+                borderRadius: BorderRadius.circular(Radii.md),
+              ),
+              child: kIsWeb
+                  ? Image.network(last.path, fit: BoxFit.cover)
+                  : Image.file(File(last.path), fit: BoxFit.cover),
+            ),
+          ),
+          Positioned(
+            right: -6,
+            top: -6,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: const BoxDecoration(
+                  color: Colors.black87, shape: BoxShape.circle),
+              child: const Icon(Icons.close_rounded,
+                  size: 13, color: Colors.white),
+            ),
+          ),
+        ]),
       ),
     );
   }

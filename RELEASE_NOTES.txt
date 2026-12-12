@@ -1,11 +1,13 @@
-🎄 The opening dresses for the day: snow and a Santa hat on the logo at Christmas, confetti at New Year, hearts on Valentine's, stars and a crescent at Eid, petals on Mother's Day, torch embers on Nyerere Day, and the flag's colours on Muungano, Saba Saba and Uhuru.
-🎂 Add your birthday in Profile (only the day and month, and only you see it): on the day, Ozily greets you by name with confetti.
-💞 Our Space's card on Home marks your bond's day, every year and on its 100th, 500th and 1000th day; a group's chat bar shows when it turns another year.
-🔔 Ozily has a sound: three warm notes as the red dot lands on the opening. It follows your Message tones switch and stays silent when your phone is.
-💬 The opening tells you what's waiting: how many new messages, or that you're offline and Ozily is opening what's saved.
-📱 On phones, the top bar is a neat rounded box: the name, live sessions, search and the menu, together.
-💧 Pull to refresh: the red drop writes "Ozily" while your chats, Our Space and Wallet Diary refresh.
-🔒 Got a new phone? Bring your messages from your other device: scan a code and the locked "Sent before this device was set up" messages open. Find it on a locked message or in Menu → Devices → Linked devices.
-🔁 A resent message fills its old bubble quietly: no badge, banner or jump to the top as if it were new.
-⚡ Steadier when busy: song recognition and live features (chats, calls, Listen Together) no longer hold up everyone else.
-🛠️ Admin sign-in notes are readable on the red card.
+🧭 One bar on phones: Ozily, the section you're in, and ⋮. Tap the title for all four sections as live cards (with Search everything on top), hold it to go back, or swipe the bar to the next.
+↩️ Back opens the sections first, then leaves Ozily; Ozily opens in the section you last used.
+💬 Short notes (Copied, Sent, Back online, Finding your people…) now show in the bar's title for a moment instead of covering your chats.
+➕ One + in the same corner: New space in Harmony, Add a friend in Circle, Post a status in Glow. ⋮ starts with the section's own things.
+🖥️ Computers: the section's title and Search everything (Ctrl+K) sit above your chats; Ctrl+1–4 switch sections, Alt+← goes back.
+🖥️ Glow and the Wallet Diary use the width on computers: their menu in a column, the page beside it. Hide the player and a glance column shows what's playing, who's online and today's Glow.
+📸 The chat camera takes several photos in one go and sends them as one album.
+🎬 Before sending a video you see its first frame and length, not a file name.
+📋 Pasting a screenshot with Ctrl+V works on Windows.
+💳 Wallet Diary on phones: one row of search and menu, with due payments on Ozily's ⋮.
+🗂️ The menu is tidier: your own things under Account, Who's online under Friends.
+🔄 Pull to refresh is a plain spinner, and it never hangs over your list.
+💞 Our Space's "Bring them along" card now agrees with what Invite says.

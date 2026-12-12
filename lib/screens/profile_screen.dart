@@ -31,6 +31,7 @@ import '../utils/radii.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/membership_card.dart';
 import '../e2ee/seal_ingress.dart';
+import '../services/personal_days.dart';
 
 /// Profile popup: edit username / phone / password (email is fixed), or
 /// permanently delete the account and wipe all data from the server. Rendered
@@ -790,6 +791,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           username,
           const SizedBox(height: 14),
           phone,
+          const SizedBox(height: 14),
+          _birthdayTile(scheme),
           const SizedBox(height: 26),
           banner,
           _heading('Change password', scheme),
@@ -961,6 +964,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
         ],
       ),
+    );
+  }
+
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December',
+  ];
+
+  /// Your birthday, day and month only. It stays on your account and is
+  /// never shown to anyone: on the day, Ozily's opening wishes you well.
+  Widget _birthdayTile(ColorScheme scheme) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: PersonalDays.birthday,
+      builder: (context, _, __) {
+        final md = PersonalDays.birthdayMonthDay;
+        final value = md == null ? 'Add your birthday' : '${md.$2} ${_months[md.$1 - 1]}';
+        return Material(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(Radii.md),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(Radii.md),
+            onTap: () async {
+              final now = DateTime.now();
+              final picked = await showDatePicker(
+                context: context,
+                helpText: 'Your birthday (only the day and month are kept)',
+                initialDate: md == null
+                    ? DateTime(2000, now.month, now.day)
+                    : DateTime(2000, md.$1, md.$2),
+                firstDate: DateTime(1900),
+                lastDate: DateTime(now.year, 12, 31),
+              );
+              if (picked == null) return;
+              await PersonalDays.setBirthday(picked.month, picked.day);
+            },
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(Icons.cake_outlined,
+                      size: 20, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Birthday · only you see it',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant)),
+                        const SizedBox(height: 2),
+                        Text(value,
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: md == null
+                                    ? FontWeight.w500
+                                    : FontWeight.w600,
+                                color: md == null
+                                    ? scheme.onSurfaceVariant
+                                    : scheme.onSurface)),
+                      ],
+                    ),
+                  ),
+                  if (md != null)
+                    IconButton(
+                      tooltip: 'Remove',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close_rounded,
+                          size: 18, color: scheme.onSurfaceVariant),
+                      onPressed: () => PersonalDays.setBirthday(null, null),
+                    )
+                  else
+                    Icon(Icons.chevron_right_rounded,
+                        size: 20, color: scheme.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

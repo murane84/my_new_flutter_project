@@ -144,6 +144,7 @@ import '../services/song_names.dart';
 import '../services/drafts.dart';
 import '../services/song_insights.dart' show SongInsights, SongFeel;
 import '../services/plan_limits.dart';
+import '../services/personal_days.dart';
 import '../utils/image_compress.dart';
 import '../widgets/photo_editor.dart';
 import '../widgets/album_composer.dart';
@@ -8807,7 +8808,10 @@ class _ChatPageState extends State<ChatPage>
                         fontSize: 15, fontWeight: FontWeight.bold)),
                 Text(
                   _isGroup
-                      ? '${widget.memberCount} members'
+                      ? [
+                          ?PersonalDays.groupLine(_cid),
+                          '${widget.memberCount} members',
+                        ].join(' · ')
                       : [
                           // Same lines as Home's chat header: both of us
                           // here now, and the day we planned to meet.

@@ -14,9 +14,12 @@ import '../services/special_day.dart';
 /// The air around the logo for [day]. Gentle, behind everything else; with
 /// [still] (the phone asks for less motion) one calm frame, no movement.
 class DayAmbient extends StatefulWidget {
-  const DayAmbient({super.key, required this.day, this.still = false});
+  const DayAmbient({super.key, this.day, this.birthday = false,
+      this.still = false});
 
-  final OzilyDay day;
+  /// One of Ozily's days, or null with [birthday] (your own day: confetti).
+  final OzilyDay? day;
+  final bool birthday;
   final bool still;
 
   @override
@@ -50,7 +53,8 @@ class _DayAmbientState extends State<DayAmbient>
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _AirPainter(widget.day, _t),
+          painter: _AirPainter(
+              widget.birthday ? _Air.confetti : _airFor(widget.day), _t),
         ),
       ),
     );
@@ -59,7 +63,8 @@ class _DayAmbientState extends State<DayAmbient>
 
 enum _Air { snow, confetti, hearts, stars, petals, embers, flag }
 
-_Air? _airFor(OzilyDay d) => switch (d) {
+_Air? _airFor(OzilyDay? d) => switch (d) {
+      null => null,
       OzilyDay.christmas => _Air.snow,
       OzilyDay.newYear => _Air.confetti,
       OzilyDay.valentine => _Air.hearts,
@@ -70,9 +75,9 @@ _Air? _airFor(OzilyDay d) => switch (d) {
     };
 
 class _AirPainter extends CustomPainter {
-  _AirPainter(this.day, this.t) : super(repaint: t);
+  _AirPainter(this.air, this.t) : super(repaint: t);
 
-  final OzilyDay day;
+  final _Air? air;
   final ValueNotifier<double> t;
 
   // Tanzania's flag: green, gold, black, blue.
@@ -92,7 +97,7 @@ class _AirPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final air = _airFor(day);
+    final air = this.air;
     if (air == null || size.isEmpty) return;
     final time = t.value;
     // Comes in softly over the first second.
@@ -203,7 +208,7 @@ class _AirPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_AirPainter old) => old.day != day;
+  bool shouldRepaint(_AirPainter old) => old.air != air;
 }
 
 /// What the logo wears on [day], drawn in the logo's own square (logo.png's

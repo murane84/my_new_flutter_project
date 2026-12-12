@@ -85,6 +85,8 @@ class AccountPrefs {
     // "Security code changed" notes in chats: off, and the ones hidden
     // (utils/seal_notes_pref)
     'seal_change_notes_v1', 'seal_change_hidden_v1',
+    // My birthday, month and day only (services/personal_days)
+    'my_birthday_v1',
   ];
 
   static final List<FutureOr<void> Function()> _reloaders = [];

@@ -92,6 +92,7 @@ import '../services/receipt_reader.dart';
 import '../utils/image_compress.dart';
 import 'share_destinations_sheet.dart';
 import '../services/share_inbox.dart';
+import '../services/personal_days.dart';
 import '../services/wallet_forward.dart';
 import '../services/contact_names.dart';
 import '../widgets/heart_toast.dart';
@@ -3606,6 +3607,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       if (raw == null || !mounted) return;
       final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
       await _hydratePreviewsFromCache(list, group: true);
+      PersonalDays.noteGroups(list);
       if (!mounted) return;
       setState(() {
         _groups = list;
@@ -3746,6 +3748,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       await _hydratePreviewsFromCache(groups, group: true);
       // Persist so the group list survives offline / a cold restart.
       await _saveGroupsCache(groups);
+      PersonalDays.noteGroups(groups);
       if (!mounted) return;
       setState(() {
         _groups = groups;
@@ -5972,6 +5975,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                                   Haptics.selectionClick();
                                   chatJamRequest.value++;
                                 };
+                              } else if (PersonalDays.groupLine(gid)
+                                  case final turns?) {
+                                text = '$turns · ${members.length} members';
                               } else {
                                 text = '${members.length} members · tap for info';
                                 color = textColor.withAlpha(130);

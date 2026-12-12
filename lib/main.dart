@@ -59,6 +59,7 @@ import 'utils/emoji_field.dart' show startPointerTracking;
 import 'utils/depth.dart';
 import 'widgets/ozily_wordmark.dart';
 import 'widgets/day_look.dart';
+import 'services/personal_days.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
@@ -724,11 +725,21 @@ class SplashScreenState extends State<SplashScreen>
   // One of Ozily's days: the splash dresses for it (snow and a Santa hat at
   // Christmas, confetti at New Year, hearts on Valentine's…).
   late final OzilyDay? _day = specialDayOn(DateTime.now());
+  // Your own birthday (saved month/day; only you see it): confetti and a
+  // greeting by name, ahead of any other day.
+  late final bool _myBirthday = PersonalDays.isMyBirthday();
 
   String _pickTagline() {
     final rnd = math.Random();
     final sw = WidgetsBinding.instance.platformDispatcher.locale.languageCode
         .toLowerCase() == 'sw';
+    // Your birthday first: a greeting by name, every open that day.
+    if (PersonalDays.isMyBirthday()) {
+      final full = (prefsNow?.getString('username') ?? '').trim();
+      final first = full.isEmpty ? '' : full.split(RegExp(r'\s+')).first;
+      final to = first.isEmpty ? '' : ', $first';
+      return sw ? 'Heri ya kuzaliwa$to 🎂' : 'Happy birthday$to 🎂';
+    }
     // One of Ozily's days: its greeting is the line, every open that day.
     final day = specialDayOn(DateTime.now());
     if (day != null) return day.greeting(sw: sw);
@@ -1330,11 +1341,12 @@ class SplashScreenState extends State<SplashScreen>
                 ),
                 SplashParticles(color: scheme.primary, reveal: _fieldAnim),
                 // The day's air: snow, confetti, hearts, petals, embers…
-                if (_day != null)
+                if (_day != null || _myBirthday)
                   FadeTransition(
                     opacity: _fieldAnim,
                     child: DayAmbient(
-                      day: _day!,
+                      day: _day,
+                      birthday: _myBirthday,
                       still:
                           MediaQuery.maybeDisableAnimationsOf(context) ?? false,
                     ),

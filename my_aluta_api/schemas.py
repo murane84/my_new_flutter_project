@@ -295,6 +295,8 @@ class ConversationOut(BaseModel):
     avatar_url: Optional[str] = None
     created_by: Optional[int] = None
     updated_at: Optional[datetime] = None
+    # When the group began — its anniversary shows in the chat bar.
+    created_at: Optional[datetime] = None
     members: list[ConversationMemberOut] = []
     # Convenience fields the chat list needs.
     other_user: Optional[PublicUser] = None   # for DMs: the OTHER member (not me)

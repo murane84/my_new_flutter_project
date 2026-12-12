@@ -86,6 +86,7 @@ def _conversation_out(db: Session, conv: Conversation, me: int) -> schemas.Conve
         avatar_url=conv.avatar_url,
         created_by=conv.created_by,
         updated_at=conv.updated_at,
+        created_at=getattr(conv, "created_at", None),
         members=member_outs,
         other_user=other_user,
         last_message=(crud.list_preview(last) if last else None),

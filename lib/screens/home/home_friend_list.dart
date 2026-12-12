@@ -995,7 +995,11 @@ extension _HomeFriendListView on HomePageState {
         ? (ys['title'] ?? '').toString().trim()
         : (ys ?? '').toString().trim();
     final streak = (stats['listen_streak'] as num?)?.toInt() ?? 0;
-    final calmLine = yourSong.isNotEmpty
+    // The day your bond began, every year: it beats the other calm lines.
+    final bondYears = PersonalDays.yearsTodayOf(space['close_since']);
+    final calmLine = bondYears != null
+        ? '💞 ${PersonalDays.yearsWord(bondYears)} together today'
+        : yourSong.isNotEmpty
         ? 'Your song · $yourSong'
         : streak > 0
             ? '$streak day${streak == 1 ? '' : 's'} in tune'

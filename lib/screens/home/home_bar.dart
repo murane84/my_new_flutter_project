@@ -318,6 +318,7 @@ extension _HomeBar on HomePageState {
   Widget _hubPanel(ColorScheme scheme) {
     final np = ref.watch(nowPlayingProvider);
     final unread = _circleBadge();
+    final waiting = _harmonyBadge();
     final online = _serverReachable ? ref.watch(presenceProvider).onlineCount : 0;
     final newStories =
         _storyGroups.where((g) => !g.isMe && g.hasUnseen).length;
@@ -374,7 +375,7 @@ extension _HomeBar on HomePageState {
           LayoutBuilder(builder: (context, box) {
           final cards = <Widget>[
             _hubCard(scheme, 'harmony', 0,
-                badge: _harmonyBadge(),
+                badge: waiting,
                 live: [
                   Text(
                       spaces == 0

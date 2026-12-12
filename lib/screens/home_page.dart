@@ -597,8 +597,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
   bool _slowNetworkShown() =>
       mounted &&
       (ModalRoute.of(context)?.isCurrent ?? false) &&
-      _activeFriendId == null &&
-      _activeGroup == null;
+      // Phones: the Ozily bar (always on screen, a chat open or not) says
+      // it in the title's space. Computers: the list's header, which an
+      // open chat replaces.
+      (_phoneHeader || (_activeFriendId == null && _activeGroup == null));
 
   /// Leaving an EMPTY filter (clicking elsewhere) folds it away too.
   void _onHarmonySearchFocus() {

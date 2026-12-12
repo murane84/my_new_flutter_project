@@ -318,11 +318,74 @@ extension _HomeMenu on HomePageState {
   /// While the Wallet Diary is open on a phone, ⋮ is ITS menu (it hides its
   /// own row of 🔍 ⋮ — pochi/bar_hook.dart), with Ozily's menu one tap in.
   List<GenieMenuEntry> _walletMenuOr(List<GenieMenuEntry> ozily) {
-    if (!_walletBar || !myWalletBarHook.ready) return ozily;
+    if (!_walletBar || !myWalletBarHook.ready) return _sectionMenuOr(ozily);
     final wallet = myWalletBarHook.items().map(_fromPochiItem).toList();
     if (wallet.isEmpty) return ozily;
     return [
       ...wallet,
+      const GenieMenuEntry.divider(),
+      GenieMenuEntry(
+          icon: Icons.apps_rounded, label: 'Ozily menu', children: ozily),
+    ];
+  }
+
+  /// Phones, on a section's list: ⋮ starts with two or three of that
+  /// section's own things, with the usual menu one tap in ("Ozily menu").
+  /// (In a chat, or on a computer, ⋮ is the usual menu.)
+  List<GenieMenuEntry> _sectionMenuOr(List<GenieMenuEntry> ozily) {
+    if (!_phoneHeader || _activeFriendId != null || _activeGroup != null) {
+      return ozily;
+    }
+    final primary = _primarySpace;
+    final own = <GenieMenuEntry>[
+      if (_friendLayer == 'harmony') ...[
+        if (primary != null)
+          GenieMenuEntry(
+              icon: Icons.favorite_rounded,
+              label: 'Open Our Space',
+              onTap: () => _openSpace(primary)),
+        GenieMenuEntry(
+            icon: Icons.edit_note_rounded,
+            label: 'Set a status',
+            onTap: _showQuickStatusSheet),
+        GenieMenuEntry(
+            icon: Icons.auto_graph_rounded,
+            label: 'My week in music',
+            onTap: _openWeekInMusic),
+      ],
+      if (_friendLayer == 'circle') ...[
+        GenieMenuEntry(
+            icon: Icons.person_add_alt_1_rounded,
+            label: 'Add a friend',
+            onTap: _showAddFriend),
+        GenieMenuEntry(
+            icon: Icons.groups_rounded,
+            label: 'Groups',
+            onTap: () async {
+              final conv = await showAppPopup<Map<String, dynamic>>(
+                  context, const GroupsScreen(),
+                  avatarFlight: true);
+              if (conv != null && mounted) openGroupInPanel(conv);
+            }),
+        GenieMenuEntry(
+            icon: Icons.contacts_rounded,
+            label: 'Find friends in my contacts',
+            onTap: () => _findFriendsFromContacts()),
+      ],
+      if (_friendLayer == 'glow') ...[
+        GenieMenuEntry(
+            icon: Icons.edit_note_rounded,
+            label: 'Set a status',
+            onTap: _showQuickStatusSheet),
+        GenieMenuEntry(
+            icon: Icons.auto_graph_rounded,
+            label: 'My week in music',
+            onTap: _openWeekInMusic),
+      ],
+    ];
+    if (own.isEmpty) return ozily;
+    return [
+      ...own,
       const GenieMenuEntry.divider(),
       GenieMenuEntry(
           icon: Icons.apps_rounded, label: 'Ozily menu', children: ozily),

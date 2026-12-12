@@ -31,6 +31,9 @@ extension _HomePhoneBody on HomePageState {
         // Reserve just enough chat space for the now-playing bar (grab handle +
         // title + progress row) so it sits flush under the composer with no gap.
         final barSpace = 70.0;
+        // Calm only on a list (an open chat keeps its player in place).
+        final calm =
+            _calm && _activeFriendId == null && _activeGroup == null;
         // Tell edge-to-edge pages (Profile…) how tall the bar is right now,
         // so they end exactly on top of it (0 when it's hidden).
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,8 +62,14 @@ extension _HomePhoneBody on HomePageState {
                 duration: Motion.emphasized,
                 curve: Curves.easeOutCubic,
                 padding: EdgeInsets.only(
-                    bottom: (_playerExpanded || !barVisible) ? 0 : barSpace),
-                child: _buildChatContent(context, phone: true),
+                    bottom: (_playerExpanded || !barVisible)
+                        ? 0
+                        : (calm ? 14 : barSpace)),
+                // Reading down a list: the player slips down (_calm).
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onCalmScroll,
+                  child: _buildChatContent(context, phone: true),
+                ),
               ),
             ),
 
@@ -105,9 +114,16 @@ extension _HomePhoneBody on HomePageState {
                       opacity: _barDismissed ? 0.0 : 1.0,
                       duration: Motion.quick,
                       curve: Curves.easeOut,
-                      child: KeyedSubtree(
-                          key: _npBarKey,
-                          child: _buildNowPlayingBar(context)),
+                      // While reading down a list it slips down to a
+                      // sliver (a tap still brings it up).
+                      child: AnimatedSlide(
+                        offset: calm ? const Offset(0, 0.8) : Offset.zero,
+                        duration: Motion.emphasized,
+                        curve: Curves.easeOutCubic,
+                        child: KeyedSubtree(
+                            key: _npBarKey,
+                            child: _buildNowPlayingBar(context)),
+                      ),
                     ),
                   ),
                 ),

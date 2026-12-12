@@ -277,6 +277,37 @@ class HomePageState extends rp.ConsumerState<HomePage>
   bool _backOnline = false;
   bool? _lastSeenReach;
   Timer? _backOnlineTimer;
+
+  /// Phones: scrolling a list down calms the screen — the mini player
+  /// slips down to a sliver; scrolling up, or stopping, brings it back.
+  bool _calm = false;
+  Timer? _calmTimer;
+
+  bool _onCalmScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical ||
+        _activeFriendId != null ||
+        _activeGroup != null) {
+      return false;
+    }
+    if (n is UserScrollNotification) {
+      switch (n.direction.name) {
+        case 'reverse': // the finger pushes the list up: reading down
+          if (n.metrics.pixels > 40) _setCalm(true);
+        case 'forward':
+          _setCalm(false);
+        default: // stopped: the player comes back in a moment
+          _calmTimer?.cancel();
+          _calmTimer =
+              Timer(const Duration(milliseconds: 1100), () => _setCalm(false));
+      }
+    }
+    return false;
+  }
+
+  void _setCalm(bool calm) {
+    _calmTimer?.cancel();
+    if (_calm != calm && mounted) setState(() => _calm = calm);
+  }
   bool _isDiscovering = false;
 
   // ── Current user online status ────────────────────────────────────────────
@@ -1325,6 +1356,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   void dispose() {
     if (TitleLend.canShow == _titleCanLend) TitleLend.canShow = null;
     TitleLend.clear();
+    _calmTimer?.cancel();
     _backOnlineTimer?.cancel();
     SealHandover.instance.arrived.removeListener(_onSealHandover);
     if (HomePage.openDm == _openDmHook) HomePage.openDm = null;

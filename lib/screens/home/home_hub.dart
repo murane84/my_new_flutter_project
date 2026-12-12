@@ -42,7 +42,11 @@ extension _HomeHub on HomePageState {
               onTitleTap: () => _scrollLayerToTop('harmony'),
               onSearch: _openHarmonySearch,
               searchTip: 'Search your spaces',
-              searching: _harmonySearching || _spaceSearchCtrl.text.isNotEmpty,
+              // Phones: the Ozily bar already names the section, so the
+              // line under it is the spaces' search box, not the name again.
+              searching: _phoneHeader ||
+                  _harmonySearching ||
+                  _spaceSearchCtrl.text.isNotEmpty,
               // A page sliding in under a swipe shows the title only: the
               // filter box (one focus node) lives on the real page alone.
               searchBox: neighbour ? null : _columnFilterBox(

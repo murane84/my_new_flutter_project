@@ -454,6 +454,12 @@ extension _HomeFriendListView on HomePageState {
             ],
           ),
         ),
+        // Computers with the player hidden and room to spare: a glance
+        // column instead of empty width.
+        if (_isChatFullScreen && MediaQuery.sizeOf(context).width >= 1200) ...[
+          const SizedBox(width: 12),
+          SizedBox(width: 270, child: _glancePane(scheme)),
+        ],
       ],
     );
   }

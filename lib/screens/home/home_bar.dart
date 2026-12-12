@@ -339,6 +339,121 @@ extension _HomeBar on HomePageState {
     );
   }
 
+  // ── Computers: the glance column ────────────────────────────────────────
+
+  /// With the player hidden (the chat engine full screen) and room to
+  /// spare, Harmony · Circle get a third, narrow column of things worth a
+  /// glance, instead of empty width: what's playing (its controls, since
+  /// the player is hidden), who's online, and today's Glow. Never the
+  /// Wallet Diary's amounts.
+  Widget _glancePane(ColorScheme scheme) {
+    final np = ref.watch(nowPlayingProvider);
+    final online = _serverReachable
+        ? ref.watch(presenceProvider).onlineCount
+        : 0;
+    final glow = glowToday();
+    Widget card({required String head, required Widget child, VoidCallback? onTap}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(head,
+                        style: TextStyle(
+                            fontSize: 10.5,
+                            letterSpacing: 1,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 8),
+                    child,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(0, 4, 4, 16),
+      children: [
+        if (np.track.isNotEmpty)
+          card(
+            head: 'NOW PLAYING',
+            onTap: _toggleChatFullScreen, // back to the player
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(np.track,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  IconButton(
+                    tooltip: 'Previous',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.skip_previous_rounded),
+                    onPressed: () => playbackBus.onPrev?.call(),
+                  ),
+                  IconButton(
+                    tooltip: np.playing ? 'Pause' : 'Play',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(np.playing
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.play_circle_fill_rounded),
+                    onPressed: () => playbackBus.onToggle?.call(),
+                  ),
+                  IconButton(
+                    tooltip: 'Next',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.skip_next_rounded),
+                    onPressed: () => playbackBus.onNext?.call(),
+                  ),
+                  const Spacer(),
+                  Tooltip(
+                    message: 'Show the player',
+                    child: Icon(Icons.open_in_full_rounded,
+                        size: 16, color: scheme.onSurfaceVariant),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        card(
+          head: 'ONLINE NOW',
+          child: Text(
+              online > 0
+                  ? '● $online ${online == 1 ? 'friend' : 'friends'} online'
+                  : (_serverReachable ? 'No one right now' : 'Offline'),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: online > 0
+                      ? const Color(0xFF2FA84F)
+                      : scheme.onSurfaceVariant)),
+        ),
+        card(
+          head: "TODAY'S GLOW",
+          onTap: () => _hubGo('glow'),
+          child: Text(glow.title.isNotEmpty ? glow.title : glow.text,
+              maxLines: 6,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 13, height: 1.4, color: scheme.onSurface)),
+        ),
+      ],
+    );
+  }
+
   // ── The hub ──────────────────────────────────────────────────────────────
 
   /// Phones: the hub over the page, dropped down from the title. Tap

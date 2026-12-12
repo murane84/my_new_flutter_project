@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io' show File, Platform;
 
 import 'package:camera/camera.dart';
+import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../utils/motion.dart';
 import '../../utils/radii.dart';
 import '../../utils/toast_helper.dart';
+import 'photo_stamp.dart';
 
 /// What a camera capture produced: the file plus whether it is a video (so the
 /// caller can route a recorded clip through the video pipeline and a still
@@ -151,7 +153,8 @@ class CameraCaptureScreen extends StatefulWidget {
   State<CameraCaptureScreen> createState() => _CameraCaptureScreenState();
 }
 
-class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
+class _CameraCaptureScreenState extends State<CameraCaptureScreen>
+    with WidgetsBindingObserver {
   CameraController? _controller;
   Future<void>? _init;
   int _camIndex = 0;
@@ -172,10 +175,154 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   bool get _isMobile =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  // The stamp written on photos (each part the user's choice), and where
+  // the phone is, found once and kept a couple of minutes.
+  StampChoice _stamp = StampChoice();
+  String _name = '';
+  String? _place;
+  DateTime? _placeAt;
+  bool _placeBusy = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _setController(0);
+    StampChoice.load().then((c) async {
+      final n = await stampName();
+      if (!mounted) return;
+      setState(() {
+        _stamp = c;
+        _name = n;
+      });
+      // Only when location is already on: never a prompt on opening.
+      if (c.place) _refreshPlace(quiet: true);
+    });
+  }
+
+  /// Leaving for the phone's settings (to turn location on) and coming
+  /// back: the camera is let go while away and opened again on return.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (state == AppLifecycleState.paused) {
+      if (c == null || _recording) return;
+      setState(() => _controller = null);
+      c.dispose();
+    } else if (state == AppLifecycleState.resumed && _controller == null) {
+      setState(() => _setController(_camIndex));
+    }
+  }
+
+  /// Where the phone is, for the stamp. [quiet]: never asks to turn
+  /// location on (just skips when it's off).
+  Future<void> _refreshPlace({bool quiet = false}) async {
+    if (_placeBusy || !_isMobile) return;
+    _placeBusy = true;
+    try {
+      if (quiet && !await Geolocator.isLocationServiceEnabled()) return;
+      if (!mounted) return;
+      final p = await stampPlace(context,
+          stillWanted: () => mounted && _stamp.place);
+      if (!mounted) return;
+      setState(() {
+        _place = p;
+        _placeAt = p == null ? null : DateTime.now();
+      });
+    } finally {
+      _placeBusy = false;
+    }
+  }
+
+  List<String> _stampLines(DateTime at) => [
+        if (_stamp.time) stampTime(at),
+        if (_stamp.place && _place != null) _place!,
+        if (_stamp.name && _name.isNotEmpty) _name,
+      ];
+
+  /// The photo with the chosen stamp written on it (or as it was).
+  Future<XFile> _applyStamp(XFile file) async {
+    if (!_stamp.any) return file;
+    final lines = _stampLines(DateTime.now());
+    final out = await stampPhoto(file, lines);
+    // Moved on? Find the place again for the next photo.
+    final at = _placeAt;
+    if (_stamp.place &&
+        (at == null ||
+            DateTime.now().difference(at) > const Duration(minutes: 2))) {
+      _refreshPlace(quiet: true);
+    }
+    return out;
+  }
+
+  /// The stamp's choices: date and time, place, my name — each off until
+  /// turned on.
+  Future<void> _stampSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          void change(VoidCallback f) {
+            setState(f);
+            setSheet(() {});
+            _stamp.save();
+          }
+
+          return SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Write on my photos',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.schedule_rounded),
+                title: const Text('Date and time'),
+                subtitle: Text(stampTime(DateTime.now())),
+                value: _stamp.time,
+                onChanged: (v) => change(() => _stamp.time = v),
+              ),
+              if (_isMobile)
+                SwitchListTile(
+                  secondary: const Icon(Icons.place_rounded),
+                  title: const Text('Where it was taken'),
+                  subtitle: Text(_placeBusy
+                      ? 'Finding where you are…'
+                      : _place ?? 'Turns location on if it’s off'),
+                  value: _stamp.place,
+                  onChanged: (v) async {
+                    change(() => _stamp.place = v);
+                    if (!v) return;
+                    setSheet(() {});
+                    await _refreshPlace();
+                    if (!mounted) return;
+                    if (_place == null) {
+                      // Location stayed off or wasn't allowed: no place.
+                      change(() => _stamp.place = false);
+                      _camToast(context,
+                          'Location is off, so the place isn’t written');
+                    } else {
+                      setSheet(() {});
+                    }
+                  },
+                ),
+              SwitchListTile(
+                secondary: const Icon(Icons.badge_outlined),
+                title: const Text('My name'),
+                subtitle: Text(_name.isEmpty ? 'Your name in Ozily' : _name),
+                value: _stamp.name,
+                onChanged: _name.isEmpty
+                    ? null
+                    : (v) => change(() => _stamp.name = v),
+              ),
+              const SizedBox(height: 8),
+            ]),
+          );
+        },
+      ),
+    );
   }
 
   void _setController(int index) {
@@ -195,6 +342,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _controller?.dispose();
     super.dispose();
@@ -217,7 +365,10 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     setState(() => _busy = true);
     try {
       await _init;
-      final file = await c.takePicture();
+      var file = await c.takePicture();
+      if (!mounted) return;
+      // The chosen stamp (date and time, place, name) written on it.
+      file = await _applyStamp(file);
       if (!mounted) return;
       if (widget.multiShot) {
         setState(() {
@@ -387,6 +538,15 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                     : '${_shots.length} photo${_shots.length == 1 ? '' : 's'}')
                 : 'Take a photo'),
         actions: [
+          // What's written on the photo (time, place, name): lit when on.
+          // (Phones and computers: the browser keeps photos as they are.)
+          if (!_videoMode && !kIsWeb)
+            IconButton(
+              tooltip: 'Write on my photos: time, place, name',
+              onPressed: (_busy || _recording) ? null : _stampSheet,
+              icon: Icon(Icons.edit_calendar_rounded,
+                  color: _stamp.any ? const Color(0xFFFFC857) : null),
+            ),
           if (widget.cameras.length > 1)
             IconButton(
               tooltip: 'Flip camera',
@@ -428,6 +588,39 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                       color: Colors.white, child: SizedBox.expand()),
                 ),
               ),
+
+              // What will be written on the photo, shown on the live picture.
+              if (_stamp.any && !_videoMode && !kIsWeb)
+                Positioned(
+                  left: 14,
+                  top: 14,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final l in _stampLines(DateTime.now()))
+                            Text(l,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 12)),
+                          if (_stamp.place && _place == null)
+                            Text(
+                                _placeBusy
+                                    ? 'Finding the place…'
+                                    : 'Place: location is off',
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
 
               // Recording indicator (red dot + elapsed time).
               if (_recording)

@@ -1888,15 +1888,41 @@ extension _ChatPageHelpers2 on _ChatPageState {
   }
 
   Future<void> _tryPasteImage() async {
+    Uint8List? bytes;
     try {
-      final bytes = await Pasteboard.image;
-      if (bytes == null || bytes.isEmpty || !mounted) return;
-      final ts = DateTime.now().millisecondsSinceEpoch;
-      await _previewAndSendImage(bytes, 'pasted_$ts.png', 'image/png');
+      bytes = await _clipboardTry(() => Pasteboard.image);
     } catch (_) {
       // No image on the clipboard (or unsupported) — the default text paste
       // already handled the keystroke.
+      return;
     }
+    if (bytes == null || bytes.isEmpty || !mounted) return;
+    // Windows hands a screenshot over as a BMP (uncompressed, ~8 MB for a
+    // full screen): send a PNG instead, made off the UI thread.
+    if (bytes.length > 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) {
+      final png = await compute(_bmpToPng, bytes);
+      if (png == null || !mounted) return;
+      bytes = png;
+    }
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    await _previewAndSendImage(bytes, 'pasted_$ts.png', 'image/png');
+  }
+
+  /// Windows: Ctrl+V opens the clipboard for the text paste at the same
+  /// moment we read it for an image or files, and only one reader may hold
+  /// it — the loser fails ("open clipboard failed") and the screenshot was
+  /// silently dropped. Try again a few times, a moment apart.
+  Future<T?> _clipboardTry<T>(Future<T?> Function() read) async {
+    Object? last;
+    for (var i = 0; i < 4; i++) {
+      try {
+        return await read();
+      } catch (e) {
+        last = e;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    }
+    throw last ?? StateError('clipboard');
   }
 
   // Ctrl/Cmd+V: first try FILES copied from a file manager (APK, PDF, Excel,
@@ -1906,7 +1932,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
     // (browsers don't expose them to the key handler / pasteboard).
     if (kIsWeb) return;
     try {
-      final paths = await Pasteboard.files();
+      final paths =
+          await _clipboardTry(() => Pasteboard.files()) ?? const <String>[];
       if (paths.isNotEmpty) {
         await _pasteFilesFlow(paths);
         return;
@@ -2065,5 +2092,16 @@ extension _ChatPageHelpers2 on _ChatPageState {
         ],
       ),
     );
+  }
+}
+
+/// A clipboard BMP → PNG (runs in an isolate; null when it can't be read).
+Uint8List? _bmpToPng(Uint8List bmp) {
+  try {
+    final im = img.decodeBmp(bmp);
+    if (im == null) return null;
+    return Uint8List.fromList(img.encodePng(im, level: 4));
+  } catch (_) {
+    return null;
   }
 }

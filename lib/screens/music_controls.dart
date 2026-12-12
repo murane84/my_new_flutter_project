@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
@@ -2750,12 +2751,28 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     _publishPlaylist();
   }
 
+  /// The music permission: "Music and audio" on Android 13+, storage below.
+  Future<bool> _askAudioPermission() async {
+    try {
+      final audio = await ph.Permission.audio.request();
+      if (audio.isGranted || audio.isLimited) return true;
+      final storage = await ph.Permission.storage.request();
+      return storage.isGranted;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Loads the device's music library via MediaStore (fast, indexed), prompting
   /// for permission if needed. Does NOT open the sheet — callers decide when to
   /// show it.
   Future<void> _scanIntoPlaylist() async {
     bool granted = await _audioQuery.permissionsStatus();
-    if (!granted) granted = await _audioQuery.permissionsRequest();
+    // Asked through permission_handler, never on_audio_query's own request:
+    // that one answers EVERY later permission result too (camera, location,
+    // notifications…) and crashes the app the second time it answers
+    // ("Reply already submitted").
+    if (!granted) granted = await _askAudioPermission();
     if (!granted) {
       _snack('Media permission denied');
       return;

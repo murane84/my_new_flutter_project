@@ -108,6 +108,8 @@ class SplashPrefs {
   /// asks for less motion → always the quick fade.
   static SplashPlan pick({required bool reduceMotion}) {
     _hook();
+    // A second pick (the settings arrived late) starts clean.
+    _spent = false;
     final p = prefsNow;
     final c = p?.getString(_kChoice) ?? 'surprise';
     if (reduceMotion || c == 'quick') return const SplashPlan.quick();

@@ -721,13 +721,16 @@ class SplashScreenState extends State<SplashScreen>
     'Karibu, kwa ajili yako',
   ];
   static const _kLastLine = 'splash_last_line';
-  late final String _tagline = _pickTagline();
+  // Picked once the saved settings are ready (see didChangeDependencies):
+  // on a cold start they can arrive a moment after the first frame.
+  String? _taglineV;
+  String get _tagline => _taglineV ??= _pickTagline();
   // One of Ozily's days: the splash dresses for it (snow and a Santa hat at
   // Christmas, confetti at New Year, hearts on Valentine's…).
   late final OzilyDay? _day = specialDayOn(DateTime.now());
   // Your own birthday (saved month/day; only you see it): confetti and a
   // greeting by name, ahead of any other day.
-  late final bool _myBirthday = PersonalDays.isMyBirthday();
+  bool _myBirthday = PersonalDays.isMyBirthday();
 
   String _pickTagline() {
     final rnd = math.Random();
@@ -1196,12 +1199,28 @@ class SplashScreenState extends State<SplashScreen>
     // and start the timeline on the very same picture — no black blink.
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     _plan = SplashPrefs.pick(reduceMotion: still);
-    precacheImage(const AssetImage('assets/images/logo.png'), context)
-        .timeout(const Duration(milliseconds: 600), onTimeout: () {})
-        .catchError((_) {})
-        .whenComplete(() {
+    // A cold start can paint before the saved settings are read: wait for
+    // them alongside the logo (never longer), then pick again with them —
+    // today's opening, your birthday, the line.
+    final hadPrefs = prefsNow != null;
+    Future.wait<void>([
+      precacheImage(const AssetImage('assets/images/logo.png'), context)
+          .timeout(const Duration(milliseconds: 600), onTimeout: () {})
+          .catchError((_) {}),
+      if (!hadPrefs)
+        warmPrefsNow()
+            .timeout(const Duration(milliseconds: 600), onTimeout: () => null)
+            .then((_) {}, onError: (_) {}),
+    ]).whenComplete(() {
       _liftNativeSplash();
       if (!mounted) return;
+      if (!hadPrefs && prefsNow != null) {
+        setState(() {
+          _plan = SplashPrefs.pick(reduceMotion: still);
+          _myBirthday = PersonalDays.isMyBirthday();
+          _taglineV = null;
+        });
+      }
       if (still) {
         _entrance.value = 1;
       } else if (_plan.quick) {

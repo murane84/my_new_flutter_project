@@ -998,13 +998,12 @@ extension _HomeFriendListView on HomePageState {
     // The bond's day (same rule as Our Space's anniversary card): it beats
     // the other calm lines.
     final bondLine = PersonalDays.bondLine(space['close_since']);
-    final calmLine = bondLine != null
-        ? bondLine
-        : yourSong.isNotEmpty
-        ? 'Your song · $yourSong'
-        : streak > 0
-            ? '$streak day${streak == 1 ? '' : 's'} in tune'
-            : 'Your little world, always here';
+    final calmLine = bondLine ??
+        (yourSong.isNotEmpty
+            ? 'Your song · $yourSong'
+            : streak > 0
+                ? '$streak day${streak == 1 ? '' : 's'} in tune'
+                : 'Your little world, always here');
     String? liveLine;
     if (liveTrack != null) {
       final t = (liveTrack['title'] ?? '').toString().trim();

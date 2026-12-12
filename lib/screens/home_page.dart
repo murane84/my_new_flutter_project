@@ -204,6 +204,7 @@ import '../widgets/ozily_wordmark.dart';
 import '../widgets/dot_reveal.dart';
 import '../services/special_day.dart';
 import '../utils/prefs_now.dart';
+import '../utils/title_lend.dart';
 import '../utils/keyboard.dart';
 
 part 'home/home_playback.dart'; // playback bus + per-tick value-notifiers
@@ -216,7 +217,8 @@ part 'home/home_banners.dart'; // live-session + call-return banners, live chip
 part 'home/home_menu.dart'; // header overflow menu (grouped submenus)
 part 'home/home_hub.dart'; // mobile two-tile accordion hub (Harmony / Circle) + badges
 part 'home/home_page_helpers_1.dart'; // HomePageState helpers (41 methods)
-part 'home/home_page_helpers_2.dart'; // HomePageState helpers (13 methods)
+part 'home/home_page_helpers_2.dart';
+part 'home/home_bar.dart'; // phone Ozily bar: section title, hub, lent title space // HomePageState helpers (13 methods)
 
 String _formatFriendTimestamp(String raw) {
   if (raw.isEmpty) return '';
@@ -440,6 +442,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
   String _friendLayer = 'circle';
   /// Where you were before the Wallet Diary (its lock's Cancel goes back).
   String _beforePochi = 'circle';
+  /// The section before this one (hold the title: back there).
+  String _prevLayer = 'circle';
+  /// Phones: the hub — the four sections as live cards — dropped down from
+  /// the title in the Ozily bar.
+  bool _hubOpen = false;
+  /// How far the Ozily bar is being dragged sideways (to the next section).
+  double _barDrag = 0;
+  /// The section last used: Ozily opens there again.
+  static const _kHomeLayer = 'home_layer';
   // The phone header's layer pills, in order — measured so the lit drop can
   // flow between them (LiquidPillRow).
   static const _layerOrder = ['harmony', 'circle', 'glow', 'pochi'];
@@ -621,11 +632,79 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   static const List<String> _kLayers = ['harmony', 'circle', 'glow', 'pochi'];
 
+  /// Can a short toast go into the bar's title space right now? (The bar is
+  /// on screen with nothing over it.)
+  bool _titleCanLend() =>
+      mounted &&
+      _phoneHeader &&
+      !_hubOpen &&
+      !_playerExpanded &&
+      (ModalRoute.of(context)?.isCurrent ?? false);
+
+  void _openHub() {
+    if (_hubOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    Haptics.tab();
+    setState(() => _hubOpen = true);
+  }
+
+  void _closeHub() {
+    if (_hubOpen) setState(() => _hubOpen = false);
+  }
+
+  void _toggleHub() => _hubOpen ? _closeHub() : _openHub();
+
+  /// A hub card (or the title held): to [layer], closing an open chat.
+  void _hubGo(String layer) {
+    _closeHub();
+    if (_activeFriendId != null || _activeGroup != null) {
+      _openLayerFresh(layer);
+    } else {
+      _setFriendLayer(layer);
+    }
+  }
+
+  /// Hold the title: back to the section before.
+  void _jumpBack() {
+    if (_prevLayer == _friendLayer) return;
+    _hubGo(_prevLayer);
+  }
+
+  /// The bar swipes between sections while the list is showing.
+  bool get _barSwipes =>
+      _phoneHeader &&
+      _activeFriendId == null &&
+      _activeGroup == null &&
+      !_hubOpen;
+
+  void _onBarDrag(DragUpdateDetails d) {
+    if (!_barSwipes) return;
+    setState(() => _barDrag = (_barDrag + d.delta.dx).clamp(-160.0, 160.0));
+  }
+
+  void _onBarDragEnd(DragEndDetails d) {
+    final dx = _barDrag;
+    if (dx != 0) setState(() => _barDrag = 0);
+    if (!_barSwipes) return;
+    final v = d.primaryVelocity ?? 0;
+    final i = _kLayers.indexOf(_friendLayer);
+    int? to;
+    if (dx < -50 || v < -700) {
+      to = i + 1;
+    } else if (dx > 50 || v > 700) {
+      to = i - 1;
+    }
+    if (to != null && to >= 0 && to < _kLayers.length) {
+      _setFriendLayer(_kLayers[to]);
+    }
+  }
+
   /// [forward] / [rippleFrom] override where the change seems to come from
   /// (the desktop Glow toggle: always from the button, both ways).
   void _setFriendLayer(String layer, {bool? forward, double? rippleFrom}) {
     if (_friendLayer == layer) return;
     if (layer == 'pochi') _beforePochi = _friendLayer;
+    _prevLayer = _friendLayer;
     _layerForward = forward ??
         (_kLayers.indexOf(layer) > _kLayers.indexOf(_friendLayer));
     _layerRippleFrom = rippleFrom;
@@ -637,6 +716,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Harmony: _spaceSearchCtrl), so switching preserves each side's query
     // rather than wiping it.
     setState(() => _friendLayer = layer);
+    // (The Wallet Diary has its own way back, behind its lock.)
+    if (layer != 'pochi') prefsNow?.setString(_kHomeLayer, layer);
     // Arriving on Circle at its top → the chats that got news while I was
     // away blink now (the chip only shows when they're above me).
     if (layer == 'circle') {
@@ -918,6 +999,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
   @override
   void initState() {
     super.initState();
+    // Ozily opens in the section last used.
+    final savedLayer = prefsNow?.getString(_kHomeLayer);
+    if (savedLayer != null &&
+        const ['harmony', 'circle', 'glow'].contains(savedLayer)) {
+      _friendLayer = savedLayer;
+    }
+    TitleLend.canShow = _titleCanLend;
     slowNetworkHost = _slowNetworkShown;
     WidgetsBinding.instance.addObserver(this);
     HomePage.openDm = _openDmHook;
@@ -1235,6 +1323,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   @override
   void dispose() {
+    if (TitleLend.canShow == _titleCanLend) TitleLend.canShow = null;
+    TitleLend.clear();
     _backOnlineTimer?.cancel();
     SealHandover.instance.arrived.removeListener(_onSealHandover);
     if (HomePage.openDm == _openDmHook) HomePage.openDm = null;
@@ -4806,6 +4896,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
                     duration: Motion.standard,
                     child: OzilyWordmark(
                       key: ValueKey(ref.watch(liveSessionProvider).active),
+                      // Phones: a touch larger — the bar's one standout.
+                      fontSize: _phoneHeader ? 23 : 20,
                       spinning: ref.watch(liveSessionProvider).active,
                       // Offline: the i's dot goes grey (red again the
                       // moment Ozily's connected). Otherwise a special day
@@ -4855,15 +4947,24 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 ),
               ),
             // Live moments (Listen Together, a minimised call) as capsules.
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _liveCapsules(context),
+            // Phones: they sit beside the section's title, in the middle.
+            if (_phoneHeader)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: _sectionTitleZone(scheme),
+                ),
+              )
+            else
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _liveCapsules(context),
+                  ),
                 ),
               ),
-            ),
           ],
         );
   }
@@ -4878,6 +4979,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
         valueListenable: myWalletBarHook.diaryInFront,
         builder: (context, _, _) {
           final wallet = _walletBar && myWalletBarHook.ready;
+          // Phones: "Search everything" lives at the top of the hub, and
+          // each section has its own 🔍; this one stays only to search
+          // the open Wallet Diary.
+          if (_phoneHeader && !wallet) return const SizedBox.shrink();
           return IconButton(
             tooltip: wallet ? 'Search my Wallet Diary' : 'Search messages',
             icon: const Icon(Icons.search_rounded),
@@ -6721,6 +6826,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
           _lastSeenReach = _serverReachable;
           _noteReachable(_serverReachable);
         }
+        // Phones: the Ozily bar names the section and says the network's
+        // state, so the list starts right under it.
+        if (phone && _phoneHeader) return const SizedBox.shrink();
         return Row(
       children: [
         if (phone) ...[
@@ -6888,7 +6996,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
         children: [
           _buildChatHeader(context),
           _buildGroupJoinBanner(context),
-          const SizedBox(height: 10),
+          SizedBox(
+              height: _phoneHeader &&
+                      _activeFriendId == null &&
+                      _activeGroup == null
+                  ? 2
+                  : 10),
           if (_activeFriendId != null) _buildExpandedAvatar(context),
           Expanded(
             child: Stack(
@@ -7557,7 +7670,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // On Harmony or Glow (with nothing open), Back first returns to Circle —
     // the chat screen's home layer — before leaving the app.
     // (Wide screens show Harmony and Circle together — only Glow is "away".)
-    final layerAway = _friendLayer != 'circle' &&
+    final layerAway = !_phoneHeader &&
+        _friendLayer != 'circle' &&
         (_panelLayer || MediaQuery.sizeOf(context).width < 600) &&
         _activeGroup == null &&
         _activeFriendId == null &&
@@ -7570,7 +7684,18 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _activeFriendId == null &&
         !_playerExpanded &&
         !_isMusicFullScreen;
+    // Phones, nothing else open: Back shows the hub first; Back again
+    // (the hub open) leaves Ozily.
+    final hubFirst = _phoneHeader &&
+        !_hubOpen &&
+        !circleSearch &&
+        !circleMax &&
+        !_playerExpanded &&
+        !_isMusicFullScreen &&
+        _activeGroup == null &&
+        _activeFriendId == null;
     final canLeave = !(_isMusicFullScreen ||
+        hubFirst ||
         circleSearch ||
         _isChatFullScreen ||
         _playerExpanded ||
@@ -7595,6 +7720,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
         }
         if (layerAway) {
           _setFriendLayer('circle');
+          return;
+        }
+        if (hubFirst) {
+          _openHub();
           return;
         }
         setState(() {
@@ -7647,10 +7776,18 @@ class HomePageState extends rp.ConsumerState<HomePage>
         // Phones: the name, the live capsules, 🔍 and ⋮ sit in one rounded
         // box (the boxed header). Computers keep the open bar.
         titleSpacing: _phoneHeader ? 8 : 14,
-        toolbarHeight: _phoneHeader ? 58 : null,
+        toolbarHeight: _phoneHeader ? 62 : null,
         title: _phoneHeader
-            ? Container(
-                height: 46,
+            ? GestureDetector(
+                // Drag the bar sideways: the next section (its title peeks
+                // in under the finger).
+                onHorizontalDragUpdate: _onBarDrag,
+                onHorizontalDragEnd: _onBarDragEnd,
+                onHorizontalDragCancel: () {
+                  if (_barDrag != 0) setState(() => _barDrag = 0);
+                },
+                child: Container(
+                height: 52,
                 width: double.infinity,
                 padding: const EdgeInsets.only(left: 12),
                 decoration: BoxDecoration(
@@ -7663,7 +7800,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   Expanded(child: _headerTitle(scheme)),
                   ..._headerActions(context, themeProvider, scheme),
                 ]),
-              )
+              ))
             : _headerTitle(scheme),
         actions: _phoneHeader
             ? const []
@@ -7673,7 +7810,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // A persistent live-session banner (both layouts) sits above everything
       // when a "Listen Together" session is minimised, so the user can keep
       // chatting and jump back in from anywhere.
-      body: Column(
+      body: Stack(children: [
+        Column(
         children: [
           // (Listen Together and minimised calls now show as capsules in
           // the header — _liveCapsules.)
@@ -7758,6 +7896,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
             ),
           ],
         ),
+        // Phones: the hub drops down from the title, over the list.
+        if (_phoneHeader) _hubLayer(scheme),
+      ]),
       bottomNavigationBar: _buildFooter(context),
       // A hidden player's way back (the old footer pill).
       floatingActionButton: _musicCornerRecord(),

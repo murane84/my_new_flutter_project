@@ -1,0 +1,620 @@
+part of '../home_page.dart';
+
+// The phone's Ozily bar: "Ozily" · the section's title · ⋮.
+//  • The title is a quiet chip naming the section. Tap it: the hub drops
+//    down (the four sections as live cards, "Search everything" on top).
+//    Hold it: back to the section before. Drag the bar sideways: the next
+//    section, its title peeking in under the finger.
+//  • The title's space is lent for a moment: the network's state
+//    (Offline, Connecting…, Slow network, ✓ Back online) and short notes
+//    that need nothing from me ("Copied", "Sent 💞" — see TitleLend) show
+//    there, then the title comes back.
+// A private extension on HomePageState (a library part): it never calls
+// setState itself; the state changes go through HomePageState's methods.
+
+const Map<String, String> _kSecLabel = {
+  'harmony': 'Harmony',
+  'circle': 'Circle',
+  'glow': 'Glow',
+  'pochi': 'Wallet Diary',
+};
+const Map<String, IconData> _kSecIcon = {
+  'harmony': Icons.favorite_rounded,
+  'circle': Icons.forum_rounded,
+  'glow': Icons.auto_awesome_rounded,
+  'pochi': Icons.account_balance_wallet_rounded,
+};
+const Map<String, List<Color>> _kSecFill = {
+  'harmony': [Color(0xFFFF6A88), Color(0xFFC2185B)],
+  'circle': [Color(0xFFE53950), Color(0xFF8E0F22)],
+  'glow': [Color(0xFF8A4DFF), Color(0xFF3B1D8F)],
+  'pochi': [Color(0xFFFF9A3C), Color(0xFFC2410C)],
+};
+const Map<String, String> _kSecArt = {
+  'harmony': '💞',
+  'circle': '💬',
+  'glow': '✨',
+  'pochi': '💳',
+};
+
+extension _HomeBar on HomePageState {
+  // ── The title's space ────────────────────────────────────────────────────
+
+  Widget _sectionTitleZone(ColorScheme scheme) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: slowNetwork,
+      builder: (context, slow, _) => ValueListenableBuilder<String?>(
+        valueListenable: TitleLend.text,
+        builder: (context, hint, _) {
+          // What borrows the space, strongest first: the network, then a
+          // short note. Nothing → the section's title.
+          Widget? lent;
+          if (!_serverReachable) {
+            lent = KeyedSubtree(
+              key: ValueKey('net-off-$_isGoingOnline'),
+              child: GestureDetector(
+                onTap: _goOnline,
+                child: _barNote(
+                    scheme,
+                    _isGoingOnline ? 'Connecting…' : 'Offline · tap to retry',
+                    icon: _isGoingOnline ? null : Icons.wifi_off_rounded,
+                    spin: _isGoingOnline),
+              ),
+            );
+          } else if (slow) {
+            lent = KeyedSubtree(
+              key: const ValueKey('net-slow'),
+              child: _barNote(scheme, 'Slow network', spin: true),
+            );
+          } else if (_backOnline) {
+            lent = KeyedSubtree(
+              key: const ValueKey('net-back'),
+              child: _barNote(scheme, 'Back online',
+                  icon: Icons.check_rounded, color: const Color(0xFF2FA84F)),
+            );
+          } else if (hint != null) {
+            lent = KeyedSubtree(
+              key: ValueKey('hint-$hint'),
+              child: _barNote(scheme, hint,
+                  icon: TitleLend.success ? Icons.check_rounded : null),
+            );
+          }
+          return Row(children: [
+            // Live moments (Listen Together, a minimised call).
+            Flexible(child: _liveCapsules(context)),
+            Expanded(
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: Motion.standard,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  // The title fades up and away; the note fades in from
+                  // just below — and back the same way.
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.35),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: lent ??
+                      KeyedSubtree(
+                        key: const ValueKey('title'),
+                        child: _titleWithPeek(scheme),
+                      ),
+                ),
+              ),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+
+  /// A note in the title's space (the network, a short "Copied").
+  Widget _barNote(ColorScheme scheme, String label,
+      {IconData? icon, Color? color, bool spin = false}) {
+    final ink = color ?? scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: (color ?? scheme.onSurface)
+            .withValues(alpha: color != null ? 0.14 : 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: (color ?? scheme.onSurface)
+                .withValues(alpha: color != null ? 0.4 : 0.08)),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (spin)
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 1.6, color: ink),
+            )
+          else if (icon != null)
+            Icon(icon, size: 14, color: ink),
+          if (spin || icon != null) const SizedBox(width: 6),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+        ]),
+      ),
+    );
+  }
+
+  /// The section's title — and, while the bar is dragged, the next one
+  /// peeking in from the side.
+  Widget _titleWithPeek(ColorScheme scheme) {
+    final dx = _barDrag;
+    final layers = HomePageState._kLayers;
+    final i = layers.indexOf(_friendLayer);
+    final prev = _kSecLabel[_prevLayer] ?? '';
+    Widget body;
+    if (dx == 0) {
+      body = AnimatedSwitcher(
+        duration: Motion.standard,
+        switchInCurve: Curves.easeOutCubic,
+        // The old title leaves the way the bar went; the new one arrives
+        // from the other side.
+        transitionBuilder: (child, anim) {
+          final incoming = child.key == ValueKey('sec-$_friendLayer');
+          final from = (_layerForward ? 1.0 : -1.0) * (incoming ? 1 : -1);
+          return FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(0.6 * from, 0),
+                end: Offset.zero,
+              ).animate(anim),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey('sec-$_friendLayer'),
+          child: _titleChip(scheme, _friendLayer),
+        ),
+      );
+    } else {
+      final to = dx < 0 ? i + 1 : i - 1;
+      final has = to >= 0 && to < layers.length;
+      body = ClipRect(
+        child: Stack(alignment: Alignment.center, children: [
+          Transform.translate(
+            offset: Offset(dx * 0.8, 0),
+            child: Opacity(
+              opacity: (1 - dx.abs() / 200).clamp(0.2, 1.0),
+              child: _titleChip(scheme, _friendLayer),
+            ),
+          ),
+          if (has && dx.abs() > 8)
+            Transform.translate(
+              offset: Offset((dx < 0 ? 120 : -120) + dx * 0.8, 0),
+              child: Opacity(
+                opacity: (dx.abs() / 120).clamp(0.0, 1.0) * 0.9,
+                child: _titleChip(scheme, layers[to]),
+              ),
+            ),
+        ]),
+      );
+    }
+    return Tooltip(
+      message: _prevLayer != _friendLayer
+          ? 'Tap: all sections · Hold: back to $prev'
+          : 'Tap: all sections · Swipe the bar: the next one',
+      waitDuration: const Duration(milliseconds: 900),
+      child: Semantics(
+        button: true,
+        label: '${_kSecLabel[_friendLayer]}, section ${i + 1} of '
+            '${layers.length}. Double-tap for all sections',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _toggleHub,
+          onLongPress: () {
+            Haptics.tab();
+            _jumpBack();
+          },
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  /// The quiet chip: the section's icon and name, and ▾. Grey ink, never
+  /// the section's colour, so it doesn't compete with the name.
+  Widget _titleChip(ColorScheme scheme, String layer) {
+    final ink = scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(_kSecIcon[layer], size: 14, color: ink),
+          const SizedBox(width: 6),
+          Text(_kSecLabel[layer] ?? '',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+          const SizedBox(width: 2),
+          AnimatedRotation(
+            turns: _hubOpen && layer == _friendLayer ? 0.5 : 0,
+            duration: Motion.standard,
+            child: Icon(Icons.expand_more_rounded,
+                size: 16, color: ink.withValues(alpha: 0.7)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  // ── The hub ──────────────────────────────────────────────────────────────
+
+  /// Phones: the hub over the page, dropped down from the title. Tap
+  /// outside (or Back) closes it; Back again leaves Ozily.
+  Widget _hubLayer(ColorScheme scheme) {
+    final open = _hubOpen;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !open,
+        child: Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _closeHub,
+              child: AnimatedOpacity(
+                opacity: open ? 1 : 0,
+                duration: Motion.standard,
+                child: ColoredBox(
+                    color: Colors.black.withValues(alpha: dark ? 0.55 : 0.22)),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            left: 10,
+            right: 10,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              switchInCurve: Curves.easeOutBack,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+                child: ScaleTransition(
+                  scale: Tween(begin: 0.86, end: 1.0).animate(anim),
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
+              ),
+              child: open
+                  ? KeyedSubtree(
+                      key: const ValueKey('hub'), child: _hubPanel(scheme))
+                  : const SizedBox.shrink(key: ValueKey('no-hub')),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _hubPanel(ColorScheme scheme) {
+    final np = ref.watch(nowPlayingProvider);
+    final unread = _circleBadge();
+    final online = _serverReachable ? ref.watch(presenceProvider).onlineCount : 0;
+    final newStories =
+        _storyGroups.where((g) => !g.isMe && g.hasUnseen).length;
+    final spaces = _spaces.length;
+    final white = Colors.white.withValues(alpha: 0.92);
+    TextStyle line([double size = 11.5]) =>
+        TextStyle(fontSize: size, color: white, height: 1.35);
+    TextStyle big() => const TextStyle(
+        fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white);
+    return Material(
+      color: scheme.surface,
+      elevation: 12,
+      shadowColor: Colors.black54,
+      borderRadius: BorderRadius.circular(22),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // Search everything: chats, people and spaces in one place.
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              _closeHub();
+              _openDeepSearch();
+            },
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: scheme.onSurface.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(14),
+                border:
+                    Border.all(color: scheme.onSurface.withValues(alpha: 0.1)),
+              ),
+              child: Row(children: [
+                Icon(Icons.search_rounded,
+                    size: 19, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Text('Search everything',
+                    style: TextStyle(
+                        fontSize: 13.5, color: scheme.onSurfaceVariant)),
+                const Spacer(),
+                Flexible(
+                  child: Text('chats · people · spaces',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          color: scheme.onSurfaceVariant
+                              .withValues(alpha: 0.75))),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            _hubCard(scheme, 'harmony', 0,
+                badge: _harmonyBadge(),
+                live: [
+                  Text(
+                      spaces == 0
+                          ? 'Your closest, in tune'
+                          : '$spaces ${spaces == 1 ? 'space' : 'spaces'}',
+                      style: line()),
+                  if (np.playing && np.track.isNotEmpty)
+                    Text('♪ ${np.track}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: line(10.5)),
+                ]),
+            const SizedBox(width: 10),
+            _hubCard(scheme, 'circle', 1, live: [
+              Text(unread > 0 ? '$unread unread' : 'All caught up',
+                  style: big()),
+              if (online > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('● $online online', style: line()),
+                ),
+            ]),
+          ]),
+          const SizedBox(height: 10),
+          Row(children: [
+            _hubCard(scheme, 'glow', 2, live: [
+              Text(
+                  newStories > 0
+                      ? '$newStories new ${newStories == 1 ? 'story' : 'stories'}'
+                      : 'Moments & stories',
+                  style: line()),
+            ]),
+            const SizedBox(width: 10),
+            // Never the amounts here: the Wallet Diary opens behind its lock.
+            _hubCard(scheme, 'pochi', 3, live: [
+              Text('🔒 Opens with your lock', style: line()),
+            ]),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _hubCard(ColorScheme scheme, String layer, int order,
+      {required List<Widget> live, int badge = 0}) {
+    final current = layer == _friendLayer;
+    final fill = _kSecFill[layer]!;
+    return Expanded(
+      child: TweenAnimationBuilder<double>(
+        // The cards rise in one after another.
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: 260 + order * 60),
+        curve: Curves.easeOutBack,
+        builder: (context, t, child) => Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+              offset: Offset(0, 14 * (1 - t)), child: child),
+        ),
+        child: Semantics(
+          button: true,
+          label: '${_kSecLabel[layer]}. Hold for quick actions',
+          child: GestureDetector(
+            onTap: () => _hubGo(layer),
+            onLongPress: () {
+              Haptics.tab();
+              _hubQuick(layer);
+            },
+            child: Container(
+              height: 132,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: fill,
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                    color: current ? Colors.white : Colors.transparent,
+                    width: 2),
+              ),
+              child: Stack(children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_kSecLabel[layer] ?? '',
+                        style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white)),
+                    const SizedBox(height: 6),
+                    ...live,
+                  ],
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: _HubArt(art: _kSecArt[layer]!, kind: order),
+                ),
+                if (badge > 0)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(badge > 99 ? '99+' : '$badge',
+                          style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1D1A1B))),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Hold a hub card: that section's quick actions.
+  void _hubQuick(String layer) {
+    final primary = _primarySpace;
+    final actions = <(IconData, String, VoidCallback)>[
+      if (layer == 'harmony' && primary != null)
+        (Icons.favorite_rounded, 'Open Our Space', () => _openSpace(primary)),
+      if (layer == 'harmony' || layer == 'glow')
+        (Icons.edit_note_rounded, 'Set a status', _showQuickStatusSheet),
+      if (layer == 'circle') ...[
+        (Icons.person_add_alt_1_rounded, 'Add a friend', _showAddFriend),
+        (Icons.contacts_rounded, 'Find friends in my contacts',
+            () => _findFriendsFromContacts()),
+        (Icons.groups_rounded, 'Groups', () async {
+          final conv = await showAppPopup<Map<String, dynamic>>(
+              context, const GroupsScreen(),
+              avatarFlight: true);
+          if (conv != null && mounted) openGroupInPanel(conv);
+        }),
+      ],
+      (_kSecIcon[layer]!, 'Open ${_kSecLabel[layer]}', () => _hubGo(layer)),
+    ];
+    _closeHub();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text((_kSecLabel[layer] ?? '').toUpperCase(),
+                  style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(sheet).colorScheme.onSurfaceVariant)),
+            ),
+          ),
+          for (final a in actions)
+            ListTile(
+              leading: Icon(a.$1),
+              title: Text(a.$2),
+              onTap: () {
+                Navigator.pop(sheet);
+                a.$3();
+              },
+            ),
+          const SizedBox(height: 6),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A hub card's picture, moving for its section: Harmony's heart beats,
+/// Circle's bubble bobs, Glow's sparkle twinkles, the wallet card turns.
+/// Still when the phone asks for less motion.
+class _HubArt extends StatefulWidget {
+  const _HubArt({required this.art, required this.kind});
+
+  final String art;
+  final int kind;
+
+  @override
+  State<_HubArt> createState() => _HubArtState();
+}
+
+class _HubArtState extends State<_HubArt> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this,
+      duration: Duration(
+          milliseconds: const [1300, 1400, 1800, 2200][widget.kind % 4]));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final art = Text(widget.art, style: const TextStyle(fontSize: 30));
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = _c.value;
+        switch (widget.kind % 4) {
+          case 0: // a heartbeat: two beats, then rest
+            final s = t < 0.2
+                ? 1 + 0.18 * sin(t / 0.2 * pi)
+                : t < 0.45
+                    ? 1 + 0.1 * sin((t - 0.2) / 0.25 * pi)
+                    : 1.0;
+            return Transform.scale(scale: s, child: child);
+          case 1: // bobbing
+            return Transform.translate(
+                offset: Offset(0, -6 * sin(t * pi)), child: child);
+          case 2: // twinkling
+            return Transform.rotate(
+                angle: 0.3 * sin(t * 2 * pi),
+                child: Transform.scale(
+                    scale: 1 + 0.12 * sin(t * pi), child: child));
+          default: // the card turning over
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.002)
+                ..rotateY(pi * (0.5 - 0.5 * cos(t * 2 * pi))),
+              child: child,
+            );
+        }
+      },
+      child: art,
+    );
+  }
+}

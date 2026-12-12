@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'net.dart' show NetStatus;
+import 'title_lend.dart';
 import 'motion.dart';
 import 'radii.dart';
 import 'depth.dart';
@@ -39,6 +40,23 @@ void showToast(
   final now = DateTime.now();
   if (!hold && _holdUntil != null && now.isBefore(_holdUntil!)) return;
   _holdUntil = hold ? now.add(duration) : null;
+  // A short note that needs nothing from me (no button, no reason line,
+  // not an error) goes into the Ozily bar's title space when the bar is on
+  // screen, instead of floating over the content.
+  if (!hold &&
+      overlay == null &&
+      actions.isEmpty &&
+      onTap == null &&
+      detail == null &&
+      type != ToastType.error &&
+      TitleLend.fits(message) &&
+      (TitleLend.canShow?.call() ?? false)) {
+    final ms = duration.inMilliseconds.clamp(1500, 2400);
+    TitleLend.show(message,
+        duration: Duration(milliseconds: ms),
+        success: type == ToastType.success);
+    return;
+  }
   // Something to tap → give people time to read and reach it.
   if ((actions.isNotEmpty || onTap != null) &&
       duration < const Duration(milliseconds: 5000)) {

@@ -168,18 +168,16 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Renderer: forced to Skia/OpenGL (Impeller OFF). Redmi / Xiaomi
-             HyperOS ("citrine") GPUs can lose the Vulkan context and Impeller
-             hard-aborts with "Check failed: back_texture. Context is valid:0"
-             (flutter/impeller/display_list/canvas.cc). A one-off test with
-             Impeller ON did not crash on the first launch, but it also did NOT
-             fix the first-install stall (that is cold-start init contention, not
-             shader compilation — Impeller compiles no shaders), so there's no
-             benefit to carrying the intermittent Vulkan-crash risk on this GPU
-             family. Revisit only if a future engine confirms citrine is fixed. -->
+        <!-- Renderer: Impeller (back ON, Dec 2026, Flutter 3.44). It was
+             switched off in Aug 2026 after a Vulkan context-loss abort on Redmi /
+             Xiaomi HyperOS ("citrine"): "Check failed: back_texture. Context is
+             valid:0". Measured on that phone in Dec, Skia spent 17-20 ms drawing
+             each chat frame (over the 16 ms budget) and was being deprecated by
+             Flutter ("Impeller opt-out deprecated"). If that abort comes back,
+             set this to "false" again and report it to Flutter. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
+            android:value="true" />
 
         <!-- FCM: the default channel a data/notification message is posted to if
              it doesn't name one. Matches the "Messages" channel created in

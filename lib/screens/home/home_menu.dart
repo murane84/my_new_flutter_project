@@ -438,10 +438,20 @@ extension _HomeMenu on HomePageState {
           _setFriendLayer(_beforePochi == 'pochi' ? 'circle' : _beforePochi);
         }
       },
-      child: pochi.PochiPage(
-        key: ValueKey('pochi-$uid'),
-        host: myWalletHost(uid,
-            accent: accent, onExit: () => _setFriendLayer('circle')),
+      // The Wallet Diary sizes itself by the space it's given, not the
+      // whole window: in a computer's chat engine (the player beside it)
+      // it shows its menu column beside the page once there's room, and
+      // the ☰ drawer when there isn't.
+      child: LayoutBuilder(
+        builder: (context, box) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              size: Size(box.maxWidth, box.maxHeight)),
+          child: pochi.PochiPage(
+            key: ValueKey('pochi-$uid'),
+            host: myWalletHost(uid,
+                accent: accent, onExit: () => _setFriendLayer('circle')),
+          ),
+        ),
       ),
     );
   }

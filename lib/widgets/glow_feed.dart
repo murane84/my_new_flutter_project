@@ -107,6 +107,10 @@ GlowCard? glowForUs() {
 /// feeling you last gave a song), then the rest of the pack, shuffled fresh
 /// each day. Save ♡ what speaks to you; send any card to your partner.
 /// Bundled and on-device — no server. Encouragement, not therapy.
+/// From this width Glow lays out as a menu column beside its cards.
+const double kGlowWideMin = 760;
+const double kGlowMenuWidth = 250;
+
 /// Bumped by Home when the lit Glow pill is tapped again → back to the top.
 final ValueNotifier<int> glowScrollTopRequest = ValueNotifier<int>(0);
 
@@ -238,11 +242,117 @@ class _GlowFeedState extends State<GlowFeed> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final feed = _feed;
     final showToday = _filter == _Filter.all;
-    // The filter chips stay pinned; only the cards scroll under them.
-    return Column(
-      children: [
+    // Wide (a computer's chat engine): Glow's menu in a column on the left,
+    // the cards beside it in two columns — the room is used, not scrolled.
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= kGlowWideMin;
+      final cards = _cardsView(scheme, isDark, feed, showToday,
+          twoUp: wide && box.maxWidth - kGlowMenuWidth >= 640);
+      if (wide) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: kGlowMenuWidth, child: _sideMenu(scheme)),
+          VerticalDivider(
+              width: 20,
+              thickness: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.35)),
+          Expanded(child: cards),
+        ]);
+      }
+      // The filter chips stay pinned; only the cards scroll under them.
+      return Column(children: [
         _filters(scheme),
         const SizedBox(height: 10),
+        Expanded(child: cards),
+      ]);
+    });
+  }
+
+  /// Computers: Glow's categories as a menu column (the same choices as the
+  /// phone's chips), each with a line saying what's in it.
+  Widget _sideMenu(ColorScheme scheme) {
+    const items = {
+      _Filter.all: (Icons.auto_awesome_rounded, 'For you', "Today's glow and the rest"),
+      _Filter.quotes: (Icons.format_quote_rounded, 'Quotes', 'Love, in a few words'),
+      _Filter.insights: (Icons.lightbulb_rounded, 'Insights', 'What research says'),
+      _Filter.together: (Icons.favorite_rounded, 'Together', 'Small things for two'),
+      _Filter.healthy: (Icons.shield_rounded, 'Healthy love', 'Care for the bond'),
+      _Filter.saved: (Icons.bookmark_rounded, 'Saved', 'What spoke to you'),
+    };
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 16),
+      children: [
+        for (final e in items.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Material(
+              color: e.key == _filter
+                  ? scheme.primary.withValues(alpha: 0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _pickFilter(e.key),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: Row(children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: scheme.onSurface.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(e.value.$1,
+                          size: 18,
+                          color: e.key == _filter
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(e.value.$2,
+                              style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface)),
+                          const SizedBox(height: 2),
+                          Text(e.value.$3,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _cardsView(ColorScheme scheme, bool isDark, List<GlowCard> feed,
+      bool showToday,
+      {bool twoUp = false}) {
+    // Two columns when there's room: the cards alternate left and right.
+    Widget cardList(List<GlowCard> cs) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final c in cs) ...[
+              _card(scheme, isDark, c),
+              const SizedBox(height: 10),
+            ],
+          ],
+        );
+    return Column(
+      children: [
         // Changing category moves like Circle's sections: the user's chosen
         // section transition, coming from the side the new tab sits on.
         Expanded(
@@ -278,10 +388,23 @@ class _GlowFeedState extends State<GlowFeed> {
               ),
             ),
           ),
-        for (final c in feed) ...[
-          _card(scheme, isDark, c),
-          const SizedBox(height: 10),
-        ],
+        if (twoUp)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+                child: cardList([
+              for (var k = 0; k < feed.length; k += 2) feed[k],
+            ])),
+            const SizedBox(width: 10),
+            Expanded(
+                child: cardList([
+              for (var k = 1; k < feed.length; k += 2) feed[k],
+            ])),
+          ])
+        else
+          for (final c in feed) ...[
+            _card(scheme, isDark, c),
+            const SizedBox(height: 10),
+          ],
         const SizedBox(height: 8),
         _footer(scheme),
       ],

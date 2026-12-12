@@ -1,13 +1,7 @@
-🧭 One bar on phones: Ozily, the section you're in, and ⋮. Tap the title for all four sections as live cards (with Search everything on top), hold it to go back, or swipe the bar to the next.
-↩️ Back opens the sections first, then leaves Ozily; Ozily opens in the section you last used.
-💬 Short notes (Copied, Sent, Back online, Finding your people…) now show in the bar's title for a moment instead of covering your chats.
-➕ One + in the same corner: New space in Harmony, Add a friend in Circle, Post a status in Glow. ⋮ starts with the section's own things.
-🖥️ Computers: the section's title and Search everything (Ctrl+K) sit above your chats; Ctrl+1–4 switch sections, Alt+← goes back.
-🖥️ Glow and the Wallet Diary use the width on computers: their menu in a column, the page beside it. Hide the player and a glance column shows what's playing, who's online and today's Glow.
-📸 The chat camera takes several photos in one go and sends them as one album.
-🎬 Before sending a video you see its first frame and length, not a file name.
-📋 Pasting a screenshot with Ctrl+V works on Windows.
-💳 Wallet Diary on phones: one row of search and menu, with due payments on Ozily's ⋮.
-🗂️ The menu is tidier: your own things under Account, Who's online under Friends.
-🔄 Pull to refresh is a plain spinner, and it never hangs over your list.
-💞 Our Space's "Bring them along" card now agrees with what Invite says.
+🛟 Fixed: tapping the title to open the sections could freeze Ozily on phones and computers.
+🛟 Fixed: allowing Ozily to read your music could close the app straight away.
+🫧 Chats are lighter to draw: long song titles glide twice and then rest instead of scrolling forever, and the wallpaper is drawn once, so opening and scrolling chats is smoother. On Android, Ozily also draws with Flutter's newer, faster engine.
+🖼️ Photo wallpapers load at your screen's size, using less memory.
+🖥️ Computers: each section is one page in two columns, its list on the left and the chat on the right. The player keeps its place on the far left.
+🗓️ Camera: optionally write the date and time, the place, or your name on a photo. Each is off until you turn it on; the place asks for location only when you switch it on.
+🧭 Phones: the section title sits on the right, beside ⋮.

@@ -98,6 +98,8 @@ import '../utils/net.dart' as http;
 import 'web_fs/blob_url.dart' show downloadBytes, openBytesInTab;
 import '../utils/voice_rec.dart';
 import '../e2ee/seal_ingress.dart' show SealIngress;
+import '../e2ee/seal_handover.dart' show SealHandover;
+import 'bring_messages.dart' show BringMessagesScreen;
 import '../e2ee/seal_messenger.dart' show SealPeerAway;
 import '../e2ee/seal_media.dart';
 import '../e2ee/seal_verify.dart';
@@ -820,6 +822,8 @@ class _ChatPageState extends State<ChatPage>
   @override
   void initState() {
     super.initState();
+    // 🔒 My other device sent my messages over: open the locked ones here.
+    SealHandover.instance.arrived.addListener(_onHistoryArrived);
     _SongBed.fullUrl = fullMediaUrl;
     HardwareKeyboard.instance.addHandler(_emojiShortcut);
     // 🎤 Voice reply asked for this thread (notification / reply banner) →
@@ -987,6 +991,7 @@ class _ChatPageState extends State<ChatPage>
 
   @override
   void dispose() {
+    SealHandover.instance.arrived.removeListener(_onHistoryArrived);
     // Left the chat with the photo editor open: it goes, unsent.
     _closePhotoEditor(null, rebuild: false);
     if (MentionSelf.onTap == _mentionTap) MentionSelf.onTap = null;
@@ -5336,6 +5341,22 @@ class _ChatPageState extends State<ChatPage>
     return _heldMessage(id);
   }
 
+  /// My other device's messages arrived ("Bring my messages"): open the
+  /// ones this device couldn't before, in place.
+  Future<void> _onHistoryArrived() async {
+    if (_isGroup) return; // (a group's locks open on its next load)
+    final locked = _messages
+        .where((m) => m['seal_state'] == 'nokey' && m['e2ee'] != null)
+        .toList();
+    if (locked.isEmpty) return;
+    for (final m in locked) {
+      try {
+        await SealIngress.open(m);
+      } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
   /// Someone is pointing at a message in THIS chat: ring it if it's on
   /// screen, otherwise offer to go there (never scroll them unasked). If it
   /// isn't on my phone anymore, offer to ask them to send it again.
@@ -7190,19 +7211,44 @@ class _ChatPageState extends State<ChatPage>
                                         fontSize: 11,
                                         fontStyle: FontStyle.italic,
                                         color: textColor.withValues(alpha: 0.7)))
-                                : InkWell(
-                                    borderRadius: BorderRadius.circular(Radii.md),
-                                    onTap: () => _askResendFor(msg),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 3),
-                                      child: Text(
-                                          'Ask $_peerFirst to send it again',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: linkColor)),
-                                    ),
+                                : Wrap(
+                                    spacing: 12,
+                                    children: [
+                                      InkWell(
+                                        borderRadius:
+                                            BorderRadius.circular(Radii.md),
+                                        onTap: () => _askResendFor(msg),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 3),
+                                          child: Text(
+                                              'Ask $_peerFirst to send it again',
+                                              style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: linkColor)),
+                                        ),
+                                      ),
+                                      // Or from my own other device, which
+                                      // can still read it.
+                                      InkWell(
+                                        borderRadius:
+                                            BorderRadius.circular(Radii.md),
+                                        onTap: () => Navigator.of(context).push(
+                                            MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const BringMessagesScreen())),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 3),
+                                          child: Text('From my other device',
+                                              style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: linkColor)),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                           ),
                         if (!isMe &&

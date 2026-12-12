@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 
 import 'api_service.dart';
+import 'bring_messages.dart';
 import 'home_page.dart';
 import '../services/contact_names.dart';
 import '../e2ee/seal_handover.dart';
@@ -27,6 +28,9 @@ import '../widgets/ozily_refresh.dart';
 
 // QR payload wrapper so the phone scanner only reacts to Aluta link codes.
 const String _linkPrefix = 'aluta://link/';
+
+/// The QR prefix (shared with "Bring my messages", bring_messages.dart).
+const String kLinkQrPrefix = _linkPrefix;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DESKTOP: show a QR + short code; poll until the phone approves, then sign in.
@@ -272,7 +276,11 @@ class _DesktopQrLoginScreenState extends State<DesktopQrLoginScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class DeviceLinkScanScreen extends StatefulWidget {
-  const DeviceLinkScanScreen({super.key});
+  const DeviceLinkScanScreen({super.key, this.forMessages = false});
+
+  /// Opened as "Send my messages to a new device" (the scanner takes both
+  /// kinds of code either way; this only changes the words).
+  final bool forMessages;
 
   @override
   State<DeviceLinkScanScreen> createState() => _DeviceLinkScanScreenState();
@@ -302,7 +310,43 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
     final code = raw.substring(_linkPrefix.length);
     _handling = true;
     await _controller.stop();
-    await _approve(code: code);
+    if (code.startsWith(SealHandover.historyPrefix)) {
+      await _sendHistory(code);
+    } else {
+      await _approve(code: code);
+    }
+  }
+
+  /// Another device of mine asked for my messages ("Bring my messages"):
+  /// seal what this one can open to the key on its screen.
+  Future<void> _sendHistory(String code) async {
+    showToast(context, 'Sending your messages to your other device…',
+        type: ToastType.info);
+    final pub = await ApiService().historyRequestKey(
+        code.substring(SealHandover.historyPrefix.length).split('~').first);
+    var sent = false;
+    if (pub != null) {
+      sent = await SealHandover.instance
+          .send(code: code, computerPub: pub, path: '/e2ee/history');
+    }
+    if (!mounted) return;
+    if (sent) {
+      showToast(context, 'Done — your messages are on their way there.',
+          type: ToastType.success);
+      Navigator.of(context).pop(true);
+    } else {
+      showToast(
+          context,
+          pub == null
+              ? 'That code has expired, or it’s from another account.'
+              : 'Nothing sent — this device has no messages it can open, or '
+                  'the code didn’t match.',
+          type: ToastType.error);
+      _handling = false;
+      try {
+        await _controller.start();
+      } catch (_) {}
+    }
   }
 
   Future<void> _approve({String? code, String? pairCode}) async {
@@ -352,9 +396,9 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
           controller: ctrl,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          maxLength: 9,
+          maxLength: 40,
           decoration: const InputDecoration(
-            hintText: 'e.g. ABCD 2345',
+            hintText: 'e.g. ABCD 2345, or a long H-… code',
             border: OutlineInputBorder(),
           ),
         ),
@@ -363,14 +407,27 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
               onPressed: () => Navigator.pop(dctx),
               child: const Text('Cancel')),
           FilledButton(
-              onPressed: () => Navigator.pop(
-                  dctx, ctrl.text.replaceAll(' ', '').trim().toUpperCase()),
+              // A "Bring my messages" code keeps its fingerprint's case.
+              onPressed: () {
+                final t = ctrl.text.replaceAll(' ', '').trim();
+                Navigator.pop(
+                    dctx,
+                    t.contains('~')
+                        ? '${t.split('~').first.toUpperCase()}~${t.split('~').last}'
+                        : t.toUpperCase());
+              },
               child: const Text('Link')),
         ],
       ),
     );
     if (code != null && code.isNotEmpty) {
-      await _approve(pairCode: code);
+      if (code.startsWith(SealHandover.historyPrefix) && code.contains('~')) {
+        _handling = true;
+        await _controller.stop();
+        await _sendHistory(code);
+      } else {
+        await _approve(pairCode: code);
+      }
     }
   }
 
@@ -378,7 +435,9 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Link a computer'),
+        title: Text(widget.forMessages
+            ? 'Send my messages'
+            : 'Link a computer'),
         actions: [
           IconButton(
             tooltip: 'Enter code',
@@ -413,8 +472,11 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
             padding: const EdgeInsets.all(18),
             child: Column(
               children: [
-                const Text(
-                  'Point your camera at the QR code shown on the computer.',
+                Text(
+                  widget.forMessages
+                      ? 'Point your camera at the code on your new device '
+                          '(Devices → “Bring my messages”).'
+                      : 'Point your camera at the QR code shown on the computer.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 10),
@@ -544,6 +606,20 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
               '${_devices.length} of 5 devices · each one signs in on its own; '
               'a new one past 5 signs out the one used least recently.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          // 🔒 Old messages between my own devices (bring_messages.dart).
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const BringMessagesScreen())),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: const Text('Bring my messages from my other device'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => sendMyMessagesToNewDevice(context),
+            icon: const Icon(Icons.upload_rounded, size: 18),
+            label: const Text('Send my messages to a new device'),
+          ),
           if (others > 0) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(

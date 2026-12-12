@@ -953,6 +953,44 @@ class ApiService {
 
   /// Desktop: poll a handshake. Returns {status: pending|approved|expired, ...}.
   /// On "approved" it also saves the returned tokens locally (like a login).
+  /// 🔒 "Bring my messages": the asking device's code (null on failure).
+  Future<String?> newHistoryRequest(String sealPub) async {
+    try {
+      final token = await _getToken();
+      if (token == null) return null;
+      final r = await http
+          .post(Uri.parse('${await _baseUrl}/e2ee/history/new'),
+              headers: _authHeaders(token),
+              body: jsonEncode({'seal_pub': sealPub}))
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return null;
+      final c = (jsonDecode(r.body) as Map)['code'];
+      return c is String && c.isNotEmpty ? c : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 🔒 "Bring my messages": the asking device's key, read by another device
+  /// of mine (it checks the fingerprint before sealing anything).
+  Future<String?> historyRequestKey(String code) async {
+    try {
+      final token = await _getToken();
+      if (token == null) return null;
+      final r = await http
+          .get(
+              Uri.parse('${await _baseUrl}/e2ee/history/pub')
+                  .replace(queryParameters: {'code': code}),
+              headers: _authHeaders(token))
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return null;
+      final p = (jsonDecode(r.body) as Map)['seal_pub'];
+      return p is String ? p : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> pollLoginLink(String code) async {
     try {
       final resp = await http.get(

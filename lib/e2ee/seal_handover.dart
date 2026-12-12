@@ -48,6 +48,14 @@ class SealHandover {
     return out;
   }
 
+  /// The code the server knows: the link code keeps its fingerprint (the
+  /// server stored it whole), a "Bring my messages" code is sent without it.
+  String _bare(String code) =>
+      code.startsWith(historyPrefix) ? code.substring(historyPrefix.length).split('~').first : code;
+
+  /// Marks a "Bring my messages" code (QR and text): `H-<code>~<fingerprint>`.
+  static const String historyPrefix = 'H-';
+
   /// Computer: how long to wait for the phone's package.
   static const Duration waitFor = Duration(minutes: 4);
 
@@ -64,7 +72,13 @@ class SealHandover {
   /// and upload them. [computerPub] (base64) came back from the server and
   /// must match the fingerprint inside the scanned code — otherwise nothing
   /// is sent. Returns true when the package went up.
-  Future<bool> send({required String code, required String computerPub}) async {
+  ///
+  /// [path]: '/e2ee/handover' when linking a computer, '/e2ee/history' when
+  /// another of my devices asked for my messages ("Bring my messages").
+  Future<bool> send(
+      {required String code,
+      required String computerPub,
+      String path = '/e2ee/handover'}) async {
     final token = await getToken();
     if (token == null) return false;
     final base = await AppConfig.baseUrl;
@@ -74,8 +88,9 @@ class SealHandover {
     };
     Future<void> release() async {
       try {
-        await http.post(Uri.parse('$base/e2ee/handover'),
-            headers: headers, body: jsonEncode({'code': code, 'package': null}));
+        await http.post(Uri.parse('$base$path'),
+            headers: headers,
+            body: jsonEncode({'code': _bare(code), 'package': null}));
       } catch (_) {}
     }
 
@@ -110,9 +125,10 @@ class SealHandover {
             {'v': 1, 'plain': newestOnly(plain, keep), 'scopes': scopes, 'walletSync': ?walletSync}));
       }
       final pkg = await sealHandover(pub, body);
-      final r = await http.post(Uri.parse('$base/e2ee/handover'),
+      final r = await http.post(Uri.parse('$base$path'),
           headers: headers,
-          body: jsonEncode({'code': code, 'package': base64Encode(pkg)}));
+          body: jsonEncode(
+              {'code': _bare(code), 'package': base64Encode(pkg)}));
       if (r.statusCode == 200) return true;
       await release(); // refused (e.g. too large): don't keep it waiting
       return false;
@@ -130,18 +146,22 @@ class SealHandover {
 
   /// After signing in by QR: collect and open the phone's package (polls
   /// for up to [waitFor]). Returns how many texts arrived (0 = none).
-  Future<int> receive(String code, XKeys linkKey) async {
+  Future<int> receive(String code, XKeys linkKey,
+      {String path = '/e2ee/handover',
+      Duration? wait,
+      bool Function()? cancelled}) async {
     if (fingerprintOf(code) == null) return 0;
-    final until = DateTime.now().add(waitFor);
+    final until = DateTime.now().add(wait ?? waitFor);
     while (DateTime.now().isBefore(until)) {
+      if (cancelled?.call() ?? false) return 0;
       try {
         final token = await getToken();
         if (token == null) return 0;
         final base = await AppConfig.baseUrl;
         final r = await http
             .get(
-                Uri.parse('$base/e2ee/handover')
-                    .replace(queryParameters: {'code': code}),
+                Uri.parse('$base$path')
+                    .replace(queryParameters: {'code': _bare(code)}),
                 headers: {'Authorization': 'Bearer $token'})
             .timeout(const Duration(seconds: 30));
         if (r.statusCode == 200) {

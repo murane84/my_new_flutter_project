@@ -67,6 +67,7 @@ from routers import free_music as free_music_router
 from routers import cover_art as cover_art_router
 from routers import e2ee_keys as e2ee_keys_router
 import e2ee_handover
+import e2ee_history
 import e2ee_scope
 import e2ee_backup
 import invites
@@ -231,6 +232,7 @@ app.include_router(free_music_router.router)
 app.include_router(cover_art_router.router)
 app.include_router(e2ee_keys_router.router)
 app.include_router(e2ee_handover.router)
+app.include_router(e2ee_history.router)
 app.include_router(e2ee_scope.router)
 app.include_router(e2ee_backup.router)
 app.include_router(invites.router)

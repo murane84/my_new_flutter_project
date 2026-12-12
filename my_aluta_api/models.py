@@ -450,6 +450,31 @@ class LoginLink(Base):
         return f"<LoginLink(status='{self.status}', user_id={self.user_id})>"
 
 
+class HistoryRequest(Base):
+    """🔒 "Bring my messages from my other device" (e2ee_history.py).
+
+    A device that can't open older sealed messages (it was set up after
+    them) asks for them: it makes a one-time key, the code it shows carries
+    that key's fingerprint, and another device of the SAME account that
+    scans or types the code seals its unlocked texts to it. The server only
+    ever holds the sealed package, until the asking device collects it once
+    (or the request expires).
+    """
+    __tablename__ = "history_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False,
+        index=True)
+    sid = Column(String, nullable=False)          # the asking device's session
+    seal_pub = Column(String, nullable=False)     # its one-time public key
+    state = Column(String, default="wait", nullable=False)  # wait|none|ready
+    package = deferred(Column(Text, nullable=True))
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class UserContactBook(Base):
     """The user's own phone-book name map (number-key → saved name), uploaded by
     their phone so the desktop app can personalise friends' names. Private to the

@@ -384,7 +384,10 @@ class AppPopupShell extends StatelessWidget {
     if (edgeToEdge) {
       // Sit BETWEEN the app header and the footer: full width, square corners,
       // no side gutters — a clean page that never hides the now-playing bar.
-      final topInset = media.padding.top + kToolbarHeight;
+      // (Phones: the boxed Ozily bar is 62 tall; computers keep the
+      // standard toolbar.)
+      final topInset = media.padding.top +
+          (media.size.width < 640 ? 62 : kToolbarHeight);
       final body = builder(context, isWide);
       // End EXACTLY on the footer (its 44 px strip + the system nav inset) —
       // and on top of the now-playing bar when it's up — so nothing behind

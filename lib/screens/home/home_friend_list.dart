@@ -556,8 +556,45 @@ extension _HomeFriendListView on HomePageState {
                 behavior: HitTestBehavior.opaque,
                 onTap: onTitleTap,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(icon, size: 17, color: accentInk(scheme)),
-                  const SizedBox(width: 8),
+                  // Unread rides on the column's icon (like the badge on a
+                  // phone's section pill), so the right side keeps one
+                  // count only — the 👥 friends online — and never two
+                  // look-alike chips side by side.
+                  Stack(clipBehavior: Clip.none, children: [
+                    Icon(icon, size: 17, color: accentInk(scheme)),
+                    if (badge > 0)
+                      Positioned(
+                        top: -7,
+                        right: -9,
+                        child: Tooltip(
+                          message: badge == 1
+                              ? '1 unread message'
+                              : '$badge unread messages',
+                          child: Container(
+                            constraints: const BoxConstraints(
+                                minWidth: 15, minHeight: 15),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                  color: scheme.surface, width: 1.5),
+                            ),
+                            child: Text(
+                              badge > 99 ? '99+' : '$badge',
+                              style: TextStyle(
+                                  color: scheme.onPrimary,
+                                  fontSize: 9,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+                  SizedBox(width: badge > 0 ? 12 : 8),
                   Text(
                     name.toUpperCase(),
                     style: TextStyle(
@@ -582,7 +619,6 @@ extension _HomeFriendListView on HomePageState {
                 ),
               ),
               if (online > 0) _onlineCountPill(online),
-              if (badge > 0) _hubBadgePill(scheme, badge),
               if (onSearch != null) _columnLens(scheme, searchTip, onSearch),
               // Desktop has no pull-to-refresh gesture, so give each column a
               // manual reload. The icon spins while the reload runs so the tap

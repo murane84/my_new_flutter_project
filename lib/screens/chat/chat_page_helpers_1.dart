@@ -877,9 +877,18 @@ extension _ChatPageHelpers1 on _ChatPageState {
         return FutureBuilder<File?>(
           future: _chatBgFileFuture(url, headers),
           builder: (ctx, snap) {
-            final ImageProvider prov = snap.data != null
+            final ImageProvider full = snap.data != null
                 ? FileImage(snap.data!)
                 : authNetworkImageProvider(url, headers);
+            // Decode no bigger than the screen: a full-size photo (often
+            // 3000-4000 px) costs memory and is slow to draw every frame.
+            final dpr = MediaQuery.devicePixelRatioOf(ctx);
+            final side = ((c.maxWidth > c.maxHeight ? c.maxWidth : c.maxHeight)
+                        .clamp(1.0, 4000.0) *
+                    dpr)
+                .round();
+            final ImageProvider prov = ResizeImage(full,
+                width: side, height: side, policy: ResizeImagePolicy.fit);
             final DecorationImage deco = (wide && !useWide)
                 ? DecorationImage(
                     image: prov,

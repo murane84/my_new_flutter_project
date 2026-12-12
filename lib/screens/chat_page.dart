@@ -8415,8 +8415,11 @@ class _ChatPageState extends State<ChatPage>
             child: PixelSnap(child: Stack(
               children: [
                 // ── Chat wallpaper background ─────────────────────────────
+                // On its own layer: the wallpaper is drawn once and reused,
+                // instead of being redrawn (a hundred doodles, or a large
+                // photo) every time something small animates in the chat.
                 Positioned.fill(
-                  child: ValueListenableBuilder<int>(
+                  child: RepaintBoundary(child: ValueListenableBuilder<int>(
                     valueListenable: chatBgRevision,
                     builder: (ctx, _, _) {
                       final bg = chatBackgroundSmart(_convKey,
@@ -8448,7 +8451,7 @@ class _ChatPageState extends State<ChatPage>
                             isDark: isDark, tint: scheme.primary, strength: v),
                       );
                     },
-                  ),
+                  )),
                 ),
                 // The room follows the day: a faint warm / golden / night
                 // wash over whichever wallpaper is set.

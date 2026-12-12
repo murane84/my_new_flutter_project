@@ -529,8 +529,13 @@ class _HoldHeartsState extends State<_HoldHearts>
     return 1 + bump(0.1, 0.1, 0.22) + bump(0.3, 0.1, 0.14);
   }
 
+  // Its own layer: this repeats forever, so its frames must not make the
+  // chat around it (wallpaper, bubbles) redraw too.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: _buildInner(context));
+
+  Widget _buildInner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final both = widget.mine && widget.theirs;
     final label = both
@@ -624,8 +629,13 @@ class _SpinningRecordState extends State<_SpinningRecord>
     super.dispose();
   }
 
+  // Its own layer: this repeats forever, so its frames must not make the
+  // chat around it (wallpaper, bubbles) redraw too.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: _buildInner(context));
+
+  Widget _buildInner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(

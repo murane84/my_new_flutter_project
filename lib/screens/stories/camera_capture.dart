@@ -299,7 +299,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
               child: const Text('Discard')),
           FilledButton(
               onPressed: () => Navigator.pop(d, 'keep'),
-              child: const Text('Continue')),
+              child: const Text('Send')),
         ],
       ),
     );

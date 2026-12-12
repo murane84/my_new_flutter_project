@@ -747,8 +747,8 @@ class SplashScreenState extends State<SplashScreen>
     // 2.3 s opening), so it starts a little before.
     if (_chimed || _entrance.value < 0.53) return;
     _chimed = true;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (!_plan.quick && !still && !_openedForCall) OpeningChime.play();
+    // (Only listened to when the phone allows motion.)
+    if (!_plan.quick && !_openedForCall) OpeningChime.play();
   }
 
   String _pickTagline() {

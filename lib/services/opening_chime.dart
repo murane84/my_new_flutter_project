@@ -1,5 +1,6 @@
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
 import '../utils/prefs_now.dart';
 
@@ -7,7 +8,8 @@ import '../utils/prefs_now.dart';
 /// soft low note beneath — as the red dot lands on the splash. Only on the full opening, only while "Message tones" is on, and
 /// it plays as a quiet system sound: it never pauses your music, and a
 /// phone on silent stays silent. Not on the web (browsers block sound
-/// before a tap).
+/// before a tap), and not on iPhone yet: there a sound's settings apply to
+/// the whole app and could change how your music plays.
 class OpeningChime {
   OpeningChime._();
 
@@ -15,7 +17,9 @@ class OpeningChime {
   static bool _ready = false;
 
   static bool get allowed =>
-      !kIsWeb && (prefsNow?.getBool('message_tones') ?? true);
+      !kIsWeb &&
+      defaultTargetPlatform != TargetPlatform.iOS &&
+      (prefsNow?.getBool('message_tones') ?? true);
 
   /// Load the sound ahead of the moment, so it lands on time.
   static Future<void> prepare() async {
@@ -31,7 +35,6 @@ class OpeningChime {
           contentType: AndroidContentType.sonification,
           audioFocus: AndroidAudioFocus.none,
         ),
-        iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
       ));
     } catch (_) {}
     try {

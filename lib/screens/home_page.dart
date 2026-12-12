@@ -1081,6 +1081,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       _friendLayer = savedLayer;
     }
     TitleLend.canShow = _titleCanLend;
+    busyTitleHost = _titleCanLend;
     slowNetworkHost = _slowNetworkShown;
     WidgetsBinding.instance.addObserver(this);
     HomePage.openDm = _openDmHook;
@@ -1399,6 +1400,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   @override
   void dispose() {
     if (TitleLend.canShow == _titleCanLend) TitleLend.canShow = null;
+    if (busyTitleHost == _titleCanLend) busyTitleHost = null;
     TitleLend.clear();
     _calmTimer?.cancel();
     _backOnlineTimer?.cancel();

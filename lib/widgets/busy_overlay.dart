@@ -56,6 +56,10 @@ class _BusyOverlayState extends State<BusyOverlay> {
       (label ?? '').toLowerCase().contains('reconnect');
 
   bool get _busy => appBusy.major.value > 0 &&
+      // A labelled task is said in the Ozily bar's title when it's on
+      // screen, not over the content.
+      !(appBusy.majorLabel.value != null &&
+          (busyTitleHost?.call() ?? false)) &&
       splashOnScreen.value == 0 &&
       menusOnScreen.value == 0 &&
       discHostsBusy.value == 0;
@@ -77,6 +81,7 @@ class _BusyOverlayState extends State<BusyOverlay> {
       });
 
   void _onLabel() {
+    _onBusy(); // a label can move the task into the bar's title, or back
     if (_caption != null && _slowTimer?.isActive == true) {
       _set(() => _caption = AlutaMood.waitCaption(appBusy.majorLabel.value));
     }

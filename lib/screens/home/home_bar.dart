@@ -51,6 +51,8 @@ extension _HomeBar on HomePageState {
     return ValueListenableBuilder<bool>(
       valueListenable: slowNetwork,
       builder: (context, slow, _) => ValueListenableBuilder<String?>(
+        valueListenable: appBusy.majorLabel,
+        builder: (context, busy, _) => ValueListenableBuilder<String?>(
         valueListenable: TitleLend.text,
         builder: (context, hint, _) {
           // What borrows the space, strongest first: the network, then a
@@ -78,6 +80,12 @@ extension _HomeBar on HomePageState {
               key: const ValueKey('net-back'),
               child: _barNote(scheme, 'Back online',
                   icon: Icons.check_rounded, color: const Color(0xFF2FA84F)),
+            );
+          } else if (busy != null && appBusy.major.value > 0) {
+            // What a background task is doing ("Finding your people…").
+            lent = KeyedSubtree(
+              key: ValueKey('busy-$busy'),
+              child: _barNote(scheme, busy, spin: true),
             );
           } else if (hint != null) {
             lent = KeyedSubtree(
@@ -117,6 +125,7 @@ extension _HomeBar on HomePageState {
             ),
           ]);
         },
+      ),
       ),
     );
   }
@@ -459,8 +468,13 @@ extension _HomeBar on HomePageState {
 
   Widget _deskTitleZoneInner(ColorScheme scheme) {
     return ValueListenableBuilder<String?>(
+      valueListenable: appBusy.majorLabel,
+      builder: (context, busyLabel, _) => ValueListenableBuilder<String?>(
       valueListenable: TitleLend.text,
-      builder: (context, hint, _) => AnimatedSwitcher(
+      builder: (context, hintText, _) {
+      final busy = busyLabel != null && appBusy.major.value > 0;
+      final hint = busy ? busyLabel : hintText;
+      return AnimatedSwitcher(
         duration: Motion.standard,
         transitionBuilder: (child, anim) => FadeTransition(
           opacity: anim,
@@ -474,8 +488,10 @@ extension _HomeBar on HomePageState {
         child: hint != null
             ? KeyedSubtree(
                 key: ValueKey('hint-$hint'),
-                child: _barNote(scheme, hint,
-                    icon: TitleLend.success ? Icons.check_rounded : null),
+                child: busy
+                    ? _barNote(scheme, hint, spin: true)
+                    : _barNote(scheme, hint,
+                        icon: TitleLend.success ? Icons.check_rounded : null),
               )
             : KeyedSubtree(
                 key: ValueKey('desk-$_friendLayer'),
@@ -494,6 +510,8 @@ extension _HomeBar on HomePageState {
                   ),
                 ),
               ),
+      );
+      },
       ),
     );
   }

@@ -76,6 +76,11 @@ class AppBusy {
 /// loader's pill over the top edge.
 final ValueNotifier<bool> slowNetwork = ValueNotifier<bool>(false);
 
+/// Is the Ozily bar's title on screen to say what a labelled major task is
+/// doing ("Finding your people…")? Then the busy loader leaves the middle of
+/// the screen to it. (Set by Home; null = no bar.)
+bool Function()? busyTitleHost;
+
 /// Set by the screen whose header shows [slowNetwork]; answers "is that
 /// header on screen right now?". Null / false → the loader's own top-edge
 /// pill says it instead.

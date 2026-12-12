@@ -9,6 +9,7 @@ Audio bytes flow host -> server -> listener entirely in memory. Nothing is ever
 written to disk or the database. Ending the session (or the host disconnecting)
 tears everything down.
 """
+import asyncio
 import json
 import uuid
 from typing import Optional
@@ -506,7 +507,8 @@ async def _broadcast_roster(session_id: str) -> None:
     if session is None:
         return
     try:
-        await MANAGER.broadcast_text(session_id, json.dumps(_roster_payload(session)))
+        roster = await asyncio.to_thread(_roster_payload, session)
+        await MANAGER.broadcast_text(session_id, json.dumps(roster))
     except Exception:
         pass
     # An OPEN room (circle / group jam): also tell its audience the new
@@ -535,7 +537,10 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
     # The token arrives as the first message (not in the URL — URLs land in
     # access logs); ?token= still works for apps not yet updated.
     from ws_auth import ws_token
-    user = _authenticate_ws(await ws_token(websocket, token), user_id)
+    # (Database work runs off the event loop, so a busy pool never stalls
+    # every other socket.)
+    _tok = await ws_token(websocket, token)
+    user = await asyncio.to_thread(_authenticate_ws, _tok, user_id)
     if user is None:
         await websocket.close(code=4401)  # unauthorized
         return
@@ -551,16 +556,19 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
     #  • 1:1 (DM / tune-in / Our Space) → exactly the host + the invited one.
     if session.conversation_id is not None:
         allowed = (user.id == session.host_id
-                   or _in_group(user.id, session.conversation_id))
+                   or await asyncio.to_thread(
+                       _in_group, user.id, session.conversation_id))
     elif session.open:
         # Re-checked on every (re)join: a friend who unfriended or blocked
         # the host since dropping in can't come back.
         allowed = (user.id == session.host_id
-                   or _are_friends(user.id, session.host_id))
+                   or await asyncio.to_thread(
+                       _are_friends, user.id, session.host_id))
     else:
         allowed = user.id in session.allowed_ids and (
             user.id == session.host_id
-            or not _blocked(user.id, session.host_id))
+            or not await asyncio.to_thread(
+                _blocked, user.id, session.host_id))
     if not allowed:
         await websocket.close(code=4403)  # not allowed in this room
         return
@@ -572,7 +580,7 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
     # Room size follows the HOST's plan (a light free amount, more with
     # Together). Someone already in (a reconnect) is never turned away.
     if (user.id != session.host_id and user.id not in session.connections):
-        cap = _room_cap(session.host_id)
+        cap = await asyncio.to_thread(_room_cap, session.host_id)
         if cap is not None and len(session.connections) >= cap:
             await websocket.close(code=4409)  # room full
             return
@@ -589,7 +597,7 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
         # A listener joined the host's session → the two listened together today.
         # Record it for the bond's streak / "days in a song" (best-effort, its
         # own short-lived DB session, idempotent per calendar day).
-        try:
+        def _record_listen():
             from bonding import record_shared_listen
             _sldb = SessionLocal()
             try:
@@ -610,6 +618,8 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
                     pass
             finally:
                 _sldb.close()
+        try:
+            await asyncio.to_thread(_record_listen)
         except Exception:
             pass
 
@@ -659,7 +669,8 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
                 if '"roster_request"' in text:
                     try:
                         await websocket.send_text(
-                            json.dumps(_roster_payload(session)))
+                            json.dumps(await asyncio.to_thread(
+                                _roster_payload, session)))
                     except Exception:
                         pass
                     continue

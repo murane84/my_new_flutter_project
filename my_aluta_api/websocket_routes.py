@@ -190,7 +190,7 @@ def _room_members_and_title(room_id: int):
 async def _group_start(room_id: int, uid: int, caller_name: str):
     """Caller starts a group call: mark them in the room and ring every other
     member over WS + push."""
-    members, title = _room_members_and_title(room_id)
+    members, title = await asyncio.to_thread(_room_members_and_title, room_id)
     if uid not in members:
         return  # only members may start a call in their group
     fresh = not _group_rooms.get(room_id)
@@ -230,7 +230,7 @@ async def _group_start(room_id: int, uid: int, caller_name: str):
 async def _group_join(room_id: int, uid: int):
     """A member accepts: add them, tell them who's already in, and tell the
     existing participants about the newcomer so the mesh can form."""
-    members, _ = _room_members_and_title(room_id)
+    members, _ = await asyncio.to_thread(_room_members_and_title, room_id)
     if uid not in members:
         return
     existing = [x for x in _group_rooms.get(room_id, set()) if x != uid]
@@ -262,7 +262,7 @@ async def _broadcast_group_ended(room_id: int, reason: str = "empty",
                                  minutes: int = 0, starter_name: str = ""):
     """Tell EVERY member of the conversation the call is over, so any 'call in
     progress · Join' banner clears everywhere (not just for the participants)."""
-    members, _ = _room_members_and_title(room_id)
+    members, _ = await asyncio.to_thread(_room_members_and_title, room_id)
     for m in members:
         try:
             await notify_user(m, {
@@ -376,7 +376,7 @@ async def _now_playing_update(uid: int, track, playing: bool, username: str,
     else:
         clear_now_playing(uid)
     allowed = None if audience is None else set(int(x) for x in audience)
-    for f in _friend_ids(uid):
+    for f in await asyncio.to_thread(_friend_ids, uid):
         f_sees = valid and (allowed is None or int(f) in allowed)
         try:
             await notify_user(f, {
@@ -388,6 +388,54 @@ async def _now_playing_update(uid: int, track, playing: bool, username: str,
             })
         except Exception:
             pass
+
+
+# ── Database lookups for the socket, run off the event loop (to_thread) so
+# a busy connection pool can never stall every other socket and request.
+
+def _blocked_pair(a: int, b: int) -> bool:
+    import crud as _crud
+    db = SessionLocal()
+    try:
+        return bool(_crud.blocked_either(db, a, b))
+    finally:
+        db.close()
+
+
+def _typing_info(cid: int, uid: int):
+    import crud_conversations as cc
+    db = SessionLocal()
+    try:
+        members = cc.member_ids(db, cid)
+        sender = db.query(User).filter(User.id == uid).first()
+        return (members, (sender.phone or "") if sender else "",
+                (sender.username or "") if sender else "")
+    finally:
+        db.close()
+
+
+def _tune_check(me_id: int, target: int):
+    import crud as _crud
+    db = SessionLocal()
+    try:
+        is_friend = _crud.are_mutual(db, me_id, target)
+        blocked = _crud.blocked_either(db, me_id, target)
+        me = db.query(User).filter(User.id == me_id).first()
+        return (is_friend, blocked, (me.username or "") if me else "",
+                (me.phone or "") if me else "")
+    finally:
+        db.close()
+
+
+def _call_blocked(a: int, b: int) -> bool:
+    import crud as _crud
+    db = SessionLocal()
+    try:
+        if _crud.blocked_either(db, a, b):
+            return True
+        return not _crud.may_reach(db, a, b)
+    finally:
+        db.close()
 
 
 @router.websocket("/ws/{user_id}")
@@ -403,7 +451,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
     # whose user matches {user_id}, exactly like /live/ws. The token comes in
     # the FIRST message (never the URL, which lands in access logs).
     from ws_auth import ws_token
-    caller = _authenticate_ws(await ws_token(websocket, token), user_id)
+    _tok = await ws_token(websocket, token)
+    caller = await asyncio.to_thread(_authenticate_ws, _tok, user_id)
     if caller is None:
         await websocket.close(code=4401)  # unauthorized
         return
@@ -500,7 +549,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                 await notify_user(uid, _invite(s2, rejoin=True))
 
         for s in _LIVE.pending_invites_for(uid):
-            if _lv_blocked(uid, s.host_id):
+            if await asyncio.to_thread(_lv_blocked, uid, s.host_id):
                 continue  # a block since the invite: it's gone for them
             if uid in s.joined_ids:
                 t = asyncio.get_running_loop().create_task(
@@ -512,9 +561,11 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
         # Also surface any OPEN "Listening Room" a friend is hosting right now, so
         # a user who comes online mid-room sees the drop-in card immediately
         # (the same info GET /live/rooms returns on a fresh friend-list load).
-        for s in _LIVE.open_rooms_for(uid, _friend_ids(uid)):
+        _fids = await asyncio.to_thread(_friend_ids, uid)
+        for s in _LIVE.open_rooms_for(uid, _fids):
             if s.conversation_id is not None and \
-                    not _lv_in(uid, s.conversation_id):
+                    not await asyncio.to_thread(
+                        _lv_in, uid, s.conversation_id):
                 continue  # left / removed from that group since it opened
             await notify_user(uid, {
                 "type": "live_room_available",
@@ -588,14 +639,9 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                 if to is not None:
                     # Never across a block (typing is presence too).
                     try:
-                        import crud as _crud_t
-                        _tdb = SessionLocal()
-                        try:
-                            if _crud_t.blocked_either(
-                                    _tdb, int(user_id), int(to)):
-                                to = None
-                        finally:
-                            _tdb.close()
+                        if await asyncio.to_thread(
+                                _blocked_pair, int(user_id), int(to)):
+                            to = None
                     except Exception:
                         pass
                 if to is not None:
@@ -614,22 +660,9 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                     # Group typing → fan out to the other members of the group.
                     try:
                         cid = int(conv)
-                        from database import SessionLocal
-                        import crud_conversations as cc
-                        db = SessionLocal()
-                        try:
-                            members = cc.member_ids(db, cid)
-                            sender = (
-                                db.query(User)
-                                .filter(User.id == int(user_id))
-                                .first()
-                            )
-                            sender_phone = (sender.phone or "") if sender else ""
-                            sender_name = (
-                                (sender.username or "") if sender else ""
-                            )
-                        finally:
-                            db.close()
+                        members, sender_phone, sender_name = \
+                            await asyncio.to_thread(
+                                _typing_info, cid, int(user_id))
                         kind = str(data.get("kind") or "typing")
                         avatar = str(data.get("avatar") or "")
                         for m in members:
@@ -660,10 +693,10 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                     to = data.get("to")
                     conv = data.get("conv")
                     cid = int(conv) if conv is not None else None
-                    from database import SessionLocal
-                    import crud_conversations as cc
-                    db = SessionLocal()
-                    try:
+                    def _look():
+                      import crud_conversations as cc
+                      db = SessionLocal()
+                      try:
                         m = _chat_message(db, mid, int(user_id),
                                           to=to, cid=cid)
                         sender = (db.query(User)
@@ -691,8 +724,12 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         sent_at = (m.timestamp.isoformat()
                                    if m is not None and m.timestamp else None)
                         owner = int(m.sender_id) if m is not None else None
-                    finally:
+                        return (m is not None, phone, name, targets,
+                                _mutual, kind, sent_at, owner)
+                      finally:
                         db.close()
+                    (found, phone, name, targets, _mutual, kind, sent_at,
+                     owner) = await asyncio.to_thread(_look)
                     counts = {"here": 0, "away": 0, "offline": 0}
                     for t in targets:
                         key = f"grp:{cid}" if cid is not None else f"dm:{int(user_id)}"
@@ -724,7 +761,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         "type": ("msg_pulse_result" if etype == "msg_pulse"
                                  else "resend_result"),
                         "message_id": mid,
-                        "found": m is not None,
+                        "found": found,
                         **counts,
                     })
                 except Exception:
@@ -740,13 +777,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                     to = int(data.get("to"))
                     kind = str(data.get("kind") or "")
                     if kind in ("here", "leave", "touch", "touch_end"):
-                        import crud as _crud_b
-                        _bdb = SessionLocal()
-                        try:
-                            ok = to in _crud_b._get_friend_ids(
-                                _bdb, int(user_id))
-                        finally:
-                            _bdb.close()
+                        ok = to in await asyncio.to_thread(
+                            _friend_ids, int(user_id))
                         state = _presence_in(to, f"dm:{int(user_id)}")
                         live = (state == "here") if kind in ("here", "leave") \
                             else (state != "offline")
@@ -771,30 +803,15 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                 if to is not None:
                     try:
                         target = int(to)
-                        from database import SessionLocal
-                        db = SessionLocal()
-                        try:
-                            # Friends only — a stranger can't knock.
-                            me_id = int(user_id)
-                            # Mutual friends only (both saved each other).
-                            import crud as _crud_m
-                            is_friend = _crud_m.are_mutual(db, me_id, target)
-                            me = (db.query(User)
-                                  .filter(User.id == me_id).first())
-                            name = (me.username or "") if me else ""
-                            phone = (me.phone or "") if me else ""
-                        finally:
-                            db.close()
+                        me_id = int(user_id)
+                        # Friends only (mutual) — a stranger can't knock —
+                        # and a block (either way) stops tune-in asks too.
+                        is_friend, blocked, name, phone = \
+                            await asyncio.to_thread(_tune_check, me_id, target)
                         if not is_friend:
                             raise ValueError("not friends")
-                        # A block (either way) stops tune-in asks too.
-                        import crud as _crud
-                        _bdb = SessionLocal()
-                        try:
-                            if _crud.blocked_either(_bdb, me_id, target):
-                                raise ValueError("blocked")
-                        finally:
-                            _bdb.close()
+                        if blocked:
+                            raise ValueError("blocked")
                         online = bool(connected_users.get(target))
                         # Their socket can look "online" while the app sleeps
                         # in the background (or the link silently died) — a
@@ -803,7 +820,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         # card and ignores the push.
                         if etype == "tune_in_request" and online:
                             try:
-                                if len(_tokens_for(target)) > 0:
+                                if len(await asyncio.to_thread(
+                                        _tokens_for, target)) > 0:
                                     await asyncio.to_thread(
                                         send_push_to_user, target, {
                                             "type": "tune_in_request",
@@ -821,7 +839,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                             # simply went unanswered, leaves a gentle "they
                             # wanted to listen along" note in its place.
                             try:
-                                if len(_tokens_for(target)) > 0:
+                                if len(await asyncio.to_thread(
+                                        _tokens_for, target)) > 0:
                                     await asyncio.to_thread(
                                         send_push_to_user, target, {
                                             "type": "tune_in_cancel",
@@ -837,7 +856,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                             # App closed → ask by push (with Let them in /
                             # Not now buttons); tell the asker it went out.
                             try:
-                                has_token = len(_tokens_for(target)) > 0
+                                has_token = len(await asyncio.to_thread(
+                                    _tokens_for, target)) > 0
                             except Exception:
                                 has_token = False
                             if has_token:
@@ -876,21 +896,11 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                 if to is not None and etype == "call_offer":
                     # A block (either way): the call never rings them. The
                     # caller just hears "can't be reached", like a phone off.
+                    # A call needs SOME link: a contact (either side) or a
+                    # shared chat — never a stranger ringing a guessed id.
                     try:
-                        import crud as _crud
-                        from database import SessionLocal as _SL
-                        _bdb = _SL()
-                        try:
-                            _blk = _crud.blocked_either(
-                                _bdb, int(user_id), int(to))
-                            # A call needs SOME link: a contact (either
-                            # side) or a shared chat — never a stranger
-                            # ringing a guessed id.
-                            if not _blk:
-                                _blk = not _crud.may_reach(
-                                    _bdb, int(user_id), int(to))
-                        finally:
-                            _bdb.close()
+                        _blk = await asyncio.to_thread(
+                            _call_blocked, int(user_id), int(to))
                     except Exception:
                         _blk = False
                     if _blk:
@@ -930,7 +940,8 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         #                to ring.
                         ws_online = bool(connected_users.get(int(to)))
                         try:
-                            has_token = len(_tokens_for(int(to))) > 0
+                            has_token = len(await asyncio.to_thread(
+                                _tokens_for, int(to))) > 0
                         except Exception:
                             has_token = False
 

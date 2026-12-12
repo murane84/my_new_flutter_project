@@ -149,18 +149,19 @@ class SealHandover {
   Future<XKeys> newLinkKey() => XKeys.generate();
 
   /// After signing in by QR: collect and open the phone's package (polls
-  /// for up to [waitFor]). Returns how many texts arrived (0 = none).
-  Future<int> receive(String code, XKeys linkKey,
+  /// for up to [waitFor]). Returns how many texts were new here (0: the
+  /// package came but held nothing new), or null when no package came.
+  Future<int?> receive(String code, XKeys linkKey,
       {String path = '/e2ee/handover',
       Duration? wait,
       bool Function()? cancelled}) async {
-    if (fingerprintOf(code) == null) return 0;
+    if (fingerprintOf(code) == null) return null;
     final until = DateTime.now().add(wait ?? waitFor);
     while (DateTime.now().isBefore(until)) {
-      if (cancelled?.call() ?? false) return 0;
+      if (cancelled?.call() ?? false) return null;
       try {
         final token = await getToken();
-        if (token == null) return 0;
+        if (token == null) return null;
         final base = await AppConfig.baseUrl;
         final r = await http
             .get(
@@ -171,13 +172,13 @@ class SealHandover {
         if (r.statusCode == 200) {
           final j = jsonDecode(r.body) as Map<String, dynamic>;
           final status = j['status'];
-          if (status == 'none') return 0;
+          if (status == 'none') return null;
           if (status == 'ready') {
             // Texts are filed under this computer's own keys: make sure they
             // exist before taking the package in (sign-in may still be
             // setting them up).
             final owner = SealDirectory.ownerOf(token);
-            if (owner == null) return 0;
+            if (owner == null) return null;
             await SealKeyStore.instance.ensure(owner);
             final clear = await openHandover(
                 linkKey, base64Decode(j['package'] as String));
@@ -204,6 +205,6 @@ class SealHandover {
       }
       await Future<void>.delayed(const Duration(seconds: 3));
     }
-    return 0;
+    return null;
   }
 }

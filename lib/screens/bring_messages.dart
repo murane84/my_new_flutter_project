@@ -27,7 +27,7 @@ class BringMessagesScreen extends StatefulWidget {
   State<BringMessagesScreen> createState() => _BringMessagesScreenState();
 }
 
-enum _Bring { loading, waiting, arrived, nothing, error }
+enum _Bring { loading, waiting, arrived, allHere, nothing, error }
 
 class _BringMessagesScreenState extends State<BringMessagesScreen> {
   _Bring _state = _Bring.loading;
@@ -69,8 +69,12 @@ class _BringMessagesScreenState extends State<BringMessagesScreen> {
         cancelled: () => !mounted);
     if (!mounted) return;
     setState(() {
-      _count = n;
-      _state = n > 0 ? _Bring.arrived : _Bring.nothing;
+      _count = n ?? 0;
+      _state = n == null
+          ? _Bring.nothing
+          : n > 0
+              ? _Bring.arrived
+              : _Bring.allHere;
     });
   }
 
@@ -141,11 +145,24 @@ class _BringMessagesScreenState extends State<BringMessagesScreen> {
               onPressed: () => Navigator.of(context).pop(true),
               child: const Text('Done')),
         ];
+      case _Bring.allHere:
+        return [
+          _note(scheme, Icons.check_circle_rounded,
+              'Your other device answered — everything it can read is already '
+              'here. Messages it can’t read itself can only come from the '
+              'person who sent them (“Ask … to send it again”).',
+              good: true),
+          const SizedBox(height: 12),
+          FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Done')),
+        ];
       case _Bring.nothing:
         return [
           _note(scheme, Icons.hourglass_empty_rounded,
-              'Nothing arrived. The code lasts 15 minutes — make a new one '
-              'and try again from your other device.'),
+              'Nothing arrived. Either the code ran out (it lasts 15 '
+              'minutes) or your other device had nothing it could read. '
+              'Make a new code to try again.'),
           const SizedBox(height: 12),
           FilledButton(
               onPressed: _start, child: const Text('Make a new code')),

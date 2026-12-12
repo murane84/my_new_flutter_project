@@ -501,10 +501,13 @@ extension _HomeBar on HomePageState {
                     maxWidth: _phoneHeader ? double.infinity : 880),
                 child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
-              switchInCurve: Curves.easeOutBack,
+              // (Never an overshooting curve here: its values pass 1, and
+              // feeding those into another curve hangs the app — Flutter's
+              // cubic curves search for x in 0…1 forever.)
+              switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               transitionBuilder: (child, anim) => FadeTransition(
-                opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+                opacity: anim,
                 child: ScaleTransition(
                   scale: Tween(begin: 0.86, end: 1.0).animate(anim),
                   alignment: Alignment.topCenter,
@@ -1012,14 +1015,11 @@ class _HubArtState extends State<_HubArt> with SingleTickerProviderStateMixin {
                 angle: 0.3 * sin(t * 2 * pi),
                 child: Transform.scale(
                     scale: 1 + 0.12 * sin(t * pi), child: child));
-          default: // the card turning over
-            return Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.002)
-                ..rotateY(pi * (0.5 - 0.5 * cos(t * 2 * pi))),
-              child: child,
-            );
+          default: // the card rocking gently, like a coin set down
+            // (No 3D turn: a perspective flip passes through edge-on,
+            // which some desktop renderers handle badly.)
+            return Transform.rotate(
+                angle: 0.18 * sin(t * 2 * pi), child: child);
         }
       },
       child: art,

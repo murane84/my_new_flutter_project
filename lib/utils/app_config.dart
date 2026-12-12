@@ -2,12 +2,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart'
     show kReleaseMode, kProfileMode, kIsWeb;
 
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
 /// Release and profile builds (profile: a release build that can be
 /// measured with Flutter's tools) both talk to the real server; only debug
 /// builds look for one on the local network.
 const bool _toProd = kReleaseMode || kProfileMode;
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 /// Smart server-IP discovery.
 ///

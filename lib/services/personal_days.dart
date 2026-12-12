@@ -84,6 +84,33 @@ class PersonalDays {
     return month == 2 && day == 29 && !leap && n.month == 2 && n.day == 28;
   }
 
+  /// Our Space's bond day, by the same rule everywhere (inside Our Space and
+  /// on its card on Home): each yearly anniversary of [iso] (close_since),
+  /// and its 100th, 500th and 1000th day. Null on any other day.
+  static ({int years, int days})? bondDay(Object? iso, [DateTime? now]) {
+    final since = DateTime.tryParse((iso ?? '').toString())?.toLocal();
+    if (since == null) return null;
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final start = DateTime(since.year, since.month, since.day);
+    final days = today.difference(start).inDays;
+    if (days <= 0) return null;
+    final yearly = today.year > start.year && _sameDay(start.month, start.day, n);
+    final round = days == 100 || days == 500 || days == 1000;
+    if (!yearly && !round) return null;
+    return (years: yearly ? today.year - start.year : 0, days: days);
+  }
+
+  /// The bond day's line on Home — counted from the bond on Ozily (a couple
+  /// together ten years who bonded here last year is not "one year together").
+  static String? bondLine(Object? iso) {
+    final b = bondDay(iso);
+    if (b == null) return null;
+    return b.years > 0
+        ? '💞 ${yearsWord(b.years)} of your bond on Ozily'
+        : '💞 ${b.days} days of your bond on Ozily';
+  }
+
   /// Each group's start (conversation created_at), noted as the group list
   /// loads so a group's chat can mark its anniversary.
   static final Map<int, String> groupSince = {};

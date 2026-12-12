@@ -107,38 +107,19 @@ extension _SpacePageHelpers3 on _RelationshipSpacePageState {
   /// stands back for it (one card per moment, never two).
   bool get _bondDayToday {
     if (_partnerId == null) return false;
-    final raw = (_space['close_since'] ?? _space['stats']?['close_since'] ?? '')
-        .toString();
-    final since = DateTime.tryParse(raw)?.toLocal();
-    if (since == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final start = DateTime(since.year, since.month, since.day);
-    final days = today.difference(start).inDays;
-    if (days <= 0) return false;
-    final yearly = today.year > start.year &&
-        today.month == start.month &&
-        today.day == start.day;
-    return yearly || days == 100 || days == 500 || days == 1000;
+    return PersonalDays.bondDay(
+            _space['close_since'] ?? _space['stats']?['close_since']) !=
+        null;
   }
 
   Widget _anniversaryCard(ColorScheme scheme) {
-    if (!_bondDayToday) return const SizedBox.shrink();
-    final raw = (_space['close_since'] ?? _space['stats']?['close_since'] ?? '')
-        .toString();
-    final since = DateTime.tryParse(raw)?.toLocal();
-    if (since == null) return const SizedBox.shrink();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final start = DateTime(since.year, since.month, since.day);
-    final days = today.difference(start).inDays;
-    if (days <= 0) return const SizedBox.shrink();
-    final years = today.year - start.year;
-    final yearly = years > 0 &&
-        today.month == start.month &&
-        today.day == start.day;
-    final round = days == 100 || days == 500 || days == 1000;
-    if (!yearly && !round) return const SizedBox.shrink();
+    if (_partnerId == null) return const SizedBox.shrink();
+    final bond = PersonalDays.bondDay(
+        _space['close_since'] ?? _space['stats']?['close_since']);
+    if (bond == null) return const SizedBox.shrink();
+    final days = bond.days;
+    final years = bond.years;
+    final yearly = years > 0;
     // Counted from the bond on Aluta, so it says so — a couple together for
     // ten years who bonded here last year must not read "one year together".
     final title = yearly

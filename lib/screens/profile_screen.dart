@@ -977,7 +977,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _birthdayTile(ColorScheme scheme) {
     return ValueListenableBuilder<String?>(
       valueListenable: PersonalDays.birthday,
-      builder: (context, _, __) {
+      builder: (context, _, _) {
         final md = PersonalDays.birthdayMonthDay;
         final value = md == null ? 'Add your birthday' : '${md.$2} ${_months[md.$1 - 1]}';
         return Material(

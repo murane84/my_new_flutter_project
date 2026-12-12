@@ -2005,6 +2005,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
   // style: it lives in the conversation's input slot, not over the whole app.
   Widget _buildFileCaptionBar(ColorScheme scheme) {
     final name = _captionFileName ?? '';
+    final isVideo = _captionIcon == Icons.videocam_rounded;
     final captionCtrl = _captionCtrl;
     if (captionCtrl == null) return const SizedBox.shrink();
     return Padding(
@@ -2022,31 +2023,74 @@ extension _ChatPageHelpers2 on _ChatPageState {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.14),
+                if (isVideo)
+                  // The clip itself: its first frame with a play mark (or
+                  // a soft tile with the camera when there's no frame).
+                  ClipRRect(
                     borderRadius: BorderRadius.circular(Radii.md),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Stack(fit: StackFit.expand, children: [
+                        if (_captionThumb != null)
+                          Image.memory(_captionThumb!,
+                              fit: BoxFit.cover, gaplessPlayback: true)
+                        else
+                          ColoredBox(
+                              color: scheme.primary.withValues(alpha: 0.14)),
+                        Center(
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.play_arrow_rounded,
+                                color: Colors.white, size: 18),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  )
+                else
+                  Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(Radii.md),
+                    ),
+                    child: Icon(_captionIcon,
+                        color: accentInk(scheme), size: 20),
                   ),
-                  child: Icon(_captionIcon,
-                      color: accentInk(scheme), size: 20),
-                ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface)),
-                      if (_captionNote != null)
-                        Text(_captionNote!,
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (isVideo) ...[
+                          Icon(Icons.videocam_rounded,
+                              size: 16, color: accentInk(scheme)),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(isVideo ? 'Video' : name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface)),
+                        ),
+                      ]),
+                      if (_captionMeta != null || _captionNote != null)
+                        Text(
+                            [?_captionMeta, ?_captionNote].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: 11.5,
                                 color: scheme.onSurfaceVariant)),

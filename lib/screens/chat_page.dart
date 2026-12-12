@@ -539,6 +539,10 @@ class _ChatPageState extends State<ChatPage>
   // "Video 2 of 3" line.
   IconData _captionIcon = Icons.insert_drive_file_rounded;
   String? _captionNote;
+  // A video waiting for its caption: its first frame and "0:24 · 3.2 MB"
+  // (a recorded clip's file name means nothing to anyone).
+  Uint8List? _captionThumb;
+  String? _captionMeta;
   TextEditingController? _captionCtrl;
   Completer<String?>? _captionCompleter;
 
@@ -3255,6 +3259,31 @@ class _ChatPageState extends State<ChatPage>
     }
   }
 
+  /// A picked clip's first frame and "0:24 · 3.2 MB" (phones; elsewhere just
+  /// the size). Never holds the caption bar up for long.
+  Future<({Uint8List? thumb, String meta})> _videoPeek(
+      String path, int size) async {
+    Uint8List? thumb;
+    int? ms;
+    if (!kIsWeb && _isMobile && path.isNotEmpty) {
+      try {
+        thumb = await VideoCompress.getByteThumbnail(path, quality: 60)
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {}
+      try {
+        final info = await VideoCompress.getMediaInfo(path)
+            .timeout(const Duration(seconds: 3));
+        ms = info.duration?.round();
+      } catch (_) {}
+    }
+    final parts = <String>[
+      if (ms != null && ms > 0)
+        '${ms ~/ 60000}:${((ms ~/ 1000) % 60).toString().padLeft(2, '0')}',
+      _fmtBytes(size),
+    ];
+    return (thumb: thumb, meta: parts.join(' · '));
+  }
+
   /// True once it's on its way; false when the caption bar was cancelled (or
   /// it couldn't be sent) — a batch then stops.
   Future<bool> _processAndSendVideo(XFile x, {String? note}) async {
@@ -3277,9 +3306,15 @@ class _ChatPageState extends State<ChatPage>
         return false;
       }
       if (!mounted) return false;
-      // A caption, like a photo's — in the composer slot, Send or ✕.
+      // A caption, like a photo's — in the composer slot, Send or ✕ —
+      // with the clip's first frame, its length and size.
+      final peek = await _videoPeek(x.path, bytes.length);
+      if (!mounted) return false;
       final caption = await _askFileCaption(filename,
-          icon: Icons.videocam_rounded, note: note);
+          icon: Icons.videocam_rounded,
+          note: note,
+          thumb: peek.thumb,
+          meta: peek.meta);
       if (caption == null || !mounted) return false;
       final cap = PlanLimits.instance.fileBytes; // my plan's size
       const compressAbove = 12 * 1024 * 1024;
@@ -3963,7 +3998,10 @@ class _ChatPageState extends State<ChatPage>
   // Shows an inline caption bar inside the chat view and resolves once the
   // user taps Send (returns the caption, possibly empty) or Cancel (null).
   Future<String?> _askFileCaption(String filename,
-      {IconData icon = Icons.insert_drive_file_rounded, String? note}) async {
+      {IconData icon = Icons.insert_drive_file_rounded,
+      String? note,
+      Uint8List? thumb,
+      String? meta}) async {
     // One at a time: a second request (another paste, a video) waits for the
     // caption in progress — it never cancels it.
     while (_captionCompleter != null && !_captionCompleter!.isCompleted) {
@@ -3977,6 +4015,8 @@ class _ChatPageState extends State<ChatPage>
         _captionFileName = filename;
         _captionIcon = icon;
         _captionNote = note;
+        _captionThumb = thumb;
+        _captionMeta = meta;
         _captionCtrl = ctrl;
         _captionCompleter = completer;
       });
@@ -3985,6 +4025,8 @@ class _ChatPageState extends State<ChatPage>
     if (mounted) {
       setState(() {
         _captionFileName = null;
+        _captionThumb = null;
+        _captionMeta = null;
         _captionCtrl = null;
         _captionCompleter = null;
       });

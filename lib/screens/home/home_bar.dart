@@ -546,7 +546,8 @@ extension _HomeBar on HomePageState {
         padding: const EdgeInsets.all(12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           // Search everything: chats, people and spaces in one place.
-          InkWell(
+          // (Computers already have it in the header, always in view.)
+          if (_phoneHeader) InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
               _closeHub();
@@ -580,7 +581,7 @@ extension _HomeBar on HomePageState {
               ]),
             ),
           ),
-          const SizedBox(height: 10),
+          if (_phoneHeader) const SizedBox(height: 10),
           LayoutBuilder(builder: (context, box) {
           final cards = <Widget>[
             _hubCard(scheme, 'harmony', 0,

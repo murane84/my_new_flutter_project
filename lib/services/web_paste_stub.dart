@@ -12,4 +12,4 @@ class PastedFile {
 void registerClipboardPaste(void Function(List<PastedFile>) onFiles) {}
 
 /// No-op on native platforms.
-void unregisterClipboardPaste() {}
+void unregisterClipboardPaste([void Function(List<PastedFile>)? onFiles]) {}

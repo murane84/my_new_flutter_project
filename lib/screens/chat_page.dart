@@ -1024,7 +1024,7 @@ class _ChatPageState extends State<ChatPage>
     _composerFocus.dispose();
     _recordMsVN.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    if (kIsWeb) webpaste.unregisterClipboardPaste();
+    if (kIsWeb) webpaste.unregisterClipboardPaste(_onWebPaste);
     // Release any in-flight caption request so its awaiter unwinds.
     if (_captionCompleter != null && !_captionCompleter!.isCompleted) {
       _captionCompleter!.complete(null);

@@ -12,12 +12,14 @@ class PastedFile {
 }
 
 html.EventListener? _listener;
+void Function(List<PastedFile>)? _owner;
 
 /// Listens for the browser paste event and, when the clipboard carries one or
 /// more files, reads their bytes and hands them to [onFiles]. Only one handler
 /// is active at a time (registering again replaces the previous one).
 void registerClipboardPaste(void Function(List<PastedFile>) onFiles) {
   unregisterClipboardPaste();
+  _owner = onFiles;
   void handler(html.Event event) {
     if (event is! html.ClipboardEvent) return;
     final data = event.clipboardData;
@@ -36,8 +38,12 @@ void registerClipboardPaste(void Function(List<PastedFile>) onFiles) {
   html.document.addEventListener('paste', handler);
 }
 
-/// Stops listening for clipboard paste events.
-void unregisterClipboardPaste() {
+/// Stops listening for clipboard paste events. With [onFiles], only when that
+/// handler is still the active one: a chat closing after the next one opened
+/// (switching chats) must not switch off the new chat's paste.
+void unregisterClipboardPaste([void Function(List<PastedFile>)? onFiles]) {
+  if (onFiles != null && onFiles != _owner) return;
+  _owner = null;
   final l = _listener;
   if (l != null) {
     html.document.removeEventListener('paste', l);

@@ -26,6 +26,10 @@ import 'wallet_outbox.dart';
 /// light / dark, haptics and shared wallet names. One place, so the Wallet
 /// Diary layer and Our Wallet Diary (which shares its money format and its
 /// 👁 hide-amounts switch) always set it up the same way.
+/// Ozily's phone header speaks for the Wallet Diary on screen (its 🔍 and
+/// ⋮ instead of a second row of them right below — pochi/bar_hook.dart).
+final pochi.PochiBarHook myWalletBarHook = pochi.PochiBarHook();
+
 pochi.PochiHost myWalletHost(int uid,
         {required int accent, VoidCallback? onExit}) =>
     pochi.PochiHost(
@@ -37,6 +41,7 @@ pochi.PochiHost myWalletHost(int uid,
       backupNudge: false,
       exitLabel: 'Chats',
       onExit: onExit,
+      barHook: myWalletBarHook,
       walletNames: const AlutaWalletNames(),
       // Category names people made, shared once 5 made the same one.
       categoryNames: const AlutaCategoryNames(),

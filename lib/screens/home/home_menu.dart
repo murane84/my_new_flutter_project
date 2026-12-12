@@ -52,7 +52,7 @@ extension _HomeMenu on HomePageState {
       ),
       tooltip: 'Menu',
       width: 252,
-      entries: () => [
+      entries: () => _walletMenuOr([
         // Monetization lives at the TOP LEVEL so the upgrade is one tap away.
         GenieMenuEntry(
           icon: _isTogether
@@ -264,7 +264,39 @@ extension _HomeMenu on HomePageState {
             label: 'Sign out',
             onTap: _logout,
             destructive: true),
-      ],
+      ]),
+    );
+  }
+
+  /// While the Wallet Diary is open on a phone, ⋮ is ITS menu (it hides its
+  /// own row of 🔍 ⋮ — pochi/bar_hook.dart), with Ozily's menu one tap in.
+  List<GenieMenuEntry> _walletMenuOr(List<GenieMenuEntry> ozily) {
+    if (!_walletBar || !myWalletBarHook.ready) return ozily;
+    final wallet = myWalletBarHook.items().map(_fromPochiItem).toList();
+    if (wallet.isEmpty) return ozily;
+    return [
+      ...wallet,
+      const GenieMenuEntry.divider(),
+      GenieMenuEntry(
+          icon: Icons.apps_rounded, label: 'Ozily menu', children: ozily),
+    ];
+  }
+
+  GenieMenuEntry _fromPochiItem(pochi.PointerMenuItem i) {
+    if (i.isDivider) return const GenieMenuEntry.divider();
+    final kids = i.children;
+    return GenieMenuEntry(
+      icon: i.icon,
+      label: i.label,
+      onTap: i.onTap,
+      destructive: i.danger,
+      trailing: i.checked
+          ? Icon(Icons.check_rounded,
+              size: 18, color: Theme.of(context).colorScheme.primary)
+          : null,
+      children: kids == null || kids.isEmpty
+          ? null
+          : kids.map(_fromPochiItem).toList(),
     );
   }
 

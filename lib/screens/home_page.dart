@@ -4757,6 +4757,21 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// the header is the same height with or without a ring.
   bool get _phoneHeader => MediaQuery.sizeOf(context).width < 640;
 
+  /// The phone header speaks for the open Wallet Diary (its 🔍 ⋮).
+  /// (Under 600 px: where the diary's own bar is the narrow one.)
+  bool get _walletBar =>
+      _friendLayer == 'pochi' && MediaQuery.sizeOf(context).width < 600;
+
+  /// Tells the Wallet Diary to hide its own 🔍 ⋮ (after this frame: it
+  /// redraws when told).
+  void _syncWalletBar() {
+    final want = _walletBar;
+    if (myWalletBarHook.active.value == want) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) myWalletBarHook.active.value = _walletBar;
+    });
+  }
+
   Widget _headerTitle(ColorScheme scheme) {
     return Row(
           children: [
@@ -4855,11 +4870,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   List<Widget> _headerActions(
       BuildContext context, ThemeProvider themeProvider, ColorScheme scheme) {
+    _syncWalletBar();
     return [
       IconButton(
-        tooltip: 'Search messages',
+        tooltip: _walletBar ? 'Search my Wallet Diary' : 'Search messages',
         icon: const Icon(Icons.search_rounded),
-        onPressed: () => _openDeepSearch(),
+        onPressed: () => _walletBar && myWalletBarHook.ready
+            ? myWalletBarHook.search()
+            : _openDeepSearch(),
       ),
       // Single overflow menu with GROUPED submenus, so adding new actions
       // nests them under a parent instead of making the menu grow taller.

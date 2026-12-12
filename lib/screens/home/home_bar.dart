@@ -696,8 +696,9 @@ extension _HomeBar on HomePageState {
             : KeyedSubtree(
                 key: ValueKey('desk-$_friendLayer'),
                 child: Tooltip(
-                  message: _friendLayer == 'harmony' ||
-                          _friendLayer == 'circle'
+                  message: !_deskSplit &&
+                          (_friendLayer == 'harmony' ||
+                              _friendLayer == 'circle')
                       ? 'Harmony and Circle · all sections (Ctrl+1–4)'
                       : 'All sections (Ctrl+1–4) · Alt+← back',
                   waitDuration: const Duration(milliseconds: 700),
@@ -720,7 +721,9 @@ extension _HomeBar on HomePageState {
   /// each column already named — so their title is just their two icons
   /// (the words would only repeat the columns).
   Widget _deskTitleChip(ColorScheme scheme) {
-    final pair = _friendLayer == 'harmony' || _friendLayer == 'circle';
+    // (In the two-column page, the list is ONE section: its own name.)
+    final pair = !_deskSplit &&
+        (_friendLayer == 'harmony' || _friendLayer == 'circle');
     if (!pair) return _titleChip(scheme, _friendLayer);
     final ink = scheme.onSurfaceVariant;
     return Container(

@@ -7018,7 +7018,102 @@ class HomePageState extends rp.ConsumerState<HomePage>
         //    them, and the name's red dot is the sign) — after a real
         //    outage, a green "✓ Online" for a moment, then gone
         // Server settings: hold the name.
-        ValueListenableBuilder<bool>(
+        _netStatus(scheme),
+      ],
+        );
+      },
+    );
+  }
+
+  Widget _buildChatContent(BuildContext context, {bool phone = false}) {
+    final scheme = Theme.of(context).colorScheme;
+    final textColor = scheme.onSurface;
+
+    // Computers with room: one page, two columns — the section's list on
+    // the left, the open chat on the right (Glow and the Wallet Diary lay
+    // out their own menu and page).
+    if (!phone && !_phoneHeader) {
+      return _panelDecor(
+        context,
+        LayoutBuilder(builder: (context, box) {
+          final split = box.maxWidth >= 860 && !_panelLayer;
+          _deskSplit = split;
+          if (!split) {
+            return _chatColumn(context, scheme, textColor, decorated: false);
+          }
+          final listW = (box.maxWidth * 0.36).clamp(300.0, 420.0);
+          final open = _activeFriendId != null || _activeGroup != null;
+          return Column(children: [
+            _engineBar(scheme),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Stack(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SizedBox(width: listW, child: _buildFriendList(context)),
+                  VerticalDivider(
+                      width: 18,
+                      thickness: 1,
+                      color: scheme.outlineVariant.withValues(alpha: 0.35)),
+                  Expanded(
+                    child: Column(children: [
+                      if (open) _buildChatHeader(context),
+                      if (open) _buildGroupJoinBanner(context),
+                      if (open) const SizedBox(height: 6),
+                      if (_activeFriendId != null)
+                        _buildExpandedAvatar(context),
+                      Expanded(
+                          child: _chatSwitcher(context, textColor,
+                              split: true)),
+                    ]),
+                  ),
+                ]),
+                _playlistDrawerHost(context, music: false),
+                _hubLayer(scheme),
+              ]),
+            ),
+          ]);
+        }),
+      );
+    }
+    return _chatColumn(context, scheme, textColor, phone: phone);
+  }
+
+  /// Computers: the chat engine shows one page as two columns (set while
+  /// laying out; read by its title and the list's header).
+  bool _deskSplit = false;
+
+  /// The chat engine's own bar on computers: ⤢ · the section's title ·
+  /// Search everything · the network's state.
+  Widget _engineBar(ColorScheme scheme) {
+    if (_lastSeenReach != _serverReachable) {
+      _lastSeenReach = _serverReachable;
+      _noteReachable(_serverReachable);
+    }
+    return Row(children: [
+      _PanelToggleBtn(
+        isFullScreen: _isChatFullScreen,
+        tooltip: '${_isChatFullScreen ? 'Exit full screen' : 'Full screen'}'
+            '  (${defaultTargetPlatform == TargetPlatform.macOS ? '⌘⇧F' : 'Ctrl+Shift+F'})',
+        onTap: _toggleChatFullScreen,
+      ),
+      const SizedBox(width: 10),
+      _deskTitleZone(scheme),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: _deskSearchField(scheme),
+        ),
+      ),
+      const SizedBox(width: 10),
+      _netStatus(scheme),
+    ]);
+  }
+
+  /// The network's state at the bar's right: Offline (tap: go online),
+  /// Slow network, a moment of ✓ Online after an outage — otherwise nothing.
+  Widget _netStatus(ColorScheme scheme) {
+    return ValueListenableBuilder<bool>(
           valueListenable: slowNetwork,
           builder: (context, slow, _) => AnimatedSwitcher(
             duration: Motion.standard,
@@ -7049,34 +7144,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       )
                     : _netSignalOnline(scheme),
           ),
-        ),
-      ],
         );
-      },
-    );
   }
 
-  Widget _buildChatContent(BuildContext context, {bool phone = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    final textColor = scheme.onSurface;
-
-    return _panelDecor(
-      context,
-      Column(
-        children: [
-          _buildChatHeader(context),
-          _buildGroupJoinBanner(context),
-          SizedBox(
-              height: _phoneHeader &&
-                      _activeFriendId == null &&
-                      _activeGroup == null
-                  ? 2
-                  : 10),
-          if (_activeFriendId != null) _buildExpandedAvatar(context),
-          Expanded(
-            child: Stack(
-              children: [
-                AnimatedSwitcher(
+  /// The open chat (or, beside a list on computers, a quiet "pick a
+  /// chat"), sliding in.
+  Widget _chatSwitcher(BuildContext context, Color textColor,
+      {bool split = false}) {
+    return AnimatedSwitcher(
               duration: Motion.standard,
               switchInCurve: Curves.easeOutCubic,
               transitionBuilder: (child, anim) => FadeTransition(
@@ -7164,10 +7239,64 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       initialJumpMessageId: _pendingJumpMessageId,
                       initialReplyTo: _pendingReplyTo,
                     ))
-                  : _buildFriendList(context),
+                  : (split ? _pickAChat(context) : _buildFriendList(context)),
                 ),
                 ),
-                ),
+                );
+  }
+
+  /// Computers, no chat open beside the list: a quiet invitation, and the
+  /// things worth a glance when there's room.
+  Widget _pickAChat(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return KeyedSubtree(
+      key: const ValueKey('pick-a-chat'),
+      child: LayoutBuilder(builder: (context, box) {
+        final hint = Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.forum_outlined,
+              size: 40, color: scheme.onSurfaceVariant.withValues(alpha: 0.6)),
+          const SizedBox(height: 10),
+          Text('Pick a chat to open it here',
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          Text(
+              defaultTargetPlatform == TargetPlatform.macOS
+                  ? '⌘K searches everything'
+                  : 'Ctrl+K searches everything',
+              style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.75))),
+        ]);
+        if (box.maxWidth < 620) return Center(child: hint);
+        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Center(child: hint)),
+          SizedBox(width: 270, child: _glancePane(scheme)),
+        ]);
+      }),
+    );
+  }
+
+  Widget _chatColumn(BuildContext context, ColorScheme scheme,
+      Color textColor,
+      {bool phone = false, bool decorated = true}) {
+    final column = Column(
+        children: [
+          _buildChatHeader(context),
+          _buildGroupJoinBanner(context),
+          SizedBox(
+              height: _phoneHeader &&
+                      _activeFriendId == null &&
+                      _activeGroup == null
+                  ? 2
+                  : 10),
+          if (_activeFriendId != null) _buildExpandedAvatar(context),
+          Expanded(
+            child: Stack(
+              children: [
+                _chatSwitcher(context, textColor),
                 _playlistDrawerHost(context, music: false),
                 // Computers: the hub drops down here, inside the chat
                 // engine, so the player stays in view.
@@ -7176,7 +7305,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
             ),
           ),
         ],
-      ),
+      );
+    if (!decorated) return column;
+    return _panelDecor(
+      context,
+      column,
       // On phones, trim the side margins (wider chat) and drop the bottom
       // padding so the composer sits flush against the player/footer module.
       padding: phone ? const EdgeInsets.fromLTRB(4, 12, 4, 0) : null,

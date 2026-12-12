@@ -45,6 +45,7 @@ extension _HomeHub on HomePageState {
               // Phones: the Ozily bar already names the section, so the
               // line under it is the spaces' search box, not the name again.
               searching: _phoneHeader ||
+                  _deskSplit ||
                   _harmonySearching ||
                   _spaceSearchCtrl.text.isNotEmpty,
               // A page sliding in under a swipe shows the title only: the

@@ -3482,7 +3482,21 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final senderId = (senderObj?['id'] as num?)?.toInt() ??
           (data['sender_id'] as num?)?.toInt();
       if (resend) {
-        // (quiet: see above)
+        // In the background: one silent line, the same as the push shows
+        // when Ozily is closed — the text they asked for is back.
+        if (!_appForeground) {
+          showMessageNotification(
+            title: sender,
+            body: '↻ ${text.isEmpty ? 'Sent it again' : text}',
+            senderId: senderId?.toString(),
+            senderName: sender,
+            messageId:
+                (data['id'] ?? data['message_id'] ?? '').toString().isEmpty
+                    ? null
+                    : (data['id'] ?? data['message_id']).toString(),
+            quiet: true,
+          );
+        }
       } else if (!_appForeground) {
         // Every message now carries a conversation_id — DMs too — so only a
         // message with no receiver is a GROUP one. Treating DMs as groups gave

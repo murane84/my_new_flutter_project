@@ -500,7 +500,14 @@ class _GenieMenuList extends StatefulWidget {
 
 class _GenieMenuListState extends State<_GenieMenuList> {
   // Narrow screens: the submenu currently slid in (null = main list).
-  GenieMenuEntry? _page;
+  // (A submenu can hold submenus: the trail goes one level per tap, and
+  // back returns one level.)
+  final List<GenieMenuEntry> _trail = [];
+  GenieMenuEntry? get _page => _trail.isEmpty ? null : _trail.last;
+
+  void _back() {
+    if (_trail.isNotEmpty) setState(() => _trail.removeLast());
+  }
 
   // The submenu opened most recently (by label), app-wide.
   static String? _lastSub;
@@ -515,7 +522,9 @@ class _GenieMenuListState extends State<_GenieMenuList> {
             : widget.onFlyout(e, _rectOf(rowCtx));
       } else {
         Haptics.selectionClick();
-        setState(() => _page = e);
+        setState(() => _trail
+          ..clear()
+          ..add(e));
       }
       return;
     }
@@ -595,7 +604,7 @@ class _GenieMenuListState extends State<_GenieMenuList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: () => setState(() => _page = null),
+            onTap: _back,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 12, 14, 10),
               child: Row(
@@ -634,7 +643,13 @@ class _GenieMenuListState extends State<_GenieMenuList> {
                     endIndent: 14,
                     color: scheme.outlineVariant.withValues(alpha: 0.5))
                 : _genieRow(context, c,
-                    onTap: () => _genieRunAndClose(context, c)),
+                    onTap: c.children != null
+                        ? () {
+                            if (!c.enabled) return;
+                            Haptics.selectionClick();
+                            setState(() => _trail.add(c));
+                          }
+                        : () => _genieRunAndClose(context, c)),
         ],
       ),
     );
@@ -647,7 +662,7 @@ class _GenieMenuListState extends State<_GenieMenuList> {
       // Back / Esc on a slid-in submenu returns to the main list first.
       canPop: page == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _page != null) setState(() => _page = null);
+        if (!didPop && _page != null) _back();
       },
       child: Shortcuts(
         shortcuts: const {

@@ -5,9 +5,10 @@ import 'package:flutter/foundation.dart'
 import '../utils/prefs_now.dart';
 
 /// Ozily's sound logo: three warm notes — up, up, and settling home with a
-/// soft low note beneath — as the red dot lands on the splash. Only on the full opening, only while "Message tones" is on, and
-/// it plays as a quiet system sound: it never pauses your music, and a
-/// phone on silent stays silent. Not on the web (browsers block sound
+/// soft low note beneath — as the red dot lands on the splash. Only on the
+/// full opening, only while "Message tones" is on, and it plays as a quiet
+/// system sound: it never pauses your music, and a phone on silent stays
+/// silent. Not on the web (browsers block sound
 /// before a tap), and not on iPhone yet: there a sound's settings apply to
 /// the whole app and could change how your music plays.
 class OpeningChime {
@@ -41,9 +42,10 @@ class OpeningChime {
       await p.setReleaseMode(ReleaseMode.stop);
       await p.setVolume(0.55);
       await p.setSource(AssetSource('sounds/chime.wav'));
-      _ready = true;
+      // The splash may have closed (and let this player go) meanwhile.
+      if (identical(_player, p)) _ready = true;
     } catch (_) {
-      _ready = false;
+      if (identical(_player, p)) _ready = false;
     }
   }
 

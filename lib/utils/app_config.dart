@@ -1,5 +1,11 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kReleaseMode, kProfileMode, kIsWeb;
+
+/// Release and profile builds (profile: a release build that can be
+/// measured with Flutter's tools) both talk to the real server; only debug
+/// builds look for one on the local network.
+const bool _toProd = kReleaseMode || kProfileMode;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,12 +46,12 @@ class AppConfig {
   static Future<String> get baseUrl async {
     // Web (and any release build) always talks to the production server on the
     // same origin — there is no LAN to scan in a browser.
-    if (kIsWeb || kReleaseMode) return _prodUrl;
+    if (kIsWeb || _toProd) return _prodUrl;
     return 'http://${await _resolveIp()}:$port';
   }
 
   static Future<String> get wsBaseUrl async {
-    if (kIsWeb || kReleaseMode) {
+    if (kIsWeb || _toProd) {
       // Derive the WebSocket URL from the production URL so there is a single
       // source of truth: https:// -> wss://, http:// -> ws://
       return _prodUrl
@@ -71,7 +77,7 @@ class AppConfig {
 
   /// Host label to show in connection UIs (no port on web/release prod).
   static String get displayHost {
-    if (kIsWeb || kReleaseMode) {
+    if (kIsWeb || _toProd) {
       return _prodUrl.replaceFirst('https://', '').replaceFirst('http://', '');
     }
     return '${_cachedIp ?? 'unknown'}:$port';

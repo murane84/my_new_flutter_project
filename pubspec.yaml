@@ -244,6 +244,7 @@ flutter:
     - assets/sounds/ring.wav
     - assets/sounds/ringback.wav
     - assets/sounds/hangup.wav
+    - assets/sounds/chime.wav
     # Licences of the bundled fonts (shown in Legal → licences).
     - assets/fonts/OFL-Harmony.txt
     - assets/fonts/OFL-Nunito.txt

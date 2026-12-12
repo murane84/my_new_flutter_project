@@ -62,6 +62,7 @@ import 'widgets/ozily_wordmark.dart';
 import 'widgets/day_look.dart';
 import 'services/personal_days.dart';
 import 'services/group_meta.dart';
+import 'services/opening_chime.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
@@ -738,6 +739,15 @@ class SplashScreenState extends State<SplashScreen>
   // when the app is behind its fingerprint lock.
   String? _note;
   bool _noteQuiet = false;
+  // The sound logo: once, as the red dot lands (full opening only).
+  bool _chimed = false;
+  bool _openedForCall = false;
+  void _chimeWhenDotLands() {
+    if (_chimed || _entrance.value < 0.66) return;
+    _chimed = true;
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!_plan.quick && !still && !_openedForCall) OpeningChime.play();
+  }
 
   String _pickTagline() {
     final rnd = math.Random();
@@ -1232,6 +1242,10 @@ class SplashScreenState extends State<SplashScreen>
     // them alongside the logo (never longer), then pick again with them —
     // today's opening, your birthday, the line.
     final hadPrefs = prefsNow != null;
+    if (!still) {
+      unawaited(OpeningChime.prepare());
+      _entrance.addListener(_chimeWhenDotLands);
+    }
     Future.wait<void>([
       precacheImage(const AssetImage('assets/images/logo.png'), context)
           .timeout(const Duration(milliseconds: 600), onTimeout: () {})
@@ -1339,6 +1353,7 @@ class SplashScreenState extends State<SplashScreen>
         callLaunch.actionId != kCallDecline &&
         callLaunch.payload['group'] != true;
     if (!forCall) unawaited(_peekWaiting());
+    if (forCall) _openedForCall = true;
     if (forCall) {
       unawaited(cancelCallNotification());
       // Straight to the call: today's full opening wasn't really seen.
@@ -1396,6 +1411,8 @@ class SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     splashOnScreen.value = (splashOnScreen.value - 1).clamp(0, 99);
+    _entrance.removeListener(_chimeWhenDotLands);
+    OpeningChime.release();
     _entrance.dispose();
     _pulse.dispose();
     _eq.dispose();

@@ -1419,14 +1419,22 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     setState(() => _bringing = true);
     final res = await ApiService().sendUpdateNudge(_id);
     if (!mounted) return;
+    // They updated since this card was drawn: the server says they're on
+    // the newest now — the card goes, and the toast says so warmly.
+    final caughtUp = !res.ok && res.msg.contains('already on the newest');
     setState(() {
       _bringing = false;
       if (res.ok) _partnerApp = {...?_partnerApp, 'nudged': true};
+      if (caughtUp) _partnerApp = null;
     });
     showToast(
       context,
-      res.ok ? 'Sent 💞 they’ll see it on their phone' : res.msg,
-      type: res.ok ? ToastType.success : ToastType.info,
+      res.ok
+          ? 'Sent 💞 they’ll see it on their phone'
+          : caughtUp
+              ? '$_partnerFirstName is on the newest Ozily now 💞'
+              : res.msg,
+      type: res.ok || caughtUp ? ToastType.success : ToastType.info,
     );
   }
 

@@ -1725,7 +1725,16 @@ def _partner_behind(db: Session, space: RelationshipSpace, me: int):
     if inst is None or not inst.version:
         return None
     rel = newer_than(inst.slot or "", inst.version)
-    return (partner, inst, rel) if rel else None
+    if not rel:
+        return None
+    # "Come join me on Ozily X" only when I'm on X (or newer) myself — an
+    # invite from a phone that's behind too would say something untrue.
+    from app_installs import vtuple
+    mine = db.get(AppInstall, int(me))
+    if (mine is not None and mine.version and (mine.slot or "") != "web"
+            and vtuple(mine.version) < vtuple(rel["version"])):
+        return None
+    return (partner, inst, rel)
 
 
 @router.get("/{space_id}/partner-app")

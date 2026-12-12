@@ -217,13 +217,19 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   /// Where the phone is, for the stamp. [quiet]: never asks to turn
   /// location on (just skips when it's off).
   Future<void> _refreshPlace({bool quiet = false}) async {
-    if (_placeBusy || !_isMobile) return;
+    if (!_isMobile) return;
+    // A quiet look already running: wait for it rather than skipping, so
+    // turning the switch on never reads "location is off" by mistake.
+    while (_placeBusy) {
+      if (quiet || !mounted) return;
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
     _placeBusy = true;
     try {
       if (quiet && !await Geolocator.isLocationServiceEnabled()) return;
       if (!mounted) return;
       final p = await stampPlace(context,
-          stillWanted: () => mounted && _stamp.place);
+          stillWanted: () => mounted && _stamp.place, ask: !quiet);
       if (!mounted) return;
       setState(() {
         _place = p;

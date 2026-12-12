@@ -72,12 +72,14 @@ String stampTime(DateTime t) => DateFormat('d MMM yyyy · HH:mm').format(t);
 /// first when it's off: Ozily asks, opens the phone's location switch, and
 /// carries on by itself once it's on (up to a minute) — the camera stays
 /// where it was. Null when location stays off or isn't allowed.
+///
+/// [ask] false: never asks anything (location off or not allowed → null).
 Future<String?> stampPlace(BuildContext context,
-    {required bool Function() stillWanted}) async {
+    {required bool Function() stillWanted, bool ask = true}) async {
   if (kIsWeb) return null;
   try {
     if (!await Geolocator.isLocationServiceEnabled()) {
-      if (!context.mounted) return null;
+      if (!ask || !context.mounted) return null;
       final go = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
@@ -107,6 +109,7 @@ Future<String?> stampPlace(BuildContext context,
     }
     var perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied) {
+      if (!ask) return null;
       perm = await Geolocator.requestPermission();
     }
     if (perm == LocationPermission.denied ||

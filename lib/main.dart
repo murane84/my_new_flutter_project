@@ -61,6 +61,7 @@ import 'utils/depth.dart';
 import 'widgets/ozily_wordmark.dart';
 import 'widgets/day_look.dart';
 import 'services/personal_days.dart';
+import 'services/group_meta.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
@@ -1303,19 +1304,26 @@ class SplashScreenState extends State<SplashScreen>
         n += (f['unread_count'] as num?)?.toInt() ?? 0;
       }
       for (final c in res[1]) {
-        if (c['is_group'] == true) {
+        // Muted groups stay quiet here too (as in Home's counts).
+        final gid = (c['id'] as num?)?.toInt();
+        if (c['is_group'] == true &&
+            (gid == null || !GroupMeta.instance.isMuted(gid))) {
           n += (c['unread_count'] as num?)?.toInt() ?? 0;
         }
       }
       slow.cancel();
       if (n > 0) {
         show(n == 1 ? '💬 1 new message' : '💬 $n new messages');
-      } else if (_note == 'Connecting…') {
+      } else if (mounted && _note == 'Connecting…') {
         setState(() => _note = null);
       }
-    } catch (_) {
-      // No answer yet: "Connecting…" (if shown) stays true; Home takes over.
+    } catch (e) {
       slow.cancel();
+      // Still no answer: "Connecting…" stays true. Any other failure (an
+      // expired sign-in, a server error) isn't "connecting" — clear it.
+      if (e is! TimeoutException && mounted && _note == 'Connecting…') {
+        setState(() => _note = null);
+      }
     }
   }
 

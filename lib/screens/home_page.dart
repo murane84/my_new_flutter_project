@@ -4718,6 +4718,118 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// The chat header's photo slot: a 34 px photo in a 42 px ring slot that
   /// LAYS OUT 36 px tall — the rim overhangs into the header's padding — so
   /// the header is the same height with or without a ring.
+  bool get _phoneHeader => MediaQuery.sizeOf(context).width < 640;
+
+  Widget _headerTitle(ColorScheme scheme) {
+    return Row(
+          children: [
+            // The name: tap → the open list back to its top; double-tap →
+            // the next chat with unread messages.
+            Tooltip(
+              message: 'Tap: back to the top · Double-tap: next unread chat'
+                  ' · Hold: server settings',
+              waitDuration: const Duration(milliseconds: 800),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // (Glow and the Wallet Diary keep their own place.)
+                onTap: () {
+                  if (_friendLayer == 'harmony' || _friendLayer == 'circle') {
+                    _scrollLayerToTop(_friendLayer);
+                  }
+                },
+                onDoubleTap: _openNextUnread,
+                // Hold the name: the server settings (they lived on the
+                // green dot, which is gone).
+                onLongPress: _showServerSettings,
+                // Black ink (silver in dark mode) with the logo-red dot;
+                // while listening together the O is a spinning record (it
+                // eases back into the letter when the session ends).
+                // (The loading screen's name flies up into this one.)
+                child: KeyedSubtree(
+                  key: _nameKey,
+                  child: Hero(
+                  tag: kOzilyNameHero,
+                  flightShuttleBuilder: ozilyCrossFadeShuttle,
+                  child: AnimatedSwitcher(
+                    duration: Motion.standard,
+                    child: OzilyWordmark(
+                      key: ValueKey(ref.watch(liveSessionProvider).active),
+                      spinning: ref.watch(liveSessionProvider).active,
+                      // Offline: the i's dot goes grey (red again the
+                      // moment Ozily's connected). Otherwise a special day
+                      // turns it into its mark (a heart on Valentine's, a
+                      // crescent at Eid, a star at Christmas…).
+                      dot: _serverReachable
+                          ? todayMarkBuilder()
+                          // (a grey that still shows against the silver
+                          // ink in dark mode)
+                          : (s) => OzilyDot(
+                              size: s,
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF6E676A)
+                                  : const Color(0xFF9A9396)),
+                    ),
+                  ),
+                ),
+                ),
+              ),
+            ),
+            // While a song plays: a small dancing equaliser beside the name
+            // (tap → the player on a phone). Not during Listen Together:
+            // its capsule already dances.
+            if (ref.watch(nowPlayingProvider).playing &&
+                !ref.watch(liveSessionProvider).active)
+              Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Tooltip(
+                  message: 'Now playing: ${ref.watch(nowPlayingProvider).track}',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (MediaQuery.sizeOf(context).width >= 640) return;
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() {
+                        _panelFromPill = false;
+                        _playerExpanded = true;
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child:
+                          PlayingBars(color: accentInk(scheme), scale: 0.75),
+                    ),
+                  ),
+                ),
+              ),
+            // Live moments (Listen Together, a minimised call) as capsules.
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _liveCapsules(context),
+                ),
+              ),
+            ),
+          ],
+        );
+  }
+
+  List<Widget> _headerActions(
+      BuildContext context, ThemeProvider themeProvider, ColorScheme scheme) {
+    return [
+      IconButton(
+        tooltip: 'Search messages',
+        icon: const Icon(Icons.search_rounded),
+        onPressed: () => _openDeepSearch(),
+      ),
+      // Single overflow menu with GROUPED submenus, so adding new actions
+      // nests them under a parent instead of making the menu grow taller.
+      _buildOverflowMenu(context, themeProvider, scheme),
+    ];
+  }
+
   Widget _headerPhotoSlot(Widget ring) => AvatarFlightTarget(
         // The photo tapped in the list lands here (PanelFlight).
         child: SizedBox(
@@ -7469,110 +7581,30 @@ class HomePageState extends rp.ConsumerState<HomePage>
         // as the conversation scrolls beneath it.
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        titleSpacing: 14,
-        title: Row(
-          children: [
-            // The name: tap → the open list back to its top; double-tap →
-            // the next chat with unread messages.
-            Tooltip(
-              message: 'Tap: back to the top · Double-tap: next unread chat'
-                  ' · Hold: server settings',
-              waitDuration: const Duration(milliseconds: 800),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                // (Glow and the Wallet Diary keep their own place.)
-                onTap: () {
-                  if (_friendLayer == 'harmony' || _friendLayer == 'circle') {
-                    _scrollLayerToTop(_friendLayer);
-                  }
-                },
-                onDoubleTap: _openNextUnread,
-                // Hold the name: the server settings (they lived on the
-                // green dot, which is gone).
-                onLongPress: _showServerSettings,
-                // Black ink (silver in dark mode) with the logo-red dot;
-                // while listening together the O is a spinning record (it
-                // eases back into the letter when the session ends).
-                // (The loading screen's name flies up into this one.)
-                child: KeyedSubtree(
-                  key: _nameKey,
-                  child: Hero(
-                  tag: kOzilyNameHero,
-                  flightShuttleBuilder: ozilyCrossFadeShuttle,
-                  child: AnimatedSwitcher(
-                    duration: Motion.standard,
-                    child: OzilyWordmark(
-                      key: ValueKey(ref.watch(liveSessionProvider).active),
-                      spinning: ref.watch(liveSessionProvider).active,
-                      // Offline: the i's dot goes grey (red again the
-                      // moment Ozily's connected). Otherwise a special day
-                      // turns it into its mark (a heart on Valentine's, a
-                      // crescent at Eid, a star at Christmas…).
-                      dot: _serverReachable
-                          ? todayMarkBuilder()
-                          // (a grey that still shows against the silver
-                          // ink in dark mode)
-                          : (s) => OzilyDot(
-                              size: s,
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? const Color(0xFF6E676A)
-                                  : const Color(0xFF9A9396)),
-                    ),
-                  ),
+        // Phones: the name, the live capsules, 🔍 and ⋮ sit in one rounded
+        // box (the boxed header). Computers keep the open bar.
+        titleSpacing: _phoneHeader ? 8 : 14,
+        toolbarHeight: _phoneHeader ? 58 : null,
+        title: _phoneHeader
+            ? Container(
+                height: 46,
+                width: double.infinity,
+                padding: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(Radii.lg),
+                  border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45)),
                 ),
-                ),
-              ),
-            ),
-            // While a song plays: a small dancing equaliser beside the name
-            // (tap → the player on a phone). Not during Listen Together:
-            // its capsule already dances.
-            if (ref.watch(nowPlayingProvider).playing &&
-                !ref.watch(liveSessionProvider).active)
-              Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Tooltip(
-                  message: 'Now playing: ${ref.watch(nowPlayingProvider).track}',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (MediaQuery.sizeOf(context).width >= 640) return;
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      setState(() {
-                        _panelFromPill = false;
-                        _playerExpanded = true;
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child:
-                          PlayingBars(color: accentInk(scheme), scale: 0.75),
-                    ),
-                  ),
-                ),
-              ),
-            // Live moments (Listen Together, a minimised call) as capsules.
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _liveCapsules(context),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Search messages',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => _openDeepSearch(),
-          ),
-          // Single overflow menu with GROUPED submenus, so adding new actions
-          // nests them under a parent instead of making the menu grow taller.
-          _buildOverflowMenu(context, themeProvider, scheme),
-        ],
+                child: Row(children: [
+                  Expanded(child: _headerTitle(scheme)),
+                  ..._headerActions(context, themeProvider, scheme),
+                ]),
+              )
+            : _headerTitle(scheme),
+        actions: _phoneHeader
+            ? const []
+            : _headerActions(context, themeProvider, scheme),
       ),
       // ── Body ───────────────────────────────────────────────────────────
       // A persistent live-session banner (both layouts) sits above everything

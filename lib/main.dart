@@ -58,6 +58,7 @@ import 'utils/radii.dart';
 import 'utils/emoji_field.dart' show startPointerTracking;
 import 'utils/depth.dart';
 import 'widgets/ozily_wordmark.dart';
+import 'widgets/day_look.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
@@ -720,6 +721,9 @@ class SplashScreenState extends State<SplashScreen>
   ];
   static const _kLastLine = 'splash_last_line';
   late final String _tagline = _pickTagline();
+  // One of Ozily's days: the splash dresses for it (snow and a Santa hat at
+  // Christmas, confetti at New Year, hearts on Valentine's…).
+  late final OzilyDay? _day = specialDayOn(DateTime.now());
 
   String _pickTagline() {
     final rnd = math.Random();
@@ -813,7 +817,7 @@ class SplashScreenState extends State<SplashScreen>
                       ),
                     ],
                   ),
-                  child: _style == SplashStyle.equaliser && !_plan.quick
+                  child: _withDayLook(g, _style == SplashStyle.equaliser && !_plan.quick
                       ? Stack(fit: StackFit.expand, children: [
                           child!,
                           CustomPaint(
@@ -827,7 +831,7 @@ class SplashScreenState extends State<SplashScreen>
                             ),
                           ),
                         ])
-                      : child,
+                      : child!),
                 ),
               ),
             ),
@@ -844,6 +848,22 @@ class SplashScreenState extends State<SplashScreen>
         ),
       ),
     );
+  }
+
+  /// What the logo wears on the day (a Santa hat at Christmas, the Eid
+  /// crescent): it arrives as the logo settles, and leaves with the rest
+  /// while the logo glides on into the next screen.
+  Widget _withDayLook(double glide, Widget logo) {
+    final day = _day;
+    if (day == null || !DayOnLogoPainter.wears(day)) return logo;
+    final appear = ((glide - 0.7) / 0.3).clamp(0.0, 1.0) *
+        (1 - Curves.easeIn.transform(_exit.value));
+    return Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+      logo,
+      IgnorePointer(
+        child: CustomPaint(painter: DayOnLogoPainter(day, appear)),
+      ),
+    ]);
   }
 
   // Bloom: one red dot at the logo opens into a wide glow, then settles
@@ -1309,6 +1329,16 @@ class SplashScreenState extends State<SplashScreen>
                   ),
                 ),
                 SplashParticles(color: scheme.primary, reveal: _fieldAnim),
+                // The day's air: snow, confetti, hearts, petals, embers…
+                if (_day != null)
+                  FadeTransition(
+                    opacity: _fieldAnim,
+                    child: DayAmbient(
+                      day: _day!,
+                      still:
+                          MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+                    ),
+                  ),
                 if (_style == SplashStyle.bloom && !_plan.quick)
                   _bloomLayer(scheme),
                 SplashBurst(

@@ -41,7 +41,10 @@ class PersonalDays {
   /// (month, day) of the saved birthday, or null.
   static (int, int)? get birthdayMonthDay {
     _hook();
-    final v = birthday.value ?? prefsNow?.getString(kBirthday);
+    // The saved setting is the truth (signing out clears it; a sign-in
+    // restores it); the notifier only tells the Profile row to redraw.
+    final prefs = prefsNow;
+    final v = prefs != null ? prefs.getString(kBirthday) : birthday.value;
     if (v == null || v.length != 5) return null;
     final m = int.tryParse(v.substring(0, 2));
     final d = int.tryParse(v.substring(3));

@@ -213,7 +213,7 @@ class _AirPainter extends CustomPainter {
 
 /// What the logo wears on [day], drawn in the logo's own square (logo.png's
 /// coordinates). [appear] 0 → 1 brings it on (the hat drops onto the
-/// ribbon's tip with a little bounce); null when the day has nothing.
+/// ribbon's tip with a little bounce). Only days where [wears] is true.
 class DayOnLogoPainter extends CustomPainter {
   DayOnLogoPainter(this.day, this.appear);
 

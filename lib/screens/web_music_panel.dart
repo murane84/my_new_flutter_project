@@ -44,7 +44,8 @@ import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../utils/keyboard.dart';
 import '../utils/prefs_now.dart';
-import '../utils/search_match.dart';
+import '../utils/search_match.dart';
+import '../widgets/ozily_refresh.dart';
 
 /// Web-only replacement for the native [MusicControls] panel.
 ///
@@ -1247,7 +1248,7 @@ class _WebMusicPanelState extends State<WebMusicPanel> {
   // First-run / empty state: a short prompt + the load buttons, and the lite
   // note tucked into the info popover. Scrollable so pull-to-refresh still works.
   Widget _emptyState(ThemeData theme) {
-    return RefreshIndicator(
+    return OzilyRefresh(
       onRefresh: _reloadPage,
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(

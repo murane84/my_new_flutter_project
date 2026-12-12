@@ -10,6 +10,7 @@ import '../utils/toast_helper.dart';
 import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/ozily_refresh.dart';
 
 /// Aluta plans — Together (for me) and Bigger Our Space (for a pair).
 ///
@@ -167,7 +168,7 @@ class _TogetherScreenState extends State<TogetherScreen> {
       title: 'Ozily plans',
       icon: Icons.workspace_premium_rounded,
       edgeToEdge: true,
-      builder: (context, isWide) => RefreshIndicator(
+      builder: (context, isWide) => OzilyRefresh(
         onRefresh: _load,
         child: ListView(
           shrinkWrap: true,

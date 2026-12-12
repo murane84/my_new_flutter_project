@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'ozily_wordmark.dart';
 
@@ -29,6 +30,12 @@ class _OzilyRefreshState extends State<OzilyRefresh>
 
   void _onStatus(RefreshIndicatorStatus? s) {
     if (!mounted) return;
+    // A status can change while the list is laying out: redraw after it.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onStatus(s));
+      return;
+    }
     setState(() => _status = s);
     if (s == RefreshIndicatorStatus.refresh) {
       final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;

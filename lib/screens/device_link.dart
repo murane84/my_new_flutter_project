@@ -18,6 +18,7 @@ import '../utils/readable.dart' show accentInk;
 import '../utils/radii.dart';
 import '../utils/motion.dart';
 import '../utils/this_device.dart';
+import '../widgets/ozily_refresh.dart';
 
 /// A friendly label + platform tag for THIS device (used when it links
 /// itself) — the same naming as every other sign-in (utils/this_device).
@@ -656,7 +657,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
         ),
       );
     }
-    return RefreshIndicator(
+    return OzilyRefresh(
       onRefresh: _load,
       child: ListView.separated(
         shrinkWrap: true,

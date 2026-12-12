@@ -20,6 +20,7 @@ import '../utils/toast_helper.dart';
 import 'stories/camera_capture.dart' show capturePhoto;
 import '../widgets/genie_menu.dart';
 import 'wallet_report_sheet.dart';
+import '../widgets/ozily_refresh.dart';
 
 /// A shared-wallet entry filled in from a receipt or a money message (sent
 /// in a chat or pinned in Our Space): the person checks it and saves.
@@ -606,7 +607,7 @@ class _OurWalletViewState extends State<OurWalletView> {
         // each scrolling on its own.
         final parts = _inParts(scheme);
         final sideW = (box.maxWidth * 0.38).clamp(340.0, 460.0);
-        return RefreshIndicator(
+        return OzilyRefresh(
           onRefresh: () => _load(quiet: true),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(
@@ -636,7 +637,7 @@ class _OurWalletViewState extends State<OurWalletView> {
       children: children,
     );
     if (!widget.scrollable) return column;
-    return RefreshIndicator(
+    return OzilyRefresh(
       onRefresh: () => _load(quiet: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),

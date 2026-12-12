@@ -651,12 +651,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
       !_hubOpen &&
       !_playerExpanded &&
       (ModalRoute.of(context)?.isCurrent ?? false) &&
-      // Computers: the title is in the chat engine's header, which a chat
-      // replaces; the chat engine must be showing.
-      (_phoneHeader ||
-          (_activeFriendId == null &&
-              _activeGroup == null &&
-              !_isMusicFullScreen));
+      // The title is really on screen (on a computer it's in the chat
+      // engine's header, which an open chat or a narrow pane replaces).
+      (_phoneTitleKey.currentContext != null ||
+          _deskTitleKey.currentContext != null);
+
+  /// Where the section's title sits (phone bar / the computer's chat
+  /// engine header) — a toast only borrows its space while it's there.
+  final GlobalKey _phoneTitleKey = GlobalKey(debugLabel: 'phoneTitle');
+  final GlobalKey _deskTitleKey = GlobalKey(debugLabel: 'deskTitle');
 
   void _openHub() {
     if (_hubOpen) return;
@@ -945,6 +948,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
       }
       if (kb.isAltPressed &&
           e.logicalKey == LogicalKeyboardKey.arrowLeft &&
+          // (Not while typing: Alt+← moves through the text there.)
+          FocusManager.instance.primaryFocus?.context
+                  ?.findAncestorWidgetOfExactType<EditableText>() ==
+              null &&
           _activeFriendId == null &&
           _activeGroup == null &&
           _prevLayer != _friendLayer) {

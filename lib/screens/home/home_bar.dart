@@ -41,6 +41,13 @@ extension _HomeBar on HomePageState {
   // ── The title's space ────────────────────────────────────────────────────
 
   Widget _sectionTitleZone(ColorScheme scheme) {
+    return KeyedSubtree(
+      key: _phoneTitleKey,
+      child: _sectionTitleZoneInner(scheme),
+    );
+  }
+
+  Widget _sectionTitleZoneInner(ColorScheme scheme) {
     return ValueListenableBuilder<bool>(
       valueListenable: slowNetwork,
       builder: (context, slow, _) => ValueListenableBuilder<String?>(
@@ -404,9 +411,10 @@ extension _HomeBar on HomePageState {
                       : 'Moments & stories',
                   style: line()),
             ]),
-            // Never the amounts here: the Wallet Diary opens behind its lock.
+            // Never the amounts here: the Wallet Diary is private (and
+            // opens behind its lock when one is set).
             _hubCard(scheme, 'pochi', 3, live: [
-              Text('🔒 Opens with your lock', style: line()),
+              Text('Your money diary', style: line()),
             ]),
           ];
           const gap = SizedBox(width: 10);
@@ -443,6 +451,13 @@ extension _HomeBar on HomePageState {
   /// for a moment to short notes like on phones. (The network's state has
   /// its own chip at the header's right on computers.)
   Widget _deskTitleZone(ColorScheme scheme) {
+    return KeyedSubtree(
+      key: _deskTitleKey,
+      child: _deskTitleZoneInner(scheme),
+    );
+  }
+
+  Widget _deskTitleZoneInner(ColorScheme scheme) {
     return ValueListenableBuilder<String?>(
       valueListenable: TitleLend.text,
       builder: (context, hint, _) => AnimatedSwitcher(

@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as rp;
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'services/share_inbox.dart';
@@ -731,6 +732,11 @@ class SplashScreenState extends State<SplashScreen>
   // Your own birthday (saved month/day; only you see it): confetti and a
   // greeting by name, ahead of any other day.
   bool _myBirthday = PersonalDays.isMyBirthday();
+  // What's waiting, under the line: "💬 3 new messages", or "Connecting…" /
+  // "Offline · opening what's saved". Counts only, never names, and never
+  // when the app is behind its fingerprint lock.
+  String? _note;
+  bool _noteQuiet = false;
 
   String _pickTagline() {
     final rnd = math.Random();
@@ -1082,6 +1088,28 @@ class SplashScreenState extends State<SplashScreen>
   }
 
   // A small live equalizer instead of a generic spinner: music is on its way.
+  Widget _waitingChip(String text, bool quiet) {
+    return Container(
+      key: ValueKey(text),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: quiet ? 0.06 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: quiet ? 0.10 : 0.18)),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white.withValues(alpha: quiet ? 0.6 : 0.9),
+        ),
+      ),
+    );
+  }
+
   Widget _equalizer(ColorScheme scheme) {
     return FadeTransition(
       opacity: _spinAnim,
@@ -1241,6 +1269,56 @@ class SplashScreenState extends State<SplashScreen>
     });
   }
 
+  Future<void> _peekWaiting() async {
+    final prefs = await warmPrefsNow();
+    if (prefs == null || !(prefs.getBool('isLoggedIn') ?? false)) return;
+    if (await BiometricService.instance.isEnabled()) return;
+    void show(String text, {bool quiet = false}) {
+      if (!mounted) return;
+      setState(() {
+        _note = text;
+        _noteQuiet = quiet;
+      });
+    }
+
+    try {
+      final conn = await Connectivity().checkConnectivity();
+      if (conn.every((r) => r == ConnectivityResult.none)) {
+        show('Offline · opening what’s saved', quiet: true);
+        return;
+      }
+    } catch (_) {}
+    // A slow answer says so, instead of leaving the splash to guess.
+    final slow = Timer(const Duration(milliseconds: 900), () {
+      if (_note == null) show('Connecting…', quiet: true);
+    });
+    try {
+      final api = ApiService();
+      final res = await Future.wait([
+        api.fetchUsers(),
+        api.listConversations(),
+      ]).timeout(const Duration(seconds: 3));
+      var n = 0;
+      for (final f in res[0]) {
+        n += (f['unread_count'] as num?)?.toInt() ?? 0;
+      }
+      for (final c in res[1]) {
+        if (c['is_group'] == true) {
+          n += (c['unread_count'] as num?)?.toInt() ?? 0;
+        }
+      }
+      slow.cancel();
+      if (n > 0) {
+        show(n == 1 ? '💬 1 new message' : '💬 $n new messages');
+      } else if (_note == 'Connecting…') {
+        setState(() => _note = null);
+      }
+    } catch (_) {
+      // No answer yet: "Connecting…" (if shown) stays true; Home takes over.
+      slow.cancel();
+    }
+  }
+
   Future<void> _checkLoginStatus() async {
     // If the app was cold-launched from another app's Share sheet, grab the
     // shared image(s) now; HomePage presents the recipient picker once signed in.
@@ -1252,6 +1330,7 @@ class SplashScreenState extends State<SplashScreen>
     final forCall = callLaunch != null &&
         callLaunch.actionId != kCallDecline &&
         callLaunch.payload['group'] != true;
+    if (!forCall) unawaited(_peekWaiting());
     if (forCall) {
       unawaited(cancelCallNotification());
       // Straight to the call: today's full opening wasn't really seen.
@@ -1410,7 +1489,17 @@ class SplashScreenState extends State<SplashScreen>
                           ),
                         ),
                       ),
-                      const SizedBox(height: 34),
+                      SizedBox(
+                        height: 34,
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 320),
+                            child: _note == null
+                                ? const SizedBox.shrink()
+                                : _waitingChip(_note!, _noteQuiet),
+                          ),
+                        ),
+                      ),
                       _equalizer(scheme),
                     ],
                   ),

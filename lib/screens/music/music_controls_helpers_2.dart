@@ -9,7 +9,9 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
   // Derive a usable accent from the current track's embedded artwork (mobile
   // only — desktop/web have no MediaStore art, so it stays on the theme colour).
   Future<void> _resolveArtAccent(int id) async {
-    if (!_isMobile) return;
+    // (The file's cover needs the music permission on: without it
+    // on_audio_query would ask itself, and its request crashes the app.)
+    if (!_isMobile || !mediaArtAllowed.value) return;
     final path = (_currentIndex >= 0 && _currentIndex < _playlist.length)
         ? _playlist[_currentIndex]
         : null;

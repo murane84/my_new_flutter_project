@@ -6,6 +6,10 @@ import 'package:on_audio_query/on_audio_query.dart';
 import '../services/cover_art.dart';
 import '../services/song_names.dart';
 
+/// The phone's music permission is on (checked by the song scans): the
+/// covers inside the files may be read. Until then, only online covers.
+final ValueNotifier<bool> mediaArtAllowed = ValueNotifier<bool>(false);
+
 /// A song's picture, the same everywhere it shows — playlist rows, the
 /// mini-player, Up next, the Now Playing disc and the home music bar:
 ///
@@ -153,6 +157,15 @@ class SongArt extends StatelessWidget {
     );
     final id = mediaId ?? ids[path];
     if (id == null || !_phone) return online;
+    // Only while the music permission is known to be on: without it,
+    // on_audio_query would ask for it itself (its own request answers twice
+    // and crashes the app).
+    if (!mediaArtAllowed.value) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: mediaArtAllowed,
+        builder: (context, ok, _) => ok ? build(context) : online,
+      );
+    }
     Widget art(BoxFit fit, int s, {Widget? none}) => QueryArtworkWidget(
           id: id,
           type: ArtworkType.AUDIO,

@@ -2659,7 +2659,11 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     }
     _lastQuietScan = DateTime.now();
     try {
-      if (!await _audioQuery.permissionsStatus()) return;
+      if (!await _audioQuery.permissionsStatus()) {
+        mediaArtAllowed.value = false;
+        return;
+      }
+      mediaArtAllowed.value = true;
       final prefs = await SharedPreferences.getInstance();
       final since = prefs.getInt(_kLastScanKey);
       final songs = await _audioQuery.querySongs(
@@ -2773,6 +2777,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     // notifications…) and crashes the app the second time it answers
     // ("Reply already submitted").
     if (!granted) granted = await _askAudioPermission();
+    mediaArtAllowed.value = granted;
     if (!granted) {
       _snack('Media permission denied');
       return;

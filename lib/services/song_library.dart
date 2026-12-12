@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:on_audio_query/on_audio_query.dart';
+
+import '../widgets/song_art.dart' show mediaArtAllowed;
 import 'package:path_provider/path_provider.dart';
 
 /// A shared, persistent cache for the device song list.
@@ -86,6 +88,7 @@ class SongLibrary {
     } catch (_) {
       granted = false;
     }
+    mediaArtAllowed.value = granted;
     if (!granted) {
       return _cache ?? const <SongModel>[];
     }

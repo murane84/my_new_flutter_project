@@ -1,15 +1,11 @@
-🖼️ Photos sent together arrive as one album grid. Tap any to open it; Copy, Save, Forward and Delete act on the whole album.
-📸 Picking several photos opens one screen for all of them: swipe through, a caption each, draw on one, drag to reorder, leave one out, HD for all, and one Send.
-🔔 An album rings once on their phone, not once per photo.
-🌅 Ozily opens with a different animation on the first open of each day: Heartbeat, Ribbon unfurl, The drop writes the name, The red dot blooms or The dots dance. Every other open is a quick half-second. Pick your favourite or "Quick" in Appearance → Opening animation; your pick follows you to a new phone.
-✨ From the splash to Home, the logo and the name glide on into place, with no blink in between.
-↩️ Ozily reopens where you left it: your Wallet Diary or Our Space grows out of the red dot on the i (Our Space asks for your fingerprint first).
-🎉 The red dot marks the day: a heart on Valentine's, a crescent at Eid, a star at Christmas, a flower on Mother's Day and the Uhuru Torch on Nyerere Day. The splash greets you for Mwaka Mpya, Muungano, Saba Saba and Uhuru too.
-🅾️ A bolder Ozily: the name in the header and on the splash is fuller and stands out, and the dot on the i turns grey while you're offline. Online, the corner stays quiet; after an outage a green ✓ Online says you're back. Friends online now show as 👥 beside Circle.
-💿 Listening together? The O in Ozily turns into a little spinning record until the session ends.
-🎧 Ozily knows when you two are listening together: Our Space and its card on Home show the song with Open to jump back in, and a song you play from Our Space joins the session instead of starting another.
-🔒 Cancel the fingerprint or password for the Wallet Diary and you're taken back where you were; the prompt no longer pops up over other pages. A locked Our Space now has Not now to close it.
-🔁 A message marked "Sent before this device was set up" has Ask to send it again: your friend resends it in one tap and it appears right in its place, marked Resent.
-🔐 Hold a "security code changed" note in a chat to hide it, or turn these notes off in every chat (the security-code page can turn them back on). Your choice stays through updates and on a new phone.
-💳 Wallet Diary setup on a computer or tablet: the welcome stays put while your wallets scroll beside it.
-⚡ Steadier when busy: the server no longer stalls when many requests arrive at once, and uploads no longer hold up everyone else.
+🎄 The opening dresses for the day: snow and a Santa hat on the logo at Christmas, confetti at New Year, hearts on Valentine's, stars and a crescent at Eid, petals on Mother's Day, torch embers on Nyerere Day, and the flag's colours on Muungano, Saba Saba and Uhuru.
+🎂 Add your birthday in Profile (only the day and month, and only you see it): on the day, Ozily greets you by name with confetti.
+💞 Our Space's card on Home marks your bond's day, every year and on its 100th, 500th and 1000th day; a group's chat bar shows when it turns another year.
+🔔 Ozily has a sound: three warm notes as the red dot lands on the opening. It follows your Message tones switch and stays silent when your phone is.
+💬 The opening tells you what's waiting: how many new messages, or that you're offline and Ozily is opening what's saved.
+📱 On phones, the top bar is a neat rounded box: the name, live sessions, search and the menu, together.
+💧 Pull to refresh: the red drop writes "Ozily" while your chats, Our Space and Wallet Diary refresh.
+🔒 Got a new phone? Bring your messages from your other device: scan a code and the locked "Sent before this device was set up" messages open. Find it on a locked message or in Menu → Devices → Linked devices.
+🔁 A resent message fills its old bubble quietly: no badge, banner or jump to the top as if it were new.
+⚡ Steadier when busy: song recognition and live features (chats, calls, Listen Together) no longer hold up everyone else.
+🛠️ Admin sign-in notes are readable on the red card.

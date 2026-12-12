@@ -10,7 +10,7 @@ import '../e2ee/seal_primitives.dart' show XKeys, sealFingerprint;
 import '../utils/radii.dart';
 import '../utils/toast_helper.dart';
 import 'api_service.dart';
-import 'device_link.dart' show DeviceLinkScanScreen, kLinkQrPrefix;
+import 'device_link.dart' show DeviceLinkScanScreen, kHistoryQrPrefix;
 
 /// 🔒 "Bring my messages from my other device".
 ///
@@ -159,8 +159,8 @@ class _BringMessagesScreenState extends State<BringMessagesScreen> {
                   color: scheme.onSurface)),
           const SizedBox(height: 6),
           Text(
-            'Menu (⋮) → Devices → “Send my messages to a new device”, then '
-            'scan this code (or type it on a computer).',
+            'Menu (⋮) → Devices → Linked devices → “Send my messages to a '
+            'new device”, then scan this code (or type it on a computer).',
             style: TextStyle(
                 fontSize: 13, height: 1.4, color: scheme.onSurfaceVariant),
           ),
@@ -174,7 +174,8 @@ class _BringMessagesScreenState extends State<BringMessagesScreen> {
                 border: Border.all(color: scheme.primary.withAlpha(60)),
               ),
               child: QrImageView(
-                data: '$kLinkQrPrefix$_code',
+                data:
+                    '$kHistoryQrPrefix${_code.substring(SealHandover.historyPrefix.length)}',
                 version: QrVersions.auto,
                 size: 220,
                 backgroundColor: Colors.white,

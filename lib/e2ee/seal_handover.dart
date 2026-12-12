@@ -50,8 +50,12 @@ class SealHandover {
 
   /// The code the server knows: the link code keeps its fingerprint (the
   /// server stored it whole), a "Bring my messages" code is sent without it.
-  String _bare(String code) =>
-      code.startsWith(historyPrefix) ? code.substring(historyPrefix.length).split('~').first : code;
+  ///
+  /// (Only for [path] '/e2ee/history': a link code may itself begin "H-".)
+  String _bare(String code, String path) =>
+      path == '/e2ee/history' && code.startsWith(historyPrefix)
+          ? code.substring(historyPrefix.length).split('~').first
+          : code;
 
   /// Marks a "Bring my messages" code (QR and text): `H-<code>~<fingerprint>`.
   static const String historyPrefix = 'H-';
@@ -90,7 +94,7 @@ class SealHandover {
       try {
         await http.post(Uri.parse('$base$path'),
             headers: headers,
-            body: jsonEncode({'code': _bare(code), 'package': null}));
+            body: jsonEncode({'code': _bare(code, path), 'package': null}));
       } catch (_) {}
     }
 
@@ -128,7 +132,7 @@ class SealHandover {
       final r = await http.post(Uri.parse('$base$path'),
           headers: headers,
           body: jsonEncode(
-              {'code': _bare(code), 'package': base64Encode(pkg)}));
+              {'code': _bare(code, path), 'package': base64Encode(pkg)}));
       if (r.statusCode == 200) return true;
       await release(); // refused (e.g. too large): don't keep it waiting
       return false;
@@ -161,7 +165,7 @@ class SealHandover {
         final r = await http
             .get(
                 Uri.parse('$base$path')
-                    .replace(queryParameters: {'code': _bare(code)}),
+                    .replace(queryParameters: {'code': _bare(code, path)}),
                 headers: {'Authorization': 'Bearer $token'})
             .timeout(const Duration(seconds: 30));
         if (r.statusCode == 200) {

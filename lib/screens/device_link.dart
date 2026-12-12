@@ -29,8 +29,9 @@ import '../widgets/ozily_refresh.dart';
 // QR payload wrapper so the phone scanner only reacts to Aluta link codes.
 const String _linkPrefix = 'aluta://link/';
 
-/// The QR prefix (shared with "Bring my messages", bring_messages.dart).
-const String kLinkQrPrefix = _linkPrefix;
+/// "Bring my messages" QR codes (bring_messages.dart) have their own prefix,
+/// so a link code can never be taken for one: `aluta://history/<code>~<fp>`.
+const String kHistoryQrPrefix = 'aluta://history/';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DESKTOP: show a QR + short code; poll until the phone approves, then sign in.
@@ -299,21 +300,26 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_handling) return;
     String? raw;
+    var history = false;
     for (final b in capture.barcodes) {
       final v = b.rawValue;
       if (v != null && v.startsWith(_linkPrefix)) {
-        raw = v;
+        raw = v.substring(_linkPrefix.length);
+        break;
+      }
+      if (v != null && v.startsWith(kHistoryQrPrefix) && v.contains('~')) {
+        raw = SealHandover.historyPrefix + v.substring(kHistoryQrPrefix.length);
+        history = true;
         break;
       }
     }
-    if (raw == null) return; // not an Aluta link QR — keep scanning
-    final code = raw.substring(_linkPrefix.length);
+    if (raw == null) return; // not an Aluta QR — keep scanning
     _handling = true;
     await _controller.stop();
-    if (code.startsWith(SealHandover.historyPrefix)) {
-      await _sendHistory(code);
+    if (history) {
+      await _sendHistory(raw);
     } else {
-      await _approve(code: code);
+      await _approve(code: raw);
     }
   }
 
@@ -475,7 +481,7 @@ class _DeviceLinkScanScreenState extends State<DeviceLinkScanScreen> {
                 Text(
                   widget.forMessages
                       ? 'Point your camera at the code on your new device '
-                          '(Devices → “Bring my messages”).'
+                          '(Linked devices → “Bring my messages…”).'
                       : 'Point your camera at the QR code shown on the computer.',
                   textAlign: TextAlign.center,
                 ),

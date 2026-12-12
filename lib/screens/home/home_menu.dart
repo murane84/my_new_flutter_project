@@ -48,7 +48,43 @@ extension _HomeMenu on HomePageState {
                   ),
                 ),
               ]),
-        child: Icon(Icons.more_vert_rounded, color: scheme.onSurface),
+        // In the Wallet Diary (phones): its due payments count rides on ⋮,
+        // as it did on the diary's own ⋮.
+        child: ListenableBuilder(
+          listenable: Listenable.merge(
+              [myWalletBarHook.due, myWalletBarHook.diaryInFront]),
+          builder: (context, icon) {
+            final n = _walletBar && myWalletBarHook.ready
+                ? myWalletBarHook.due.value
+                : 0;
+            if (n <= 0) return icon!;
+            return Stack(clipBehavior: Clip.none, children: [
+              icon!,
+              Positioned(
+                right: -6,
+                top: -5,
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 15, minHeight: 15),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                        color: scheme.surfaceContainerHighest, width: 1.5),
+                  ),
+                  child: Text(n > 9 ? '9+' : '$n',
+                      style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ]);
+          },
+          child: Icon(Icons.more_vert_rounded, color: scheme.onSurface),
+        ),
       ),
       tooltip: 'Menu',
       width: 252,

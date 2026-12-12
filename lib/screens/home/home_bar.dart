@@ -273,6 +273,72 @@ extension _HomeBar on HomePageState {
     );
   }
 
+  // ── One + per section ───────────────────────────────────────────────────
+
+  /// The section's "make something new": a new space in Harmony, a friend
+  /// in Circle, a status from Glow. (The Wallet Diary has its own entry box,
+  /// so no + there.) Null when the section has none.
+  (IconData, String, VoidCallback)? get _plusAction => switch (_friendLayer) {
+        'harmony' => (Icons.favorite_rounded, 'New space', _newSpaceFlow),
+        'circle' => (Icons.person_add_alt_1_rounded, 'Add a friend',
+            _showAddFriend),
+        'glow' => (Icons.edit_note_rounded, 'Post a status',
+            _showQuickStatusSheet),
+        _ => null,
+      };
+
+  /// Phones: the + in the same corner on every section's list, in quiet
+  /// ink (never a colour that competes with the name). Reading down a list
+  /// it shrinks to just +.
+  Widget _sectionPlus(ColorScheme scheme, {required bool small}) {
+    final a = _plusAction;
+    if (a == null) return const SizedBox.shrink();
+    final bg = scheme.onSurface;
+    final fg = scheme.surface;
+    return Tooltip(
+      message: a.$2,
+      child: Material(
+        color: bg,
+        elevation: 6,
+        shadowColor: Colors.black45,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () {
+            Haptics.tab();
+            a.$3();
+          },
+          child: AnimatedPadding(
+            duration: Motion.standard,
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.fromLTRB(small ? 12 : 14, 11, small ? 12 : 16, 11),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.add_rounded, size: 22, color: fg),
+              AnimatedSize(
+                duration: Motion.standard,
+                curve: Curves.easeOutCubic,
+                child: small
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: AnimatedSwitcher(
+                          duration: Motion.quick,
+                          child: Text(a.$2,
+                              key: ValueKey(a.$2),
+                              style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: fg)),
+                        ),
+                      ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ── The hub ──────────────────────────────────────────────────────────────
 
   /// Phones: the hub over the page, dropped down from the title. Tap

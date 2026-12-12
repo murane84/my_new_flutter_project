@@ -950,6 +950,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
               _kLayers.length]);
           return true;
         }
+        // Ctrl+N: the section's + (a new space, a friend, a status).
+        if (e.logicalKey == LogicalKeyboardKey.keyN &&
+            _activeFriendId == null &&
+            _activeGroup == null) {
+          final a = _plusAction;
+          if (a == null) return false;
+          a.$3();
+          return true;
+        }
         if (e.logicalKey == LogicalKeyboardKey.keyK) {
           _closeHub();
           _openDeepSearch();

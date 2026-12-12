@@ -129,6 +129,21 @@ extension _HomePhoneBody on HomePageState {
                 ),
               ),
 
+            // One + per section, in the same corner (lists only).
+            if (_activeFriendId == null &&
+                _activeGroup == null &&
+                !_playerExpanded)
+              AnimatedPositioned(
+                duration: Motion.emphasized,
+                curve: Curves.easeOutCubic,
+                right: 14,
+                bottom: barVisible && !_barDismissed
+                    ? (calm ? 24 : barSpace + 12)
+                    : 16,
+                child: _sectionPlus(Theme.of(context).colorScheme,
+                    small: calm),
+              ),
+
             // When collapsed the entry point is a small spinning record in
             // the home list's corner (see _musicCornerRecord) — never over a
             // chat's composer.

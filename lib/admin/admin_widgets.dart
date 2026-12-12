@@ -211,17 +211,23 @@ class AdminIconChip extends StatelessWidget {
 
 /// A small tinted message line (info or error).
 class AdminInline extends StatelessWidget {
-  const AdminInline({super.key, required this.text, this.error = false});
+  const AdminInline(
+      {super.key, required this.text, this.error = false, this.onDark = false});
   final String text;
   final bool error;
+  /// Sitting on a dark or coloured backdrop (the sign-in card): light text,
+  /// a brighter tint, so the line stays readable.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
-    final c = error ? const Color(0xFFEF5350) : const Color(0xFF42A5F5);
+    final c = onDark
+        ? (error ? const Color(0xFFFF8A80) : const Color(0xFF90CAF9))
+        : (error ? const Color(0xFFEF5350) : const Color(0xFF42A5F5));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
+        color: c.withValues(alpha: onDark ? 0.18 : 0.12),
         borderRadius: BorderRadius.circular(Radii.md),
         border: Border.all(color: c.withValues(alpha: 0.4)),
       ),
@@ -231,7 +237,13 @@ class AdminInline extends StatelessWidget {
           Icon(error ? Icons.error_outline_rounded : Icons.info_outline_rounded,
               size: 18, color: c),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+          Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: onDark
+                          ? Colors.white.withValues(alpha: 0.92)
+                          : null))),
         ],
       ),
     );

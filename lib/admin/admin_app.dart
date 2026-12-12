@@ -792,11 +792,11 @@ class _AdminRootState extends State<_AdminRoot> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 14),
-              AdminInline(text: _error!, error: true),
+              AdminInline(text: _error!, error: true, onDark: true),
             ],
             if (_info != null) ...[
               const SizedBox(height: 14),
-              AdminInline(text: _info!),
+              AdminInline(text: _info!, onDark: true),
             ],
             const SizedBox(height: 20),
             _pill('Sign in', _busy ? null : () => _submit(), busy: _busy),
@@ -901,7 +901,7 @@ class _AdminRootState extends State<_AdminRoot> {
           ),
           if (_pendingNote != null) ...[
             const SizedBox(height: 12),
-            AdminInline(text: _pendingNote!),
+            AdminInline(text: _pendingNote!, onDark: true),
           ],
           const SizedBox(height: 20),
           if (_noTrusted) ...[
@@ -948,7 +948,8 @@ class _AdminRootState extends State<_AdminRoot> {
           ),
           const SizedBox(height: 14),
           if (_activateAt != null)
-            AdminInline(text: 'Ready from ${fmtDateTime(_activateAt)}'),
+            AdminInline(
+                text: 'Ready from ${fmtDateTime(_activateAt)}', onDark: true),
           const SizedBox(height: 18),
           _pill('Back to sign-in', () => setState(() => _stage = _Stage.signIn)),
         ],
@@ -991,6 +992,7 @@ class _AdminRootState extends State<_AdminRoot> {
           const AdminInline(
             text: 'Now remove ADMIN_BOOTSTRAP_CODE from your Railway '
                 'variables — it can’t be used again anyway.',
+            onDark: true,
           ),
           const SizedBox(height: 16),
           _pill(

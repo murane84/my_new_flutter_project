@@ -211,13 +211,22 @@ extension _HomeMenu on HomePageState {
         GenieMenuEntry(
           icon: Icons.account_circle_outlined,
           label: 'Account',
+          // Not on Together yet: a quiet ✨ says the plans live in here
+          // (the real invitation comes where a limit is felt).
+          trailing: _isTogether
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(Icons.auto_awesome_rounded,
+                      size: 14, color: accentInk(scheme)),
+                ),
           children: [
             // Yours: your plan, your status, your money, your music.
             GenieMenuEntry(
               icon: _isTogether
                   ? Icons.workspace_premium_rounded
                   : Icons.favorite_border_rounded,
-              label: _isTogether ? 'My plan ✓' : 'Ozily plans',
+              label: _isTogether ? 'My plan ✓' : 'Ozily plans ✨',
               onTap: _openTogether,
             ),
             // Quick status — "Free to talk" / Busy / Driving / Sleeping, ends itself.

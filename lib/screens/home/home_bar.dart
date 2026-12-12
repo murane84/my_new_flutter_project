@@ -81,17 +81,19 @@ extension _HomeBar on HomePageState {
               child: _barNote(scheme, 'Back online',
                   icon: Icons.check_rounded, color: const Color(0xFF2FA84F)),
             );
+          } else if (hint != null) {
+            // A short note (a moment) goes before a background task's line,
+            // so it's never lost under it.
+            lent = KeyedSubtree(
+              key: ValueKey('hint-$hint'),
+              child: _barNote(scheme, hint,
+                  icon: TitleLend.success ? Icons.check_rounded : null),
+            );
           } else if (busy != null && appBusy.major.value > 0) {
             // What a background task is doing ("Finding your people…").
             lent = KeyedSubtree(
               key: ValueKey('busy-$busy'),
               child: _barNote(scheme, busy, spin: true),
-            );
-          } else if (hint != null) {
-            lent = KeyedSubtree(
-              key: ValueKey('hint-$hint'),
-              child: _barNote(scheme, hint,
-                  icon: TitleLend.success ? Icons.check_rounded : null),
             );
           }
           return Row(children: [
@@ -653,8 +655,11 @@ extension _HomeBar on HomePageState {
       builder: (context, busyLabel, _) => ValueListenableBuilder<String?>(
       valueListenable: TitleLend.text,
       builder: (context, hintText, _) {
-      final busy = busyLabel != null && appBusy.major.value > 0;
-      final hint = busy ? busyLabel : hintText;
+      // A short note first (a moment), then a background task's line.
+      final busy = hintText == null &&
+          busyLabel != null &&
+          appBusy.major.value > 0;
+      final hint = hintText ?? (busy ? busyLabel : null);
       return AnimatedSwitcher(
         duration: Motion.standard,
         transitionBuilder: (child, anim) => FadeTransition(

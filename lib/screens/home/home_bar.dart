@@ -97,10 +97,20 @@ extension _HomeBar on HomePageState {
             );
           }
           return Row(children: [
-            // Live moments (Listen Together, a minimised call).
-            Flexible(child: _liveCapsules(context)),
+            // Live moments (Listen Together, a minimised call), then the
+            // title (or its note) at the right, beside ⋮.
             Expanded(
-              child: Center(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _liveCapsules(context),
+              ),
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 210),
+              child: Align(
+                alignment: Alignment.centerRight,
+                widthFactor: 1,
                 child: AnimatedSwitcher(
                   duration: Motion.standard,
                   switchInCurve: Curves.easeOutCubic,

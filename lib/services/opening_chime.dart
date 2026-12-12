@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../utils/prefs_now.dart';
 
-/// Ozily's sound logo: three soft rising notes as the red dot lands on the
-/// splash. Only on the full opening, only while "Message tones" is on, and
+/// Ozily's sound logo: three warm notes — up, up, and settling home with a
+/// soft low note beneath — as the red dot lands on the splash. Only on the full opening, only while "Message tones" is on, and
 /// it plays as a quiet system sound: it never pauses your music, and a
 /// phone on silent stays silent. Not on the web (browsers block sound
 /// before a tap).

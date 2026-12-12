@@ -743,7 +743,9 @@ class SplashScreenState extends State<SplashScreen>
   bool _chimed = false;
   bool _openedForCall = false;
   void _chimeWhenDotLands() {
-    if (_chimed || _entrance.value < 0.66) return;
+    // The chime's last note (0.44 s in) lands with the dot (~72% of the
+    // 2.3 s opening), so it starts a little before.
+    if (_chimed || _entrance.value < 0.53) return;
     _chimed = true;
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (!_plan.quick && !still && !_openedForCall) OpeningChime.play();

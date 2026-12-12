@@ -308,9 +308,13 @@ extension _HomeFriendListView on HomePageState {
                       if (layer == 'pochi') return _pochiLayer();
                       // Glow (third layer) fills the panel on any width.
                       if (layer == 'glow') {
+                        // Computers: the whole width (Glow lays out as its
+                        // menu column beside the cards); phones: one
+                        // comfortable column.
                         final feed = Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 720),
+                            constraints:
+                                BoxConstraints(maxWidth: wide ? 1240 : 720),
                             child: const GlowFeed(),
                           ),
                         );

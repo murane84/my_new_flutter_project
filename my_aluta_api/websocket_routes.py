@@ -500,8 +500,11 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
         # The beta circle hears the beta build while it's ahead.
         beta = await asyncio.get_running_loop().run_in_executor(
             None, is_beta, uid)
+        # (It reads the published builds from disk: off the loop too.)
+        versions = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: latest_versions(beta=beta))
         await websocket.send_json({"type": "app_versions",
-                                   "versions": latest_versions(beta=beta)})
+                                   "versions": versions})
     except Exception:
         pass
     # Messages that reached them while they were away → delivered now (the

@@ -365,7 +365,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
       canPop: _shots.isEmpty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await _confirmLeave() && mounted) Navigator.of(context).pop();
+        // (The State's own context: the builder's one is a different object.)
+        if (await _confirmLeave() && mounted) Navigator.of(this.context).pop();
       },
       child: _scaffold(context),
     );

@@ -13,7 +13,7 @@ Design notes:
 """
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from hearts import heart_kwargs, clean_target
 from message_meta import clean_meta
@@ -444,6 +444,8 @@ def unread_count(db: Session, conversation_id: int, user_id: int) -> int:
             Message.sender_id != user_id,
             Message.is_deleted == False,  # noqa: E712
             _visible_to(int(user_id)),
+            # A resend fills an old message's bubble — not a new one.
+            or_(Message.meta.is_(None), ~Message.meta.like('%"resent_of"%')),
         )
         .scalar()
         or 0

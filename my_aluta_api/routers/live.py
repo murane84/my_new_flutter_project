@@ -459,14 +459,23 @@ def _authenticate_ws(token: Optional[str], user_id: int) -> Optional[User]:
     return user
 
 
-def _roster_payload(session) -> dict:
+def _roster_ids(session):
+    """Who's in (and, for a group room, who hasn't dropped in yet). Read on
+    the event loop, where the session's connections change, never in a
+    worker thread."""
+    ids = list(session.connections.keys())
+    group_ids = getattr(session, "group_ids", set()) or set()
+    waiting_ids = [u for u in list(group_ids) if u not in session.connections]
+    return ids, waiting_ids
+
+
+def _roster_payload(session, ids=None, waiting_ids=None) -> dict:
     """Who is currently connected to this session — id, name, avatar, host flag —
     so every client can render the 'people dropped in' panel. Looks names up in
-    its own short-lived DB session."""
-    ids = list(session.connections.keys())
-    # GROUP room: the members who haven't dropped in yet ("not here yet").
-    group_ids = getattr(session, "group_ids", set()) or set()
-    waiting_ids = [u for u in group_ids if u not in session.connections]
+    its own short-lived DB session. From a worker thread, pass [ids] and
+    [waiting_ids] read on the event loop (_roster_ids)."""
+    if ids is None or waiting_ids is None:
+        ids, waiting_ids = _roster_ids(session)
     people = []
     waiting = []
     if ids or waiting_ids:
@@ -507,7 +516,8 @@ async def _broadcast_roster(session_id: str) -> None:
     if session is None:
         return
     try:
-        roster = await asyncio.to_thread(_roster_payload, session)
+        roster = await asyncio.to_thread(
+            _roster_payload, session, *_roster_ids(session))
         await MANAGER.broadcast_text(session_id, json.dumps(roster))
     except Exception:
         pass
@@ -670,7 +680,8 @@ async def live_session_ws(websocket: WebSocket, session_id: str, token: str = ""
                     try:
                         await websocket.send_text(
                             json.dumps(await asyncio.to_thread(
-                                _roster_payload, session)))
+                                _roster_payload, session,
+                                *_roster_ids(session))))
                     except Exception:
                         pass
                     continue

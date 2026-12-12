@@ -57,7 +57,7 @@ extension _HomeHub on HomePageState {
           const SizedBox(height: 2),
           Expanded(
             child: Stack(children: [
-              RefreshIndicator(
+              OzilyRefresh(
                 onRefresh: _onPullToRefresh,
                 child: ListView.builder(
                   // Remembers where I'd scrolled: opening a chat replaces
@@ -242,7 +242,7 @@ extension _HomeHub on HomePageState {
               // Same forgiving match as the chats.
               return looseMatch(g.username, q) || looseMatch(saved, q);
             }).toList();
-      return RefreshIndicator(
+      return OzilyRefresh(
         onRefresh: _fetchStories,
         child: StoriesTray(
           apiBase: _apiBase,
@@ -260,7 +260,7 @@ extension _HomeHub on HomePageState {
     }
 
     if (view == 'listening') {
-      return RefreshIndicator(
+      return OzilyRefresh(
         onRefresh: _onPullToRefresh,
         child: listening.isEmpty
             ? _emptyListening(scheme, _searchQuery.trim().isNotEmpty)
@@ -287,7 +287,7 @@ extension _HomeHub on HomePageState {
           _lastUserScroll = DateTime.now();
           return false;
         },
-        child: RefreshIndicator(
+        child: OzilyRefresh(
           onRefresh: _onPullToRefresh,
           child: chats.isNotEmpty
               ? ListView.builder(

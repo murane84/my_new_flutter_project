@@ -1518,12 +1518,16 @@ class SplashScreenState extends State<SplashScreen>
                       ),
                       SizedBox(
                         height: 34,
-                        child: Center(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 320),
-                            child: _note == null
-                                ? const SizedBox.shrink()
-                                : _waitingChip(_note!, _noteQuiet),
+                        // Comes in with the line, never ahead of the logo.
+                        child: FadeTransition(
+                          opacity: _taglineAnim,
+                          child: Center(
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 320),
+                              child: _note == null
+                                  ? const SizedBox.shrink()
+                                  : _waitingChip(_note!, _noteQuiet),
+                            ),
                           ),
                         ),
                       ),

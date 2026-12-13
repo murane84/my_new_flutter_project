@@ -5278,8 +5278,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   // ── List navigation ─────────────────────────────────────────────────────
 
-  /// "Here it is": these rows breathe once (the ⌖ glow; a partner's row also
-  /// gets its circling hearts).
+  /// "Here it is": these rows' accent line traces round them once with a
+  /// little bounce (warmer for a bond, warmest for my partner).
   void _flashRows(Set<String> keys) {
     if (keys.isEmpty) return;
     _flashTimer?.cancel();

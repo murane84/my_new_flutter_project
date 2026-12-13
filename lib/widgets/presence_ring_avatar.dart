@@ -87,19 +87,52 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
   bool get _moving =>
       (widget.mode != RingMode.none || widget.glow) && !widget.paused;
 
+  /// Only the bond's quiet glow (no music, no call): it breathes a couple
+  /// of times when it appears, then rests at full — a ring breathing on
+  /// every bonded tile forever kept the Circle list redrawing nonstop.
+  bool get _glowOnly => widget.mode == RingMode.none && widget.glow;
+
+  void _start() {
+    if (_glowOnly) {
+      // Two breaths (each run of the clock is two), then at rest, full.
+      _c.repeat(count: 1).whenCompleteOrCancel(() {
+        if (mounted && _glowOnly && !_c.isAnimating) _c.value = 0.25;
+      });
+    } else {
+      _c.repeat();
+    }
+  }
+
+  bool _breathed = false;
+
   @override
   void initState() {
     super.initState();
-    if (_moving) _c.repeat();
+    if (_moving) {
+      _breathed = _glowOnly;
+      _start();
+    }
   }
 
   @override
   void didUpdateWidget(PresenceRingAvatar old) {
     super.didUpdateWidget(old);
-    if (_moving && !_c.isAnimating && !_scrolling) {
+    final wasGlowOnly = old.mode == RingMode.none && old.glow;
+    if (!_moving) {
+      if (_c.isAnimating) _c.stop();
+      return;
+    }
+    if (_glowOnly) {
+      // Breathes once per appearance; music ending doesn't restart it.
+      if (!wasGlowOnly && _c.isAnimating) _c.stop();
+      if (!_breathed && !_scrolling) {
+        _breathed = true;
+        _start();
+      } else if (!_c.isAnimating) {
+        _c.value = 0.25;
+      }
+    } else if (!_c.isAnimating && !_scrolling) {
       _c.repeat();
-    } else if (!_moving && _c.isAnimating) {
-      _c.stop();
     }
   }
 
@@ -132,8 +165,10 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
     _scrolling = s;
     if (s) {
       _c.stop();
-    } else if (_moving) {
+    } else if (_moving && !_glowOnly) {
       _c.repeat();
+    } else if (_glowOnly && !_c.isAnimating) {
+      _c.value = 0.25; // the glow at rest, full
     }
   }
 
@@ -144,7 +179,9 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
     final track = scheme.onSurface.withValues(alpha: 0.10);
     final gap = widget.gapColor ?? scheme.surface;
     final listening = widget.mode == RingMode.listening;
-    return SizedBox(
+    // The ring on its own layer, the photo on another: a ring's frame never
+    // redraws the photo, nor the tile around it.
+    return RepaintBoundary(child: SizedBox(
       width: slot,
       height: slot,
       child: AnimatedBuilder(
@@ -162,15 +199,23 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
                 Positioned.fill(
                   child: Padding(
                     padding: const EdgeInsets.all(2),
-                    child: Opacity(
-                      // 0.55 → 1 → 0.55, a breath every 3 s.
-                      opacity: 0.55 +
-                          0.45 * (0.5 - 0.5 * math.cos(t * math.pi * 2 * 2)),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: widget.color, width: 2),
-                        ),
+                    // 0.55 → 1 → 0.55, a breath every 3 s — in the ring's own
+                    // colour (no Opacity layer redrawn each frame).
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: widget.color.withValues(
+                                alpha: widget.color.a *
+                                    (0.55 +
+                                        0.45 *
+                                            (0.5 -
+                                                0.5 *
+                                                    math.cos(t *
+                                                        math.pi *
+                                                        2 *
+                                                        2)))),
+                            width: 2),
                       ),
                     ),
                   ),
@@ -193,7 +238,10 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
                   ),
                   ),
                 ),
-              SizedBox(width: widget.face, height: widget.face, child: child),
+              SizedBox(
+                  width: widget.face,
+                  height: widget.face,
+                  child: RepaintBoundary(child: child)),
               if (widget.mode == RingMode.sameSong)
                 Positioned(
                   right: -3,
@@ -319,7 +367,7 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
         },
         child: widget.child,
       ),
-    );
+    ));
   }
 }
 

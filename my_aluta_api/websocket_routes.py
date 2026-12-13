@@ -3,6 +3,7 @@ import asyncio
 import time
 
 _REINVITE_TASKS: set = set()  # delayed "rejoin" invites in flight
+
 import json
 from typing import Optional
 
@@ -100,6 +101,10 @@ _TUNE_SIGNALS = {
     "tune_in_decline",  # friend → me: not now (reason: busy/not_playing/no)
     "tune_in_cancel",   # me → friend: I stopped waiting
 }
+
+
+class _TuneHandled(Exception):
+    """A tune-in ask answered by the server itself (a rejoin): stop there."""
 
 # Group (mesh) call per-peer negotiation messages, relayed to the `to` peer.
 _GROUP_RELAY = {"group_offer", "group_answer", "group_ice"}
@@ -815,6 +820,36 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                             raise ValueError("not friends")
                         if blocked:
                             raise ValueError("blocked")
+                        # Asking to tune in to a friend whose session I'm
+                        # ALREADY part of (I dropped out — a closed app, a
+                        # lost connection, Leave by mistake): they let me in
+                        # before, so no second ask — straight back in, to the
+                        # same session, right where it is now.
+                        if etype == "tune_in_request":
+                            from live_session import MANAGER as _LV
+                            back = next(
+                                (s for s in _LV.sessions.values()
+                                 if s.host_id == target
+                                 and me_id in s.allowed_ids
+                                 # (a socket of mine the server still holds
+                                 # is a dead one — my app is asking from
+                                 # outside the session; joining replaces it)
+                                 and target in s.connections), None)
+                            if back is not None:
+                                back.declined_ids.discard(me_id)
+                                await notify_user(me_id, {
+                                    "type": "tune_in_accept", "from": target})
+                                await notify_user(me_id, {
+                                    "type": "live_invite",
+                                    "data": {
+                                        "session_id": back.session_id,
+                                        "host_id": back.host_id,
+                                        "host_username": back.host_username,
+                                        "track": back.track,
+                                        "rejoin": True,
+                                    },
+                                })
+                                raise _TuneHandled()
                         online = bool(connected_users.get(target))
                         # Their socket can look "online" while the app sleeps
                         # in the background (or the link silently died) — a

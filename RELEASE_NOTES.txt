@@ -1,7 +1,21 @@
-🛟 Fixed: tapping the title to open the sections could freeze Ozily on phones and computers.
-🛟 Fixed: allowing Ozily to read your music could close the app straight away.
-🫧 Chats are lighter to draw: long song titles glide twice and then rest instead of scrolling forever, and the wallpaper is drawn once, so opening and scrolling chats is smoother. On Android, Ozily also draws with Flutter's newer, faster engine.
-🖼️ Photo wallpapers load at your screen's size, using less memory.
-🖥️ Computers: each section is one page in two columns, its list on the left and the chat on the right. The player keeps its place on the far left.
-🗓️ Camera: optionally write the date and time, the place, or your name on a photo. Each is off until you turn it on; the place asks for location only when you switch it on.
-🧭 Phones: the section title sits on the right, beside ⋮.
+⚡ Chats: an edited message changes at once on both sides, and what you do on your other device — sending, editing, deleting, pinning, reacting — shows there straight away.
+💬 Reactions: quick taps land in order and never flicker back; the reaction you tapped last is the one that stays.
+📡 Chats check the server once a minute instead of every 2 seconds while the live connection is up — less data, less battery.
+💞 Our Space and Our Wallet: what you add on one device shows at once on your other one, quietly.
+🎧 Listen Together: if you drop out, tap Tune in on your friend and you're straight back in the same session, at the song's live spot.
+🪶 Lighter everywhere: chat history is kept in its own files, pictures load at the size they're shown, and videos, GIFs and stickers play only while you can see them.
+🎵 Music: song covers are remembered as you scroll, lyrics redraw only when the line changes, the mini player's cover no longer spins, and Now Playing's colour is worked out once per song.
+📇 Ozily asks your phone whether your music or contacts changed before reading them again — usually nothing to read at all.
+💫 The rings round friends' photos, spinning covers and records share one gentle rhythm, rest while you scroll, and stop when off screen.
+🌅 The opening and loading screens draw far less each moment, and frosted panels on phones are drawn once instead of redrawn as you scroll.
+🐢 Phones that struggle get a lighter Ozily by themselves (fewer moving extras, the quick opening); a smooth start turns it back off.
+✨ The section title changes smoothly inside one steady pill, short notes slide in its place, and the chat you come back to gets a soft accent line with a little bounce.
+🔍 Harmony's search box stays quiet until you tap it.
+💵 Wallet Diary: cash taken out at a Mixx or HaloPesa agent is read as cash moved to your Cash wallet, with its charges under it — not as spending.
+🧾 Wallet Diary: subscription receipts and invoices saved as PDF (Railway, Anthropic, Namecheap…) are read in full — the seller, the plan, the dollar amount and the date — and an invoice and its receipt count as one payment, never twice.
+🗓️ Wallet Diary: each month's subscription is a payment of its own; months that were skipped as copies come back when you import those invoices again.
+💳 Wallet Diary: a receipt that names the card that paid puts the payment in that card's wallet.
+🏦 Wallet Diary: a card payment in dollars takes its shillings from its own card row on the bank statement, never from the ATM cash or a transfer that day.
+🧮 Wallet Diary: agent cash-out charges count under Cash out on the Charges page.
+⚡ Wallet Diary: changes from your other devices arrive within seconds, and two devices that change the same thing always end up the same.
+🪶 Wallet Diary is lighter: saving or syncing an entry no longer redraws the whole app, the balance chart opens at once, syncing doesn't stutter, and the splash rests still when your phone asks for less motion.

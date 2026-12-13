@@ -248,7 +248,11 @@ class _PreloadScreenState extends State<PreloadScreen>
         children: [
           // Drifting glyphs behind everything (music notes, hearts, chat
           // bubbles, flowers, sparkles) — subtle, fading in with the reveal.
-          Positioned.fill(child: _SplashDecor(reveal: _reveal, accent: accent)),
+          // Its own layer (it moves every frame; the rest doesn't).
+          Positioned.fill(
+              child: IgnorePointer(
+                  child: RepaintBoundary(
+                      child: _SplashDecor(reveal: _reveal, accent: accent)))),
           SafeArea(
             child: Center(
               child: Column(
@@ -260,6 +264,9 @@ class _PreloadScreenState extends State<PreloadScreen>
                     scale: Tween<double>(begin: 1.0, end: 1.05).animate(
                         CurvedAnimation(
                             parent: _beat, curve: Curves.easeInOut)),
+                    // Its own layer: the heartbeat only scales the picture
+                    // (the glow's blur isn't redrawn on every beat).
+                    child: RepaintBoundary(
                     child: Container(
                       width: 128,
                       height: 128,
@@ -288,6 +295,7 @@ class _PreloadScreenState extends State<PreloadScreen>
                         ),
                       ),
                       ),
+                    ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -485,15 +493,15 @@ class _SplashDecorState extends State<_SplashDecor>
     final twinkle =
         0.6 + 0.4 * math.sin(_c.value * math.pi * 3 + g.phase * math.pi * 2);
     final alpha = (g.baseAlpha * edge * twinkle * rev).clamp(0.0, 1.0);
+    // The fade is in the glyph's own colour: an Opacity on each of the 24
+    // meant 24 extra layers drawn every frame.
     return Positioned(
       left: x,
       top: y,
-      child: Opacity(
-        opacity: alpha,
-        child: Transform.rotate(
-          angle: (_c.value * g.rot + g.phase) * math.pi * 2,
-          child: Icon(g.icon, size: g.size, color: g.color),
-        ),
+      child: Transform.rotate(
+        angle: (_c.value * g.rot + g.phase) * math.pi * 2,
+        child: Icon(g.icon,
+            size: g.size, color: g.color.withValues(alpha: g.color.a * alpha)),
       ),
     );
   }

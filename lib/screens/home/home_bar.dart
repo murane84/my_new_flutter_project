@@ -213,8 +213,13 @@ extension _HomeBar on HomePageState {
     final i = layers.indexOf(_friendLayer);
     final prev = _kSecLabel[_prevLayer] ?? '';
     return Tooltip(
+      // A note only says what a tap does when a tap does something.
       message: !section
-          ? 'Tap to dismiss'
+          ? (noteTap == null
+              ? ''
+              : noteTap == _goOnline
+                  ? 'Tap to retry'
+                  : 'Tap to dismiss')
           : _prevLayer != _friendLayer
               ? 'Tap: all sections · Hold: back to $prev'
               : 'Tap: all sections · Swipe the bar: the next one',
@@ -727,13 +732,15 @@ extension _HomeBar on HomePageState {
       final section = kind == _TitleKind.section;
       return Tooltip(
         message: !section
-            ? 'Click to dismiss'
+            ? (hintText != null ? 'Click to dismiss' : '')
             : pair
                 ? 'Harmony and Circle · all sections (Ctrl+1–4)'
                 : 'All sections (Ctrl+1–4) · Alt+← back',
         waitDuration: const Duration(milliseconds: 700),
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: section || hintText != null
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
           child: GestureDetector(
             onTap: section ? _toggleHub : (hintText != null ? TitleLend.clear : null),
             child: _TitleCapsule(

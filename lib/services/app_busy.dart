@@ -67,13 +67,22 @@ class AppBusy {
   Future<T> runMajor<T>(Future<T> Function() task,
       {String? label, String? Function(T result)? done}) async {
     beginMajor(label: label);
+    final started = DateTime.now();
     T result;
     try {
       result = await task();
     } finally {
       endMajor(label: label);
     }
-    if (done != null && label != null && (busyTitleHost?.call() ?? false)) {
+    // Only a line people actually saw gets an ending: a task that was done
+    // in a blink (a throttled or quick scan) ends quietly, so opening Ozily
+    // doesn't announce "up to date" every time.
+    final seen =
+        DateTime.now().difference(started) > const Duration(milliseconds: 1500);
+    if (seen &&
+        done != null &&
+        label != null &&
+        (busyTitleHost?.call() ?? false)) {
       final words = done(result);
       if (words != null) TitleLend.ended(words);
     }

@@ -370,6 +370,8 @@ class _ChatPageState extends State<ChatPage>
       ContactNames.instance.nameFor(_friendPhone) ?? widget.friendName;
   // In-thread presence: avatar-anchored dots (typing) or a mic (recording),
   // no names. DM tracks the friend; groups track each member.
+  /// The composer's emptiness the last time the chat was rebuilt for it.
+  bool _composerWasEmpty = true;
   bool _friendTyping = false;
   String _friendPresenceKind = 'typing'; // 'typing' | 'recording'
   Timer? _dmTypingTimer;
@@ -422,10 +424,14 @@ class _ChatPageState extends State<ChatPage>
   void _showDmTyping(String kind) {
     void apply() {
       if (!mounted) return;
-      setState(() {
-        _friendTyping = true;
-        _friendPresenceKind = kind;
-      });
+      // Still typing (each keystroke sends one): only the 5 s clock is
+      // renewed — the whole chat isn't rebuilt for every key they press.
+      if (!(_friendTyping && _friendPresenceKind == kind)) {
+        setState(() {
+          _friendTyping = true;
+          _friendPresenceKind = kind;
+        });
+      }
       _dmTypingTimer?.cancel();
       _dmTypingTimer = Timer(const Duration(seconds: 5), () {
         if (mounted) setState(() => _friendTyping = false);
@@ -1599,9 +1605,20 @@ class _ChatPageState extends State<ChatPage>
   // Manual reconnect (tap "Go Online" banner)
   Future<void> _reconnect() => _autoReconnect();
 
+  /// Polls skipped while the live connection is up (see [_poll]).
+  int _pollSkips = 0;
+
   Future<void> _poll() async {
     final uid = int.tryParse(_myId ?? '');
     if (uid == null) return;
+    // With the live connection up, messages and their ticks arrive on it:
+    // the safety fetch (60 messages, unpacked and merged on the drawing
+    // thread) runs every 10 s instead of every 2 s. Without it, every 2 s.
+    bool live = false;
+    try {
+      live = _ws.isConnected;
+    } catch (_) {} // not set up yet
+    if (live && (++_pollSkips % 5) != 0) return;
 
     // Always fetch without lastTimestamp so status changes (is_read, delivered)
     // on already-visible messages are captured every cycle — no manual refresh needed.
@@ -1902,7 +1919,12 @@ class _ChatPageState extends State<ChatPage>
             final avatar = (event['avatar'] ?? '').toString();
             void apply() {
               if (!mounted) return;
-              setState(() => _groupTypers[tid] = (avatar: avatar, kind: kind));
+              // Same person, same kind: just renew their 5 s clock.
+              final had = _groupTypers[tid];
+              if (had == null || had.avatar != avatar || had.kind != kind) {
+                setState(
+                    () => _groupTypers[tid] = (avatar: avatar, kind: kind));
+              }
               _groupTyperTimers[tid]?.cancel();
               _groupTyperTimers[tid] = Timer(const Duration(seconds: 5), () {
                 if (!mounted) return;
@@ -2388,8 +2410,17 @@ class _ChatPageState extends State<ChatPage>
     }
     if (!_applyingListEdit) _maybeContinueList();
     if (!_applyingListEdit) _maybeFractionReplace();
+    final mentionBefore = _mentionQuery;
     if (!_applyingListEdit && _isGroup) _updateMentionQuery();
-    setState(() {});
+    // The text field redraws itself as I type. The chat around it only
+    // needs to when what it shows changes: the box going empty / not empty
+    // (send ↔ mic, the rituals, the heart tray) or the @ picker's query.
+    // A rebuild of the whole chat on every key made typing heavy.
+    final empty = _ctrl.text.trim().isEmpty;
+    if (empty != _composerWasEmpty || _mentionQuery != mentionBefore) {
+      _composerWasEmpty = empty;
+      setState(() {});
+    }
     _markActivity();
     if (!_iTyping && !_isRecording) {
       _iTyping = true;

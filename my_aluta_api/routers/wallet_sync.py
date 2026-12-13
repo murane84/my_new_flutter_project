@@ -7,6 +7,8 @@ the account's devices sent them and when, and hands them to the account's
 other devices. It cannot read a single amount.
 
 POST /pochi/sync            {device, full, blob}  → {seq}
+                            (and a socket note {type: wallet_sync, device,
+                            seq} to the account, so its other devices pull)
 GET  /pochi/sync?after=N&device=D
                             the account's changes after N from its other
                             devices (oldest first, a page at a time)
@@ -27,6 +29,7 @@ from sqlalchemy.orm import Session
 from auth import get_current_user
 from database import get_db
 from models import User, WalletSyncEvent
+from websocket_manager import safe_notify_user
 
 router = APIRouter(prefix="/pochi", tags=["My Wallet Diary"])
 
@@ -93,6 +96,14 @@ def push(payload: SyncIn, db: Session = Depends(get_db),
             WalletSyncEvent.user_id == current_user.id,
             WalletSyncEvent.id <= cut).delete(synchronize_session=False)
     db.commit()
+    # The account's OTHER devices open right now take it in at once (the
+    # sending device knows itself by [device]; nothing of the diary is in
+    # this note — only that something changed).
+    try:
+        safe_notify_user(current_user.id, {"type": "wallet_sync",
+                                           "device": device, "seq": row.id})
+    except Exception:
+        pass
     return {"seq": row.id}
 
 

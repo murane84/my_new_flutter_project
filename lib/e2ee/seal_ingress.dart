@@ -276,7 +276,7 @@ class SealIngress {
       final list = await ChatCacheStore.read('chat_cache_${me}_g$cid');
       if (list == null) return fallback;
       for (final m in list) {
-        if (m is! Map || '${m['id']}' != mid || m['seal_state'] != null) {
+        if ('${m['id']}' != mid || m['seal_state'] != null) {
           continue;
         }
         final words = _withoutQuote('${m['content'] ?? ''}'.trim());

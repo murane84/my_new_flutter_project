@@ -168,16 +168,16 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Renderer: Impeller (back ON, Dec 2026, Flutter 3.44). It was
-             switched off in Aug 2026 after a Vulkan context-loss abort on Redmi /
-             Xiaomi HyperOS ("citrine"): "Check failed: back_texture. Context is
-             valid:0". Measured on that phone in Dec, Skia spent 17-20 ms drawing
-             each chat frame (over the 16 ms budget) and was being deprecated by
-             Flutter ("Impeller opt-out deprecated"). If that abort comes back,
-             set this to "false" again and report it to Flutter. -->
+        <!-- Renderer: Skia/OpenGL (Impeller OFF). Impeller was tried twice on
+             Redmi / Xiaomi HyperOS ("citrine"): Aug 2026 it hard-aborted
+             ("Check failed: back_texture. Context is valid:0", a Vulkan
+             context loss); Dec 2026 (1.0.40, Flutter 3.44) it stuck/janked
+             more than Skia on that phone. Keep Skia; make the screens cheaper
+             to draw instead (fewer forever-animations, own layers, smaller
+             images). Revisit only on a newer engine, measured on citrine. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="true" />
+            android:value="false" />
 
         <!-- FCM: the default channel a data/notification message is posted to if
              it doesn't name one. Matches the "Messages" channel created in

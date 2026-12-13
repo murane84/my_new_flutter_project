@@ -4983,7 +4983,8 @@ class _ChatPageState extends State<ChatPage>
     after.forEach((who, e) {
       if (who.toString() != _myId && before[who] != e) landed = e.toString();
     });
-    setState(() => msg['reactions'] = data['reactions']);
+    setState(() =>
+        msg['reactions'] = _reactionsIn(id, data['reactions'], msg['reactions']));
     final e = landed;
     if (e != null && mounted && ModalRoute.of(context)?.isCurrent != false) {
       // Centre of THIS chat panel (not the whole window on desktop).
@@ -5028,71 +5029,150 @@ class _ChatPageState extends State<ChatPage>
     }
   }
 
-  // Toggle my reaction on a message: optimistic local update, then persist and
-  // sync via the API (poll reconciles the peer's reactions).
-  Future<void> _addReaction(Map<String, dynamic> msg, String emoji) async {
-    final id = msg['id'];
-    if (id == null) return;
+  // ── My reactions: one queue per message ────────────────────────────────
+  //
+  // Taps show at once; the server is told in order, one request at a time,
+  // and always toward the LAST tap (three quick taps send at most what the
+  // last one wants, never a stale toggle). While my change is on its way,
+  // anything that arrives for that message (a live update, a fetch, my own
+  // earlier reply) keeps everyone else's reactions but never repaints mine,
+  // so my reaction can't flicker back and forth.
+
+  /// Message id → the reaction I want there (null = none), while queued.
+  final Map<String, String?> _reactWant = {};
+
+  /// Message id → the reactions JSON as the server last confirmed it.
+  final Map<String, String?> _reactBase = {};
+
+  /// Message id → the newest reactions JSON seen (reply, live or fetch).
+  final Map<String, String?> _reactLatest = {};
+
+  /// Whether my reaction on [id] is still on its way (keep mine as shown).
+  bool _reactBusy(String id) => _reactWant.containsKey(id);
+
+  /// [server] (others' reactions) with mine as this phone shows it.
+  String? _withMyReaction(Object? server, Object? shown) {
+    final me = _myId;
+    final out = Map<String, String>.from(SealReacts.raw(server));
+    if (me == null) return out.isEmpty ? null : jsonEncode(out);
+    out.remove(me);
+    final mine = SealReacts.raw(shown)[me];
+    if (mine != null) out[me] = mine;
+    return out.isEmpty ? null : jsonEncode(out);
+  }
+
+  /// Incoming reactions for [id] from anywhere: while my change is queued,
+  /// keep mine as shown. Otherwise the server's as is.
+  Object? _reactionsIn(String id, Object? incoming, Object? shown) {
+    if (!_reactBusy(id)) return incoming;
+    _reactLatest[id] = incoming?.toString();
+    return _withMyReaction(incoming, shown);
+  }
+
+  Map<String, dynamic>? _msgById(String id) {
+    for (final m in _messages) {
+      if (m['id']?.toString() == id) return m;
+    }
+    return null;
+  }
+
+  // Toggle my reaction on a message: shown at once, then sent in order.
+  Future<void> _addReaction(Map<String, dynamic> tapped, String emoji) async {
+    final id = tapped['id']?.toString();
     final myId = _myId;
+    if (id == null || myId == null) return;
+    // Not sent yet itself: nothing to react to on the server.
+    if (tapped['__pending'] == true) return;
+    // (a fetch may have swapped the bubble's map since the menu opened)
+    final msg = _msgById(id) ?? tapped;
+    final shown = _reactionMap(msg)[myId];
+    final want = shown == emoji ? null : emoji;
     // Adding a reaction → its fountain (hearts: the full heart show; other
     // emojis: a lighter burst of that emoji). Removing → nothing.
-    final had = myId != null && _reactionMap(msg)[myId] == emoji;
-    // Taking mine back: the server matches the value it holds (a sealed
-    // reaction is a fresh lock each time).
-    final mineRaw = myId == null ? null : SealReacts.raw(msg['reactions'])[myId];
-    final reactionsBefore = msg['reactions'];
-    if (!had) {
+    if (want != null) {
       HeartBurst.react(context, emoji);
       _countReaction(emoji);
     }
+    final first = !_reactBusy(id);
+    if (first) {
+      _reactBase[id] = msg['reactions']?.toString();
+      _reactLatest[id] = _reactBase[id];
+    }
+    _reactWant[id] = want;
     setState(() {
-      Map<String, dynamic> map = {};
-      try {
-        final raw = msg['reactions'];
-        if (raw is String && raw.isNotEmpty) {
-          map = Map<String, dynamic>.from(jsonDecode(raw));
-        }
-      } catch (_) {}
-      if (myId != null) {
-        if (had) {
-          map.remove(myId);
-        } else {
-          map[myId] = emoji;
-        }
+      final map = Map<String, String>.from(SealReacts.raw(msg['reactions']));
+      if (want == null) {
+        map.remove(myId);
+      } else {
+        map[myId] = emoji;
       }
       msg['reactions'] = map.isEmpty ? null : jsonEncode(map);
     });
-    try {
-      final mid = id is int ? id : int.parse(id.toString());
-      var value = had ? (mineRaw ?? emoji) : await _reactionValue(emoji);
-      String? updated;
-      for (var attempt = 0; attempt < 2; attempt++) {
-        if (value == null) {
-          if (mounted) {
-            setState(() => msg['reactions'] = reactionsBefore);
-            showToast(context, 'Couldn’t react right now — try again',
-                type: ToastType.error);
+    if (first) await _sendReactions(id);
+  }
+
+  /// Sends my reaction on [id] until the server matches the last tap.
+  Future<void> _sendReactions(String id) async {
+    final me = _myId;
+    final mid = int.tryParse(id);
+    if (me == null || mid == null) {
+      _reactWant.remove(id);
+      return;
+    }
+    var failed = false;
+    for (var guard = 0; guard < 6; guard++) {
+      final want = _reactWant[id];
+      final base = _reactBase[id];
+      final heldRaw = SealReacts.raw(base)[me];
+      if (heldRaw != null && SealScope.isSealed(heldRaw)) {
+        await SealReacts.openAll(base);
+      }
+      final held = SealReacts.opened(base)[me];
+      if (want == held) break; // the server already shows the last tap
+      try {
+        // Taking mine back: the server matches the value it holds (a
+        // sealed reaction is a fresh lock each time).
+        var value = want == null ? heldRaw : await _reactionValue(want);
+        String? updated;
+        for (var attempt = 0; attempt < 2; attempt++) {
+          if (value == null) throw StateError('no value');
+          try {
+            updated = await ApiService().reactToMessage(mid, value);
+            break;
+          } on KeyMovedOn {
+            // 🔒 The group's members changed since this phone looked: seal
+            // it for them as they are now, once.
+            final cid = widget.conversationId;
+            if (attempt > 0 || want == null || !_isGroup || cid == null) {
+              rethrow;
+            }
+            ApiService.forgetGroupMembers(cid);
+            SealSpace.instance.forgetScope(SealScope.group(cid));
+            value = await _reactionValue(want);
           }
-          return;
         }
-        try {
-          updated = await ApiService().reactToMessage(mid, value);
-          break;
-        } on KeyMovedOn {
-          // 🔒 The group's members changed since this phone looked: seal
-          // it for them as they are now, once.
-          final cid = widget.conversationId;
-          if (attempt > 0 || had || !_isGroup || cid == null) rethrow;
-          ApiService.forgetGroupMembers(cid);
-          SealSpace.instance.forgetScope(SealScope.group(cid));
-          value = await _reactionValue(emoji);
-        }
+        _reactBase[id] = updated;
+        _reactLatest[id] = updated;
+      } catch (_) {
+        failed = true;
+        break;
       }
-      if (mounted && updated != null) {
-        setState(() => msg['reactions'] = updated);
-      }
-    } catch (_) {
-      // Poll will reconcile the true server state.
+      if (!mounted) break;
+    }
+    // Settle: the server's newest reactions, mine as it confirmed them.
+    final base = _reactBase[id];
+    final latest = _reactLatest[id];
+    _reactWant.remove(id);
+    _reactBase.remove(id);
+    _reactLatest.remove(id);
+    if (!mounted) return;
+    final msg = _msgById(id);
+    if (msg != null) {
+      setState(() => msg['reactions'] = _withMyReaction(latest, base));
+    }
+    if (failed) {
+      showToast(context, 'Couldn’t react right now — try again',
+          type: ToastType.error);
     }
   }
 

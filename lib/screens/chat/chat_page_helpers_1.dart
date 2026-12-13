@@ -1061,7 +1061,8 @@ extension _ChatPageHelpers1 on _ChatPageState {
         ex['delivered'] = m['delivered'];
         ex['is_read'] = m['is_read'];
         ex['edited'] = m['edited'];
-        ex['reactions'] = m['reactions'];
+        // (my own reaction stays as shown while it's still on its way)
+        ex['reactions'] = _reactionsIn(id, m['reactions'], ex['reactions']);
         ex['pinned_until'] = m['pinned_until'];
         // 🔒 Sealed text: `content` below is already unlocked (SealIngress).
         ex['e2ee'] = m['e2ee'];

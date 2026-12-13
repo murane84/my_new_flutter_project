@@ -103,7 +103,7 @@ mixin _OnClock<T extends StatefulWidget> on State<T> {
 
   void _resync() {
     final want = running &&
-        TickerMode.of(context) &&
+        TickerMode.valuesOf(context).enabled &&
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (want == _on) return;
     _on = want;

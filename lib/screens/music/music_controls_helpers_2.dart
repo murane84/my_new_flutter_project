@@ -34,15 +34,22 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
       if (path != null && h != null) {
         unawaited(h.setArtBytes(path, id, bytes));
       }
-      final palette = await PaletteGenerator.fromImageProvider(
-        MemoryImage(bytes),
-        size: const Size(120, 120),
-        maximumColorCount: 8,
-      );
-      final picked = palette.vibrantColor?.color ??
-          palette.lightVibrantColor?.color ??
-          palette.dominantColor?.color;
-      if (picked == null) return;
+      // Each cover's colour is worked out once (the work runs on the
+      // drawing thread): a song played again takes it from memory.
+      final memoKey = 'file:$id';
+      var picked = _coverColourMemo[memoKey];
+      if (picked == null) {
+        final palette = await PaletteGenerator.fromImageProvider(
+          MemoryImage(bytes),
+          size: const Size(64, 64),
+          maximumColorCount: 8,
+        );
+        picked = palette.vibrantColor?.color ??
+            palette.lightVibrantColor?.color ??
+            palette.dominantColor?.color;
+        if (picked == null) return;
+        _rememberCoverColour(memoKey, picked);
+      }
       final accent = _makeUsableAccent(picked);
       if (!mounted) return;
       _artAccentForId = id;
@@ -92,14 +99,19 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
     // The lock screen / notification shows the online cover too.
     audioHandler?.setArt(path, Uri.parse(url));
     try {
-      final palette = await PaletteGenerator.fromImageProvider(
-        CachedNetworkImageProvider(url, maxWidth: 160),
-        size: const Size(120, 120),
-        maximumColorCount: 8,
-      );
-      final picked = palette.vibrantColor?.color ??
-          palette.lightVibrantColor?.color ??
-          palette.dominantColor?.color;
+      final memoKey = 'url:$url';
+      var picked = _coverColourMemo[memoKey];
+      if (picked == null) {
+        final palette = await PaletteGenerator.fromImageProvider(
+          CachedNetworkImageProvider(url, maxWidth: 96),
+          size: const Size(64, 64),
+          maximumColorCount: 8,
+        );
+        picked = palette.vibrantColor?.color ??
+            palette.lightVibrantColor?.color ??
+            palette.dominantColor?.color;
+        if (picked != null) _rememberCoverColour(memoKey, picked);
+      }
       if (picked == null || !mounted) return;
       if (_currentIndex < 0 ||
           _currentIndex >= _playlist.length ||
@@ -2102,4 +2114,14 @@ class _FusionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FusionPainter o) => o.accent != accent || o.dark != dark;
+}
+
+/// Each song cover's colour, worked out once per run (the latest 200).
+final Map<String, Color> _coverColourMemo = <String, Color>{};
+
+void _rememberCoverColour(String key, Color c) {
+  _coverColourMemo[key] = c;
+  while (_coverColourMemo.length > 200) {
+    _coverColourMemo.remove(_coverColourMemo.keys.first);
+  }
 }

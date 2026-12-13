@@ -787,14 +787,15 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
       onLongPress: mine ? () => _confirmDeleteMoment(id) : null,
       // Right-click on desktop opens the same delete, matching comments.
       onSecondaryTap: mine ? () => _confirmDeleteMoment(id) : null,
-      // Jumped to from elsewhere → the card breathes once. The circling
-      // hearts come only once the bond is accepted (like the partner's row).
+      // Jumped to from elsewhere → its accent line draws round the card once
+      // with a little bounce (like the Circle row I come back to): nothing
+      // washes over the moment, no hearts circling.
       child: Padding(
         padding: const EdgeInsets.only(bottom: 11),
         child: BreathGlow(
         active: hot,
         radius: 20,
-        hearts: (_space['status'] ?? 'active').toString() == 'active',
+        line: true,
         color: Color.lerp(_accent, BreathGlow.rose, 0.4)!,
         child: AnimatedContainer(
         duration: Motion.emphasized,

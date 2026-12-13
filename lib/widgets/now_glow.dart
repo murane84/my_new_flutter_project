@@ -149,9 +149,9 @@ class _NowGlowState extends State<NowGlow> with SingleTickerProviderStateMixin {
 /// The calm "here it is" for anything that isn't the ⌖ button itself: the
 /// row you came back from, a moment you jumped to in Our Space. When
 /// [active] turns on (or [pulse] changes while it is on) the child breathes
-/// ONCE with [kCalmBreath]: a soft wash, rim and halo, and a hair of lift.
-/// With [hearts] (bonded partner only) three small hearts also circle the
-/// rim once. Reduce-motion keeps the glow but drops the lift and hearts.
+/// ONCE with [kCalmBreath]: a soft wash, rim and halo, and a hair of lift —
+/// or with [line], just the accent line with a little bounce. Reduce-motion
+/// keeps the glow / line but drops the lift and bounce.
 /// Costs nothing while idle.
 class BreathGlow extends StatefulWidget {
   const BreathGlow({
@@ -161,7 +161,6 @@ class BreathGlow extends StatefulWidget {
     required this.child,
     this.pulse = 0,
     this.radius = 18,
-    this.hearts = false,
     this.line = false,
   });
 
@@ -169,7 +168,6 @@ class BreathGlow extends StatefulWidget {
   final int pulse;
   final Color color;
   final double radius;
-  final bool hearts;
 
   /// Just the accent line drawn round the card with a little bounce: no
   /// wash inside (it covered the names for that instant), no halo, no
@@ -188,11 +186,8 @@ class _BreathGlowState extends State<BreathGlow>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this);
 
-  // The hearts need a little longer to go round, so with them the single
-  // breath is stretched to match. It is still one swell.
   void _play() {
-    _c.duration =
-        widget.hearts ? const Duration(milliseconds: 1600) : kCalmBreath;
+    _c.duration = kCalmBreath;
     _c.forward(from: 0);
   }
 
@@ -259,77 +254,11 @@ class _BreathGlowState extends State<BreathGlow>
         );
         return Transform.scale(
           scale: still ? 1 : 1 + 0.012 * i,
-          child: !widget.hearts || still
-              ? glow
-              : Stack(clipBehavior: Clip.none, children: [
-                  glow,
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _RimHeartsPainter(t: t, radius: widget.radius),
-                      ),
-                    ),
-                  ),
-                ]),
+          child: glow,
         );
       },
     );
   }
-}
-
-/// Three small hearts going once round a rounded box's rim, evenly spaced,
-/// fading in as they set off and out as they finish.
-class _RimHeartsPainter extends CustomPainter {
-  _RimHeartsPainter({required this.t, required this.radius});
-
-  final double t;
-  final double radius;
-
-  static const _colors = [BreathGlow.rose, BreathGlow.gold, BreathGlow.rose];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(0.6), Radius.circular(radius)));
-    final fade = (t < 0.15
-            ? t / 0.15
-            : t > 0.8
-                ? (1 - t) / 0.2
-                : 1.0)
-        .clamp(0.0, 1.0);
-    final travel = Curves.easeInOutSine.transform(t);
-    const n = 3;
-    for (final m in path.computeMetrics()) {
-      final len = m.length;
-      for (var k = 0; k < n; k++) {
-        final at = m.getTangentForOffset((travel * len + k * len / n) % len)
-            ?.position;
-        if (at == null) continue;
-        final col = _colors[k];
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '\u2665',
-            style: TextStyle(
-              fontSize: 10,
-              height: 1,
-              color: col.withValues(alpha: 0.95 * fade),
-              shadows: [
-                Shadow(color: col.withValues(alpha: 0.6 * fade), blurRadius: Depth.sm),
-              ],
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
-        tp.dispose();
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RimHeartsPainter o) => o.t != t || o.radius != radius;
 }
 
 /// ⌖ Find the playing song — ONE routine for every song list (player

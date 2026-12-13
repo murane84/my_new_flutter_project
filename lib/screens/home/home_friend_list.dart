@@ -1361,11 +1361,13 @@ extension _HomeFriendListView on HomePageState {
     ]);
     return KeyedSubtree(
       key: key,
-      // Breathes once (white) when they start — noticed, nothing jumps.
+      // When they start: a white line round it with a little bounce, once —
+      // noticed, nothing washes over it.
       child: BreathGlow(
         active: playing,
         color: Colors.white,
         radius: 11,
+        line: true,
         child: row,
       ),
     );

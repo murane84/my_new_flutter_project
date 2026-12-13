@@ -88,6 +88,7 @@ class _GifPickerState extends State<GifPicker> {
   bool _error = false;
   String? _errorDetail;
   bool _stickers = false;    // false = GIFs, true = Stickers
+  bool _gridMoving = false; // the grid scrolling: GIFs hold still
   String _query = '';
   int _offset = 0;
   bool _hasMore = true;
@@ -244,10 +245,15 @@ class _GifPickerState extends State<GifPicker> {
         final images = g['images'] as Map<String, dynamic>?;
         if (images == null) continue;
         final small = images['fixed_width_small'] as Map<String, dynamic>?;
-        final preview =
-            (small?['url'] ?? images['fixed_width']?['url']) as String?;
-        final full = (images['downsized_medium']?['url'] ??
-            images['downsized']?['url'] ??
+        // The grid's copy as WebP when GIPHY has it: a fraction of the GIF's
+        // size, so tiles arrive and decode faster.
+        final preview = (small?['webp'] ??
+            small?['url'] ??
+            images['fixed_width']?['url']) as String?;
+        // The copy sent: GIPHY's "downsized" (≤ 2 MB) before the medium one
+        // (≤ 5 MB) — sharp in a bubble, much lighter for both phones.
+        final full = (images['downsized']?['url'] ??
+            images['downsized_medium']?['url'] ??
             images['original']?['url']) as String?;
         if (preview == null || full == null) continue;
         double ar = 1.0;
@@ -456,7 +462,7 @@ class _GifPickerState extends State<GifPicker> {
                 onTap: () => _pick(g),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(Radii.md),
-                  child: CachedNetworkImage(
+                  child: RepaintBoundary(child: CachedNetworkImage(
                     imageUrl: g.previewUrl,
                     width: 62,
                     height: 62,
@@ -467,7 +473,7 @@ class _GifPickerState extends State<GifPicker> {
                         width: 62,
                         height: 62,
                         color: scheme.surfaceContainerHighest),
-                  ),
+                  )),
                 ),
               );
             },
@@ -524,7 +530,20 @@ class _GifPickerState extends State<GifPicker> {
     // instead of being cropped to a square. Dense, responsive columns.
     return Stack(
       children: [
-        MasonryGridView.extent(
+        // While the grid scrolls its GIFs hold still (TickerMode), so the
+        // scrolling stays smooth; they move again as soon as it rests.
+        NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && !_gridMoving) {
+              setState(() => _gridMoving = true);
+            } else if (n is ScrollEndNotification && _gridMoving) {
+              setState(() => _gridMoving = false);
+            }
+            return false;
+          },
+          child: TickerMode(
+            enabled: !_gridMoving,
+            child: MasonryGridView.extent(
           controller: _scrollCtrl,
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           maxCrossAxisExtent: _stickers ? 92 : 128,
@@ -533,7 +552,8 @@ class _GifPickerState extends State<GifPicker> {
           itemCount: _gifs.length,
           itemBuilder: (_, i) {
             final gif = _gifs[i];
-            return GestureDetector(
+            // Each tile on its own layer: a GIF's frame redraws just it.
+            return RepaintBoundary(child: GestureDetector(
               onTap: () => _pick(gif),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(Radii.md),
@@ -554,9 +574,9 @@ class _GifPickerState extends State<GifPicker> {
                   ),
                 ),
               ),
-            );
+            ));
           },
-        ),
+        ))),
         // Pagination spinner pinned at the bottom while loading more.
         if (_loadingMore)
           Positioned(

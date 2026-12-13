@@ -934,7 +934,14 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                               // controls column glides over (and back). Only
                               // windows too narrow for split + queue use the
                               // centred column.
-                              child: lc.maxWidth >= 1260
+                              // (From 1000, not 1260: at 125–150 % Windows
+                              // scaling a full-size window is ~1230 wide and
+                              // got the narrow phone column with a tiny
+                              // record. With the queue beside it the split
+                              // needs the old 1260 — under that, the queue
+                              // opening switches to the column first, so
+                              // the controls never get squeezed.)
+                              child: lc.maxWidth >= (showPanel ? 1260 : 1000)
                                   ? Center(
                                       child: ConstrainedBox(
                                         constraints: const BoxConstraints(

@@ -1608,17 +1608,28 @@ class _ChatPageState extends State<ChatPage>
   /// Polls skipped while the live connection is up (see [_poll]).
   int _pollSkips = 0;
 
+  /// Whether the live connection was up at the last poll tick.
+  bool _wasLive = false;
+
   Future<void> _poll() async {
     final uid = int.tryParse(_myId ?? '');
     if (uid == null) return;
-    // With the live connection up, messages and their ticks arrive on it:
-    // the safety fetch (60 messages, unpacked and merged on the drawing
-    // thread) runs every 10 s instead of every 2 s. Without it, every 2 s.
+    // With the live connection up, everything arrives on it (messages,
+    // ticks, edits, deletions, pins, reactions, polls — also what I do on
+    // my other devices), so the safety fetch runs once a minute. Right
+    // after the connection comes back it runs at once, to catch what was
+    // missed while it was down. Without the connection, every 2 s.
     bool live = false;
     try {
       live = _ws.isConnected;
     } catch (_) {} // not set up yet
-    if (live && (++_pollSkips % 5) != 0) return;
+    final cameBack = live && !_wasLive;
+    _wasLive = live;
+    if (cameBack) {
+      _pollSkips = 0;
+    } else if (live && (++_pollSkips % 30) != 0) {
+      return;
+    }
 
     // Always fetch without lastTimestamp so status changes (is_read, delivered)
     // on already-visible messages are captured every cycle — no manual refresh needed.
@@ -1698,6 +1709,16 @@ class _ChatPageState extends State<ChatPage>
     super.setState(fn);
   }
 
+  /// A message map belongs to this open chat (the socket carries every
+  /// conversation's events).
+  bool _inThisThread(Map<String, dynamic> msg) {
+    if (_isGroup) return msg['conversation_id']?.toString() == _cid.toString();
+    final s = msg['sender_id']?.toString();
+    final r = msg['receiver_id']?.toString();
+    final f = widget.friendId.toString();
+    return (s == f && r == _myId) || (s == _myId && r == f);
+  }
+
   void _handleWsEvent(Map<String, dynamic> event) {
     final type = event['type'];
     if (!mounted) return;
@@ -1723,7 +1744,7 @@ class _ChatPageState extends State<ChatPage>
     }
     if (type == 'held_released') {
       // A morning message went out: drop it from the strip and pull the real
-      // bubble in (the chat doesn't consume message_sent).
+      // bubble in (its message_sent may land first; ids keep it single).
       final rid = (event['data'] as Map?)?['receiver_id']?.toString();
       if (!_isGroup && rid == widget.friendId.toString()) {
         _loadHeld();
@@ -1798,6 +1819,37 @@ class _ChatPageState extends State<ChatPage>
               });
             }
           }
+        }
+      }
+    } else if (type == 'message_edited') {
+      // A message was edited (by them, or by me on another device): take the
+      // new words through the same rules as a fetch (a sealed copy this
+      // phone can't open never replaces words it already shows).
+      final msg = (event['data'] as Map?)?.cast<String, dynamic>();
+      if (msg != null && _inThisThread(msg)) {
+        final id = msg['id'].toString();
+        if (_messages.any((m) => m['id'].toString() == id)) {
+          final merged = _merge(_messages, [msg]);
+          if (!_listEq(_messages, merged)) {
+            setState(() => _messages = merged);
+            _saveMessagesCache();
+          }
+        }
+      }
+    } else if (type == 'message_sent') {
+      // Something I sent from ANOTHER device (phone ↔ computer). On the
+      // device that sent it, its own send is still in flight (a pending
+      // bubble) and lands with the reply — skip, so it never shows twice.
+      final msg = (event['data'] as Map?)?.cast<String, dynamic>();
+      if (msg != null &&
+          _inThisThread(msg) &&
+          !_messages.any((m) =>
+              m['__pending'] == true && m['status'] != 'failed')) {
+        final id = msg['id'].toString();
+        if (!_messages.any((m) => m['id'].toString() == id)) {
+          setState(() => _messages.insert(0, msg));
+          _saveMessagesCache();
+          if (_isAtBottom) _scrollToBottom();
         }
       }
     } else if (type == 'message_delivered') {

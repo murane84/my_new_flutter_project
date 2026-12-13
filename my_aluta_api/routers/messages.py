@@ -91,9 +91,11 @@ def _access_ids(db, msg) -> list:
     return ids
 
 
-def _fanout_others(db, msg, me: int, event: dict):
+def _fanout_others(db, msg, me: int, event: dict, include_self: bool = False):
     """Notify everyone who can see the message except the actor (works for both
-    DMs — the other party — and groups — every other member)."""
+    DMs — the other party — and groups — every other member). With
+    include_self the actor's own sockets get it too, so their OTHER devices
+    (phone + computer) follow at once instead of waiting for a fetch."""
     data = event.get("data")
     # 🔒 A sealed group message (edited, pinned…): an older Aluta's sockets
     # get the "update Aluta" note, never the lock's code.
@@ -102,7 +104,7 @@ def _fanout_others(db, msg, me: int, event: dict):
     ids = _access_ids(db, msg)
     old = e2ee_msgs.old_readers(db, ids) if sealed else set()
     for uid in ids:
-        if uid != me:
+        if uid != me or include_self:
             # A group heart meant for someone else goes out locked.
             ev = ({**event, "data": hearts.redact(data, uid)}
                   if isinstance(data, dict) else event)
@@ -637,7 +639,7 @@ def delete_single_message(message_id: int, delete_for_all: bool = Query(False), 
                 "message_id": message_id,
                 "deleted_for_all": True
             }
-        })
+        }, include_self=True)
     else:
         if current_user.id == message.sender_id:
             message.visible_to_sender = False
@@ -697,7 +699,7 @@ def react_to_message(
     _fanout_others(db, message, current_user.id, {
         "type": "message_reaction",
         "data": {"message_id": message_id, "reactions": message.reactions},
-    })
+    }, include_self=True)
 
     # Tell the AUTHOR someone reacted (WhatsApp-style) — only when a reaction
     # is added (not removed), never for reacting to your own message, and not
@@ -779,7 +781,8 @@ def pin_message(
     validated = schemas.MessageWithSender.model_validate(message)
     serialized = serialize_message(validated)
     _fanout_others(db, message, current_user.id,
-                   {"type": "message_pinned", "data": serialized})
+                   {"type": "message_pinned", "data": serialized},
+                   include_self=True)
     return validated
 
 
@@ -803,7 +806,7 @@ def unpin_message(
     _fanout_others(db, message, current_user.id, {
         "type": "message_unpinned",
         "data": {"message_id": message_id},
-    })
+    }, include_self=True)
     return schemas.MessageWithSender.model_validate(message)
 
 
@@ -866,7 +869,8 @@ def edit_message(
     validated = schemas.MessageWithSender.model_validate(message)
     serialized = serialize_message(validated)
     _fanout_others(db, message, current_user.id,
-                   {"type": "message_edited", "data": serialized})
+                   {"type": "message_edited", "data": serialized},
+                   include_self=True)
     return validated
 
 # ❤️ SECRET HEARTS — opened receipt, timed unseal, love-letter shelf (hearts.py)

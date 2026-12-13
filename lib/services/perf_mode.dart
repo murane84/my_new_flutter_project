@@ -30,7 +30,9 @@ class PerfMode {
   /// measuring this run.
   static void start() {
     light.value = prefsNow?.getBool(_k) ?? false;
-    if (_watching || kIsWeb) return;
+    // Debug builds are slow by nature: measuring them would wrongly turn
+    // the lighter Ozily on.
+    if (_watching || kIsWeb || kDebugMode) return;
     _watching = true;
     var seen = 0, slow = 0, skip = 120; // skip the opening's own frames
     late final TimingsCallback cb;

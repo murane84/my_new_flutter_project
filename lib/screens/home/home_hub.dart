@@ -58,6 +58,7 @@ extension _HomeHub on HomePageState {
                 icon: Icons.favorite_rounded,
                 onChanged: _filterSpaces,
                 onClose: _closeHarmonySearch,
+                alwaysOn: _phoneHeader || _deskSplit,
               )),
           const SizedBox(height: 2),
           Expanded(

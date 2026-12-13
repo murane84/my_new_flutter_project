@@ -12,6 +12,10 @@ part of '../home_page.dart';
 // A private extension on HomePageState (a library part): it never calls
 // setState itself; the state changes go through HomePageState's methods.
 
+/// The section title pill's one width (fits "Wallet Diary" with its icon
+/// and ▾), so it never resizes between sections.
+const double _kTitleChipWidth = 148;
+
 const Map<String, String> _kSecLabel = {
   'harmony': 'Harmony',
   'circle': 'Circle',
@@ -115,17 +119,13 @@ extension _HomeBar on HomePageState {
                   duration: Motion.standard,
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
-                  // The title fades up and away; the note fades in from
-                  // just below — and back the same way.
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.35),
-                        end: Offset.zero,
-                      ).animate(anim),
-                      child: child,
-                    ),
+                  // Notes and the title trade places the same way as
+                  // sections: in from above, out downward.
+                  transitionBuilder: (child, anim) => _titleSwap(child, anim,
+                      child.key == (lent?.key ?? const ValueKey('title'))),
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerRight,
+                    children: [...previous, ?current],
                   ),
                   child: lent ??
                       KeyedSubtree(
@@ -142,20 +142,45 @@ extension _HomeBar on HomePageState {
     );
   }
 
+  /// How a title (or a note) changes places: the new one fades in from
+  /// just above; the old one fades out downward, shrinking a little — it
+  /// goes "in". One plain curve each way (never an overshooting one fed
+  /// into another: that froze the hub once).
+  Widget _titleSwap(Widget child, Animation<double> anim, bool incoming) {
+    if (incoming) {
+      return FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: Tween<Offset>(
+                  begin: const Offset(0, -0.55), end: Offset.zero)
+              .animate(anim),
+          child: child,
+        ),
+      );
+    }
+    // Leaving: anim runs 1 → 0.
+    return FadeTransition(
+      opacity: anim,
+      child: SlideTransition(
+        position: Tween<Offset>(
+                begin: const Offset(0, 0.45), end: Offset.zero)
+            .animate(anim),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.86, end: 1).animate(anim),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   /// A note in the title's space (the network, a short "Copied").
   Widget _barNote(ColorScheme scheme, String label,
       {IconData? icon, Color? color, bool spin = false}) {
     final ink = color ?? scheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-      decoration: BoxDecoration(
-        color: (color ?? scheme.onSurface)
-            .withValues(alpha: color != null ? 0.14 : 0.05),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: (color ?? scheme.onSurface)
-                .withValues(alpha: color != null ? 0.4 : 0.08)),
-      ),
+    // Notes stand free in the title's spot, at their own size: the pill
+    // belongs to the section titles alone (it's the button for the cards).
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -188,22 +213,9 @@ extension _HomeBar on HomePageState {
       body = AnimatedSwitcher(
         duration: Motion.standard,
         switchInCurve: Curves.easeOutCubic,
-        // The old title leaves the way the bar went; the new one arrives
-        // from the other side.
-        transitionBuilder: (child, anim) {
-          final incoming = child.key == ValueKey('sec-$_friendLayer');
-          final from = (_layerForward ? 1.0 : -1.0) * (incoming ? 1 : -1);
-          return FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: Offset(0.6 * from, 0),
-                end: Offset.zero,
-              ).animate(anim),
-              child: child,
-            ),
-          );
-        },
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) => _titleSwap(
+            child, anim, child.key == ValueKey('sec-$_friendLayer')),
         child: KeyedSubtree(
           key: ValueKey('sec-$_friendLayer'),
           child: _titleChip(scheme, _friendLayer),
@@ -259,6 +271,10 @@ extension _HomeBar on HomePageState {
   Widget _titleChip(ColorScheme scheme, String layer) {
     final ink = scheme.onSurfaceVariant;
     return Container(
+      // One size for every section (wide enough for "Wallet Diary"), so
+      // switching from a short name to a long one never jumps.
+      width: _kTitleChipWidth,
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       decoration: BoxDecoration(
         color: scheme.onSurface.withValues(alpha: 0.05),
@@ -674,17 +690,15 @@ extension _HomeBar on HomePageState {
           busyLabel != null &&
           appBusy.major.value > 0;
       final hint = hintText ?? (busy ? busyLabel : null);
+      final current = hint != null
+          ? ValueKey('hint-$hint')
+          : ValueKey('desk-$_friendLayer');
       return AnimatedSwitcher(
         duration: Motion.standard,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: SlideTransition(
-            position: Tween<Offset>(
-                    begin: const Offset(0, 0.35), end: Offset.zero)
-                .animate(anim),
-            child: child,
-          ),
-        ),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) =>
+            _titleSwap(child, anim, child.key == current),
         child: hint != null
             ? KeyedSubtree(
                 key: ValueKey('hint-$hint'),
@@ -727,6 +741,8 @@ extension _HomeBar on HomePageState {
     if (!pair) return _titleChip(scheme, _friendLayer);
     final ink = scheme.onSurfaceVariant;
     return Container(
+      width: _kTitleChipWidth,
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       decoration: BoxDecoration(
         color: scheme.onSurface.withValues(alpha: 0.05),

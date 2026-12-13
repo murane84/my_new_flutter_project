@@ -718,22 +718,40 @@ extension _HomeFriendListView on HomePageState {
       required String hint,
       required IconData icon,
       required ValueChanged<String> onChanged,
-      required VoidCallback onClose}) {
+      required VoidCallback onClose,
+      bool alwaysOn = false}) {
     final isDark = scheme.brightness == Brightness.dark;
+    // A box that's always on screen rests quietly (no accent ring, no ✕)
+    // until it's tapped or holds words; ✕ then clears the words.
+    return ListenableBuilder(
+      listenable: Listenable.merge([focus, controller]),
+      builder: (context, _) {
+    final typed = controller.text.isNotEmpty;
+    final awake = focus.hasFocus || typed;
+    final quiet = alwaysOn && !awake;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: focus.requestFocus,
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: Motion.quick,
+        curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Radii.xl),
-          color: isDark
-              ? scheme.surfaceContainerHigh
-              : scheme.surfaceContainerHighest,
-          border: Border.all(color: scheme.primary.withValues(alpha: 0.55)),
+          color: quiet
+              ? scheme.onSurface.withValues(alpha: isDark ? 0.06 : 0.04)
+              : (isDark
+                  ? scheme.surfaceContainerHigh
+                  : scheme.surfaceContainerHighest),
+          border: Border.all(
+              color: quiet
+                  ? scheme.onSurface.withValues(alpha: 0.08)
+                  : scheme.primary.withValues(alpha: 0.55)),
         ),
         child: Row(children: [
           const SizedBox(width: 12),
-          Icon(icon, size: 17, color: accentInk(scheme)),
+          Icon(icon,
+              size: 17,
+              color: quiet ? scheme.onSurfaceVariant : accentInk(scheme)),
           const SizedBox(width: 8),
           Expanded(
             child: CallbackShortcuts(
@@ -765,15 +783,26 @@ extension _HomeFriendListView on HomePageState {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Close search',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded,
-                size: 18, color: scheme.onSurfaceVariant),
-            onPressed: onClose,
-          ),
+          if (!alwaysOn || typed)
+            IconButton(
+              tooltip: alwaysOn ? 'Clear' : 'Close search',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.close_rounded,
+                  size: 18, color: scheme.onSurfaceVariant),
+              onPressed: alwaysOn
+                  ? () {
+                      controller.clear();
+                      onChanged('');
+                    }
+                  : onClose,
+            )
+          else
+            // Keeps the box's height steady without the ✕.
+            const SizedBox(width: 12, height: 40),
         ]),
       ),
+    );
+      },
     );
   }
 

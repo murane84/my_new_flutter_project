@@ -5393,14 +5393,18 @@ class ApiService {
     await SealIngress.forget([messageId]); // 🔒 its unlocked text too
   }
 
-  // REACT TO MESSAGE — toggle the current user's emoji on a message.
-  // Returns the new reactions JSON string ({"<uid>":"<emoji>"}) or null.
-  Future<String?> reactToMessage(int messageId, String emoji) async {
+  // REACT TO MESSAGE — put my reaction ([remove] false) or take mine off
+  // ([remove] true), whatever the server holds: never a toggle that a
+  // stale view could misread. Returns the new reactions JSON string
+  // ({"<uid>":"<emoji>"}) or null.
+  Future<String?> reactToMessage(int messageId, String emoji,
+      {bool remove = false}) async {
     final token = await getToken();
     final response = await http.post(
       Uri.parse(
         '${await _baseUrl}/messages/$messageId/react'
-        '?emoji=${Uri.encodeQueryComponent(emoji)}',
+        '?emoji=${Uri.encodeQueryComponent(emoji)}'
+        '&mode=${remove ? 'remove' : 'set'}',
       ),
       headers: _authHeaders(token ?? ''),
     );

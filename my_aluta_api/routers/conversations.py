@@ -19,6 +19,7 @@ import schemas
 from database import get_db
 from models import User, Conversation, ConversationMember, Message
 from .users import get_current_user
+from .messages import sent_from
 from websocket_manager import safe_notify_user, safe_broadcast_users
 from push import send_push_to_user
 import hearts
@@ -321,6 +322,7 @@ def send_message(
     cid: int,
     payload: schemas.GroupMessageCreate,
     background: BackgroundTasks,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -373,7 +375,7 @@ def send_message(
             db.rollback()
         validated = schemas.MessageWithSender.model_validate(msg)
         safe_notify_user(current_user.id,
-                         {"type": "message_sent", "data": _serialize(msg)})
+                         sent_from(request, _serialize(msg)))
         return validated
     validated = schemas.MessageWithSender.model_validate(msg)
     serialized = _serialize(msg)
@@ -404,7 +406,7 @@ def send_message(
                       **({"_seal_old": old} if sealed else {})},
             exclude=current_user.id,
         )
-    safe_notify_user(current_user.id, {"type": "message_sent", "data": serialized})
+    safe_notify_user(current_user.id, sent_from(request, serialized))
     # Best-effort push to the other members.
     preview = crud.list_preview(msg)
     is_group = bool(conv.is_group)

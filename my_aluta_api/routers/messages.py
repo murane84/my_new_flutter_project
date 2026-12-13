@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, R
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from sqlalchemy import func
+import re
 import crud, schemas
 from database import get_db
 from models import User, Message
@@ -71,6 +72,22 @@ def serialize_message(msg):
         if isinstance(value, datetime):
             data[key] = value.isoformat()
     return data
+
+
+def sent_from(request, data) -> dict:
+    """The message_sent event, naming the install that sent it so that
+    install skips it (its own send lands with the reply) while the
+    sender's OTHER devices show it at once. Only the sender's own sockets
+    get this, and only the id their own install sent."""
+    ev = {"type": "message_sent", "data": data}
+    try:
+        raw = (request.headers.get("x-aluta-install") or "").strip() \
+            if request is not None else ""
+        if re.match(r"^[A-Za-z0-9_-]{16,64}$", raw):
+            ev["from_install"] = raw
+    except Exception:
+        pass
+    return ev
 
 
 def _access_ids(db, msg) -> list:
@@ -147,7 +164,7 @@ def _seal_check(message, sender_id: int) -> None:
 
 # 1️⃣ SEND MESSAGE
 @router.post("/", response_model=schemas.MessageWithSender)
-def send_message(message: schemas.MessageCreate, background: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def send_message(message: schemas.MessageCreate, background: BackgroundTasks, request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     # 🔒 Blocks hold here too (they used to stop nothing): if I blocked them I
     # must unblock first; if THEY blocked me the message is kept for me but
     # never reaches them — no socket, no push, hidden from their chat — the
@@ -172,15 +189,15 @@ def send_message(message: schemas.MessageCreate, background: BackgroundTasks, db
         db.refresh(db_message)
     validated_message = schemas.MessageWithSender.model_validate(db_message)
     serialized = serialize_message(validated_message)
+    sent_event = sent_from(request, serialized)
     if they_blocked:
-        safe_notify_user(current_user.id,
-                         {"type": "message_sent", "data": serialized})
+        safe_notify_user(current_user.id, sent_event)
         return validated_message
 
     # Notify receiver
     safe_notify_user(message.receiver_id, {"type": "new_message", "data": serialized})
-    # Notify sender
-    safe_notify_user(current_user.id, {"type": "message_sent", "data": serialized})
+    # Notify sender (all their devices; the sending one knows it by install)
+    safe_notify_user(current_user.id, sent_event)
 
     # Push (best-effort, after the response) so the receiver is woken when their
     # app is backgrounded or closed and the WebSocket is dead. A short type +
@@ -655,9 +672,14 @@ def react_to_message(
     message_id: int,
     background: BackgroundTasks,
     emoji: str = Query(...),
+    mode: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """mode=set puts this reaction (no toggle), mode=remove takes mine off
+    whatever it is; without mode, the same emoji again toggles it off (an
+    older Aluta). Set / remove can't be misread when this phone's view of
+    my reaction is out of date (my other device changed it)."""
     import json
     message = db.query(Message).filter(Message.id == message_id).first()
     if not message:
@@ -678,7 +700,16 @@ def react_to_message(
         reactions = {}
     key = str(current_user.id)
     # Same emoji again = remove (toggle); a different one replaces it.
-    added = reactions.get(key) != emoji
+    if mode == "remove":
+        added = False
+        if key not in reactions:  # none to take off
+            return {"message_id": message_id, "reactions": message.reactions}
+    elif mode == "set":
+        added = reactions.get(key) != emoji
+        if not added:  # already so: nothing changes, nobody is told
+            return {"message_id": message_id, "reactions": message.reactions}
+    else:
+        added = reactions.get(key) != emoji
     # 🔒 A new sealed reaction in a group: sealed for its members as they
     # are now (taking one back resends the value as it was).
     if added and emoji.startswith("🔒s1.") and message.conversation_id:

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 
 import '../services/fcm_service.dart' show ActiveChat;
 import '../services/bond_live.dart';
+import '../services/install_id.dart';
 import '../services/notif_service.dart'
     show
         cancelConversationNotifications,
@@ -1454,6 +1455,7 @@ class _ChatPageState extends State<ChatPage>
     }
 
     try {
+      final askedAt = DateTime.now();
       final msgs = await appBusy.run(() => _isGroup
           ? ApiService().fetchConversationMessages(_cid,
               skip: 0, limit: 60, throwOnError: true)
@@ -1471,7 +1473,8 @@ class _ChatPageState extends State<ChatPage>
       // Paint first; the read receipt follows (it used to hold the bubbles
       // back for a whole extra round-trip).
       setState(() {
-        _messages = _merge(_messages, msgs, markRead: true);
+        _messages =
+            _merge(_messages, msgs, markRead: true, fetchedAt: askedAt);
         _isLoading = false;
       });
       // Media that arrived while I was away → Gallery (if switched on).
@@ -1567,11 +1570,13 @@ class _ChatPageState extends State<ChatPage>
       // Fetch any messages that arrived while offline
       final uid = int.tryParse(_myId ?? '');
       if (uid != null) {
+        final askedAt = DateTime.now();
         final fresh = await ApiService().fetchMessagesBetween(
           uid, widget.friendId, skip: 0, limit: 60);
         if (!mounted) return;
         final had = {for (final m in _messages) m['id'].toString()};
-        final merged = _merge(_messages, fresh, markRead: _isAtBottom);
+        final merged = _merge(_messages, fresh,
+            markRead: _isAtBottom, fetchedAt: askedAt);
         // Count only incoming ones — my own synced sends aren't "received".
         final newCount = merged
             .where((m) =>
@@ -1633,6 +1638,7 @@ class _ChatPageState extends State<ChatPage>
 
     // Always fetch without lastTimestamp so status changes (is_read, delivered)
     // on already-visible messages are captured every cycle — no manual refresh needed.
+    final askedAt = DateTime.now();
     List<Map<String, dynamic>> fetched;
     try {
       fetched = _isGroup
@@ -1651,7 +1657,8 @@ class _ChatPageState extends State<ChatPage>
     _syncFailShown = false;
     if (fetched.isEmpty) return;
 
-    final merged = _merge(_messages, fetched, markRead: _isAtBottom);
+    final merged =
+        _merge(_messages, fetched, markRead: _isAtBottom, fetchedAt: askedAt);
     if (!mounted) return;
     if (!_listEq(_messages, merged)) {
       // Only a message that wasn't here before AND came from someone else
@@ -1829,7 +1836,7 @@ class _ChatPageState extends State<ChatPage>
       if (msg != null && _inThisThread(msg)) {
         final id = msg['id'].toString();
         if (_messages.any((m) => m['id'].toString() == id)) {
-          final merged = _merge(_messages, [msg]);
+          final merged = _merge(_messages, [msg], live: true);
           if (!_listEq(_messages, merged)) {
             setState(() => _messages = merged);
             _saveMessagesCache();
@@ -1837,14 +1844,19 @@ class _ChatPageState extends State<ChatPage>
         }
       }
     } else if (type == 'message_sent') {
-      // Something I sent from ANOTHER device (phone ↔ computer). On the
-      // device that sent it, its own send is still in flight (a pending
-      // bubble) and lands with the reply — skip, so it never shows twice.
+      // Something I sent from ANOTHER device (phone ↔ computer) shows at
+      // once. The server names the install that sent it: this one's own
+      // send lands with its reply instead, so it never shows twice. (An
+      // older server names none: then skip while a send of mine here is
+      // still in flight, and let the next fetch bring it.)
       final msg = (event['data'] as Map?)?.cast<String, dynamic>();
-      if (msg != null &&
-          _inThisThread(msg) &&
-          !_messages.any((m) =>
-              m['__pending'] == true && m['status'] != 'failed')) {
+      final from = event['from_install']?.toString();
+      final mine = InstallId.cached;
+      final otherDevice = from != null && mine != null
+          ? from != mine
+          : !_messages.any(
+              (m) => m['__pending'] == true && m['status'] != 'failed');
+      if (msg != null && _inThisThread(msg) && otherDevice) {
         final id = msg['id'].toString();
         if (!_messages.any((m) => m['id'].toString() == id)) {
           setState(() => _messages.insert(0, msg));
@@ -4984,7 +4996,8 @@ class _ChatPageState extends State<ChatPage>
       if (who.toString() != _myId && before[who] != e) landed = e.toString();
     });
     setState(() =>
-        msg['reactions'] = _reactionsIn(id, data['reactions'], msg['reactions']));
+        msg['reactions'] =
+            _reactionsIn(id, data['reactions'], msg['reactions'], live: true));
     final e = landed;
     if (e != null && mounted && ModalRoute.of(context)?.isCurrent != false) {
       // Centre of THIS chat panel (not the whole window on desktop).
@@ -5050,11 +5063,17 @@ class _ChatPageState extends State<ChatPage>
   /// Whether my reaction on [id] is still on its way (keep mine as shown).
   bool _reactBusy(String id) => _reactWant.containsKey(id);
 
-  /// Message id → my reaction as the server confirmed it, kept for a short
-  /// while after it settles. A fetch that STARTED before my reaction landed
-  /// (a slow connection) — or a late live copy of an earlier tap — may
-  /// still carry the old one; it must not flip mine back.
-  final Map<String, ({String? json, DateTime until})> _reactHold = {};
+  /// Message id → my reaction as the server confirmed it, after it settles.
+  /// A fetch that STARTED before it landed (a slow connection), or a late
+  /// live copy of one of my earlier taps, may still carry an old one: it
+  /// must not flip mine back. A fetch started after, or a live change that
+  /// isn't one of my own earlier taps (my other device), ends the hold.
+  final Map<String,
+          ({String? mine, Set<String?> echoes, DateTime at})>
+      _reactHold = {};
+
+  /// Message id → each value mine had on the server during the queue.
+  final Map<String, Set<String?>> _reactEchoes = {};
 
   /// [server] (others' reactions) with mine as this phone shows it.
   String? _withMyReaction(Object? server, Object? shown) {
@@ -5068,19 +5087,33 @@ class _ChatPageState extends State<ChatPage>
   }
 
   /// Incoming reactions for [id] from anywhere: while my change is queued,
-  /// keep mine as shown. Otherwise the server's as is.
-  Object? _reactionsIn(String id, Object? incoming, Object? shown) {
+  /// keep mine as shown. After, see [_reactHold]. [fetchedAt]: when the
+  /// fetch carrying them was asked for; [live]: it came over the socket.
+  Object? _reactionsIn(String id, Object? incoming, Object? shown,
+      {DateTime? fetchedAt, bool live = false}) {
+    final me = _myId;
     if (_reactBusy(id)) {
       _reactLatest[id] = incoming?.toString();
+      if (me != null) {
+        (_reactEchoes[id] ??= <String?>{}).add(SealReacts.raw(incoming)[me]);
+      }
       return _withMyReaction(incoming, shown);
     }
     final hold = _reactHold[id];
-    if (hold == null) return incoming;
-    if (DateTime.now().isAfter(hold.until)) {
+    if (hold == null || me == null) return incoming;
+    final theirs = SealReacts.raw(incoming)[me];
+    if (theirs == hold.mine) return incoming; // agrees: nothing to guard
+    final stale = live
+        ? hold.echoes.contains(theirs)
+        : (fetchedAt == null || !fetchedAt.isAfter(hold.at));
+    // A minute on, nothing in flight can still be that old.
+    if (!stale ||
+        DateTime.now().difference(hold.at) > const Duration(minutes: 1)) {
       _reactHold.remove(id);
       return incoming;
     }
-    return _withMyReaction(incoming, hold.json);
+    return _withMyReaction(
+        incoming, hold.mine == null ? null : jsonEncode({me: hold.mine}));
   }
 
   Map<String, dynamic>? _msgById(String id) {
@@ -5111,6 +5144,8 @@ class _ChatPageState extends State<ChatPage>
     if (first) {
       _reactBase[id] = msg['reactions']?.toString();
       _reactLatest[id] = _reactBase[id];
+      _reactEchoes[id] = {SealReacts.raw(_reactBase[id])[myId]};
+      _reactHold.remove(id);
     }
     _reactWant[id] = want;
     setState(() {
@@ -5155,7 +5190,10 @@ class _ChatPageState extends State<ChatPage>
         for (var attempt = 0; attempt < 2; attempt++) {
           if (value == null) throw StateError('no value');
           try {
-            updated = await ApiService().reactToMessage(mid, value);
+            // Set mine / take mine off: never a toggle, so a view that's
+            // out of date (my other device changed it) can't be misread.
+            updated = await ApiService()
+                .reactToMessage(mid, value, remove: want == null);
             break;
           } on KeyMovedOn {
             // 🔒 The group's members changed since this phone looked: seal
@@ -5171,6 +5209,7 @@ class _ChatPageState extends State<ChatPage>
         }
         _reactBase[id] = updated;
         _reactLatest[id] = updated;
+        (_reactEchoes[id] ??= <String?>{}).add(SealReacts.raw(updated)[me]);
       } catch (_) {
         failed = true;
         break;
@@ -5186,9 +5225,11 @@ class _ChatPageState extends State<ChatPage>
     _reactWant.remove(id);
     _reactBase.remove(id);
     _reactLatest.remove(id);
+    final confirmed = SealReacts.raw(base)[me];
     _reactHold[id] = (
-      json: _withMyReaction(null, base),
-      until: DateTime.now().add(const Duration(seconds: 20)),
+      mine: confirmed,
+      echoes: (_reactEchoes.remove(id) ?? <String?>{})..remove(confirmed),
+      at: DateTime.now(),
     );
     if (!mounted) return;
     final msg = _msgById(id);

@@ -1045,6 +1045,10 @@ extension _ChatPageHelpers1 on _ChatPageState {
     List<Map<String, dynamic>> existing,
     List<Map<String, dynamic>> fetched, {
     bool markRead = false,
+    // When the fetch was asked for / it came over the socket: decides
+    // whether it may change my own just-settled reaction (_reactionsIn).
+    DateTime? fetchedAt,
+    bool live = false,
   }) {
     final map = <String, Map<String, dynamic>>{};
     // Clone existing entries so merged items have fresh identities — that lets
@@ -1062,7 +1066,8 @@ extension _ChatPageHelpers1 on _ChatPageState {
         ex['is_read'] = m['is_read'];
         ex['edited'] = m['edited'];
         // (my own reaction stays as shown while it's still on its way)
-        ex['reactions'] = _reactionsIn(id, m['reactions'], ex['reactions']);
+        ex['reactions'] = _reactionsIn(id, m['reactions'], ex['reactions'],
+            fetchedAt: fetchedAt, live: live);
         ex['pinned_until'] = m['pinned_until'];
         // 🔒 Sealed text: `content` below is already unlocked (SealIngress).
         ex['e2ee'] = m['e2ee'];

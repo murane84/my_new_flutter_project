@@ -10,11 +10,8 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
   /// LIVE player during a session, the local player otherwise. (Guarded so an
   /// already-spinning disc isn't restarted, which would jump its angle.)
   void _syncDiscSpin(bool playing) {
-    if (playing) {
-      if (!_discCtrl.isAnimating) _discCtrl.repeat();
-    } else {
-      _discCtrl.stop();
-    }
+    _discWanted = playing;
+    _applyDiscSpin(); // turns only while a disc is on screen
   }
 
   String _liveTitle() {
@@ -431,13 +428,21 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                             iconSize: 24,
                             color: scheme.onSurfaceVariant,
                             tooltip: 'Player style',
-                            onPressed: () =>
-                                showPlayerStyleSheet(context,
+                            onPressed: () async {
+                              // Its previews turn with the music while the
+                              // sheet is open (they're on screen).
+                              _discSeen(true);
+                              try {
+                                await showPlayerStyleSheet(context,
                                     accent: accent,
                                     art: (d, [c]) => _discCenter(d, c),
                                     spin: _discCtrl,
                                     playing: _liveActive || _player.playing,
-                                    together: _togetherNow),
+                                    together: _togetherNow);
+                              } finally {
+                                _discSeen(false);
+                              }
+                            },
                           ),
                           // Privacy: share "listening now" with friends on/off.
                           PresenceShareButton(color: accent, size: 22),
@@ -512,7 +517,9 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                                           ? () => PlayerStyleController.instance
                                               .toggleOrbDim()
                                           : null,
-                                      child: PlayerDisc(
+                                      child: _DiscOnScreen(
+                                        onChange: _discSeen,
+                                        child: PlayerDisc(
                                         style: dStyle,
                                         side: side,
                                         accent: glow,
@@ -530,7 +537,7 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                                             ? SongArt.splitLabel(_liveTitle())
                                                 .title
                                             : null,
-                                      ),
+                                      )),
                                     );
                                   },
                                 );

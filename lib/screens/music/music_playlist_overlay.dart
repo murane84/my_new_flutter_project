@@ -3020,21 +3020,9 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
                           onTap: widget.onOpenNowPlaying,
                           child: Row(children: [
                             if (path != null) ...[
-                              StreamBuilder<PlayerState>(
-                                stream: widget.player.playerStateStream,
-                                builder: (_, snap) {
-                                  final st = snap.data;
-                                  final on = st != null &&
-                                      st.playing &&
-                                      st.processingState !=
-                                          ProcessingState.completed;
-                                  return SpinArt(
-                                    spinning: on,
-                                    child: ClipOval(
-                                        child: _miniArt(path, scheme)),
-                                  );
-                                },
-                              ),
+                              // Still in the mini player: only the chosen
+                              // player style turns (Player / Now Playing).
+                              ClipOval(child: _miniArt(path, scheme)),
                               const SizedBox(width: 10),
                             ],
                             Expanded(

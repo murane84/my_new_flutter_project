@@ -997,7 +997,9 @@ GestureDetector(
                     animation: PlayerStyleController.instance,
                     builder: (context, _) {
                       final mScheme = Theme.of(context).colorScheme;
-                      return PlayerDisc(
+                      return _DiscOnScreen(
+                        onChange: _discSeen,
+                        child: PlayerDisc(
                         style: PlayerStyleController.instance
                             .shownFor(together: _togetherNow),
                         side: side,
@@ -1012,7 +1014,7 @@ GestureDetector(
                         caption: _liveActive
                             ? SongArt.splitLabel(_liveTitle()).title
                             : null,
-                      );
+                      ));
                     },
                   ),
                   );

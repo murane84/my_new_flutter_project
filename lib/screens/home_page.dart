@@ -7557,8 +7557,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 ),
               ],
             ),
+            // The mini record stays still (Anesius: only the chosen player
+            // style turns, and only on screen).
             child: SpinArt(
-              spinning: np.playing,
+              spinning: false,
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -7694,8 +7696,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   child: Row(
                     children: [
                       // A little record that turns while music plays.
+                      // Still in the mini player: only the chosen player
+                      // style turns, in the Player / Now Playing.
                       SpinArt(
-                        spinning: np.playing,
+                        spinning: false,
                         // The song's own picture (as in the playlist), else
                         // the little accent record.
                         child: ValueListenableBuilder<

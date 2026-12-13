@@ -437,6 +437,26 @@ class _MusicControlsState extends ConsumerState<MusicControls>
   bool _scanning = false;
 
   late AnimationController _discCtrl;
+
+  /// The disc turns only while music plays AND a disc is on screen (the
+  /// Player, Now Playing, the style sheet's previews). A turning disc that
+  /// nobody can see still made the phone draw a frame 60 times a second.
+  bool _discWanted = false;
+  int _discsOnScreen = 0;
+
+  void _applyDiscSpin() {
+    if (!mounted) return; // a disc leaving as the player closes
+    if (_discWanted && _discsOnScreen > 0) {
+      if (!_discCtrl.isAnimating) _discCtrl.repeat();
+    } else if (_discCtrl.isAnimating) {
+      _discCtrl.stop();
+    }
+  }
+
+  void _discSeen(bool on) {
+    _discsOnScreen = max(0, _discsOnScreen + (on ? 1 : -1));
+    _applyDiscSpin();
+  }
   late AnimationController _queueCtrl; // drives the in-page queue open/close
   final ScrollController _queueScrollCtrl = SmoothWheelController();
   // Identifies the playing row so the queue can centre it on open.
@@ -1344,11 +1364,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       }
       if (!mounted) return;
       setState(() {});
-      if (realPlaying) {
-        _discCtrl.repeat();
-      } else {
-        _discCtrl.stop();
-      }
+      _syncDiscSpin(realPlaying);
       _saveLastTrack();
     });
 
@@ -1869,7 +1885,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       // halts, button shows play) and the track is ready to replay from 0.
       _player.pause();
       _player.seek(Duration.zero);
-      _discCtrl.stop();
+      _syncDiscSpin(false);
       ref.read(nowPlayingProvider.notifier).update(
           track: _trackName, artist: _artistName, playing: false);
       if (mounted) setState(() {});
@@ -3402,3 +3418,50 @@ class _MusicControlsState extends ConsumerState<MusicControls>
   }
 }
 
+/// Tells the player whether this disc is on screen (see _discSeen): the
+/// disc turns only while someone can see it.
+class _DiscOnScreen extends StatefulWidget {
+  const _DiscOnScreen({required this.onChange, required this.child});
+  final void Function(bool on) onChange;
+  final Widget child;
+
+  @override
+  State<_DiscOnScreen> createState() => _DiscOnScreenState();
+}
+
+class _DiscOnScreenState extends State<_DiscOnScreen> {
+  bool _on = false;
+  // Until the first report the disc may move (so one already in view
+  // starts at once).
+  bool _known = false;
+  late final Key _key = Key('disc_on_screen_${identityHashCode(this)}');
+
+  void _set(bool on) {
+    final first = !_known;
+    _known = true;
+    if (on == _on) {
+      if (first && !on) setState(() {}); // out of view from the start
+      return;
+    }
+    _on = on;
+    widget.onChange(on);
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    if (_on) widget.onChange(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => VisibilityDetector(
+        key: _key,
+        onVisibilityChanged: (i) {
+          if (mounted) _set(i.visibleFraction > 0.05);
+        },
+        // Out of view: every animation inside the disc style (orbits,
+        // equalisers, tonearms…) holds still too.
+        child: TickerMode(enabled: _on || !_known, child: widget.child),
+      );
+}

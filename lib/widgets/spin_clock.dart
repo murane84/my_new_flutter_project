@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
+import '../services/perf_mode.dart';
+
 /// One shared, gentle clock for Ozily's little always-turning things: the
 /// record rings round a friend who's listening, a spinning cover, the record
 /// in the header during Listen Together, the "typing" record in a chat.
@@ -16,9 +18,11 @@ import 'package:flutter/widgets.dart';
 class SpinClock {
   SpinClock._();
 
-  static final _Shared _clock = _Shared(const Duration(milliseconds: 33));
+  // ~30 steps a second; 15 on a phone that struggles (PerfMode).
+  static final _Shared _clock = _Shared(const Duration(milliseconds: 33),
+      lighter: const Duration(milliseconds: 66));
 
-  /// Milliseconds on the clock; listeners repaint on each step (~30 a second).
+  /// Milliseconds on the clock; listeners repaint on each step.
   static ValueNotifier<int> get ms => _clock.ms;
 
   /// Something on screen started turning.
@@ -53,9 +57,10 @@ class SecondClock {
 }
 
 class _Shared {
-  _Shared(this.step);
+  _Shared(this.step, {this.lighter});
 
   final Duration step;
+  final Duration? lighter;
   final ValueNotifier<int> ms = ValueNotifier<int>(0);
   final Stopwatch _sw = Stopwatch();
   Timer? _timer;
@@ -83,7 +88,8 @@ class _Shared {
     final run = _users > 0 && _awake;
     if (run && _timer == null) {
       _sw.start();
-      _timer = Timer.periodic(step, (_) => ms.value = _sw.elapsedMilliseconds);
+      final every = lighter != null && PerfMode.light.value ? lighter! : step;
+      _timer = Timer.periodic(every, (_) => ms.value = _sw.elapsedMilliseconds);
     } else if (!run && _timer != null) {
       _timer!.cancel();
       _timer = null;

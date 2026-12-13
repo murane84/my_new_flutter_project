@@ -9,6 +9,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'widgets/splash_particles.dart';
 import 'widgets/busy_overlay.dart';
 import 'services/app_busy.dart';
+import 'services/perf_mode.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:provider/provider.dart';
 // Prefixed: package:provider also exports Consumer/ChangeNotifierProvider.
@@ -177,6 +178,8 @@ void main(List<String> args) async {
   unawaited(warmPrefsNow().then((_) {
     PlanLimits.instance.restore();
     TextStylePref.instance.start();
+    // A phone that struggles gets the lighter Ozily (measured, remembered).
+    PerfMode.start();
   }));
   // Floating cards (desktop emoji / reaction pickers) grow out of where
   // the click that opened them landed.
@@ -1466,7 +1469,11 @@ class SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
-                SplashParticles(color: scheme.primary, reveal: _fieldAnim),
+                SplashParticles(
+                    color: scheme.primary,
+                    reveal: _fieldAnim,
+                    // A phone that struggles: a thinner field.
+                    count: PerfMode.savedLight ? 18 : 36),
                 // The day's air: snow, confetti, hearts, petals, embers…
                 if (_day != null || _myBirthday)
                   FadeTransition(

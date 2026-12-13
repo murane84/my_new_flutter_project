@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../utils/prefs_now.dart';
 import 'account_prefs.dart';
+import 'perf_mode.dart';
 
 /// How Ozily opens. The full, animated opening plays on the first open of
 /// the day; every other open that day is a quick half-second fade, so the
@@ -113,6 +114,9 @@ class SplashPrefs {
     final p = prefsNow;
     final c = p?.getString(_kChoice) ?? 'surprise';
     if (reduceMotion || c == 'quick') return const SplashPlan.quick();
+    // A phone that struggles keeps to the quick opening — unless a style
+    // was chosen on purpose.
+    if (c == 'surprise' && PerfMode.savedLight) return const SplashPlan.quick();
     final today = _today();
     if (p != null && p.getString(_kDay) == today) {
       return const SplashPlan.quick();

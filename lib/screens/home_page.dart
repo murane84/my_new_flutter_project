@@ -2221,7 +2221,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
       for (final f in _allFriends) {
         final id = (f['id'] as num?)?.toInt();
         if (id == null || id == exclude) continue;
-        final list = await ChatCacheStore.read('chat_cache_${me}_$id');
+        final k = 'chat_cache_${me}_$id';
+        // A quick look first: most chats never had a song.
+        if (!await ChatCacheStore.mentions(k, '"song"')) continue;
+        final list = await ChatCacheStore.read(k);
         if (list == null) continue;
         for (final m in list) {
           if (m['message_type'] != 'song') continue;

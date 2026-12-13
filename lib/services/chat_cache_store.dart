@@ -53,6 +53,10 @@ class ChatCacheStore {
   /// phone may close it there).
   static AppLifecycleListener? _life;
 
+  /// Bumped when everything is cleared (signing out): a write already on
+  /// its way then lands nowhere, so no chat comes back after a sign-out.
+  static int _gen = 0;
+
   /// Each chat's newest messages (for the list's previews).
   static Map<String, List<Map<String, dynamic>>> _tails = {};
   static Timer? _tailsTimer;
@@ -153,6 +157,24 @@ class ChatCacheStore {
     return _tails[key];
   }
 
+  /// Does this chat's kept text contain [needle] at all? A quick look
+  /// (no unpacking) before reading a whole chat for one thing.
+  static Future<bool> mentions(String key, String needle) async {
+    await ready();
+    final hot = _waiting[key] ?? _mem[key];
+    if (hot != null) return true; // already unpacked: let the caller look
+    try {
+      final f = _file(key);
+      if (f != null && await f.exists()) {
+        return (await f.readAsString()).contains(needle);
+      }
+      final raw = (await SharedPreferences.getInstance()).getString(key);
+      return raw != null && raw.contains(needle);
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Every chat key here starting with [start] (e.g. `chat_cache_<me>_`).
   static Future<List<String>> keys(String start) async {
     await ready();
@@ -228,11 +250,13 @@ class ChatCacheStore {
       return;
     }
     var ok = false;
+    final gen = _gen;
     try {
       await ready();
       final text = list.length > 200
           ? await compute(jsonEncode, list)
           : jsonEncode(list);
+      if (gen != _gen) throw StateError('cleared');
       final f = _file(key);
       if (f != null) {
         await _writeText(f, text);
@@ -295,6 +319,7 @@ class ChatCacheStore {
   /// Signing out: no chat of this account stays readable here (a locked
   /// copy is kept by AccountVault first).
   static Future<void> clearAll() async {
+    _gen++;
     for (final t in _timers.values) {
       t.cancel();
     }

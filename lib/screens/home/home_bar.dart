@@ -709,7 +709,7 @@ extension _HomeBar on HomePageState {
       } else if (busy) {
         id = 'busy-$busyLabel';
         kind = _TitleKind.busy;
-        label = busyLabel!;
+        label = busyLabel;
         lead = true;
         words = _noteWords(scheme, label, spin: true);
       } else {

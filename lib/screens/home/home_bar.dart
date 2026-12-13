@@ -235,7 +235,9 @@ extension _HomeBar on HomePageState {
           ),
           if (has && dx.abs() > 8)
             Transform.translate(
-              offset: Offset((dx < 0 ? 120 : -120) + dx * 0.8, 0),
+              // A full pill's width away, so the two never overlap.
+              offset: Offset(
+                  (dx < 0 ? 1 : -1) * (_kTitleChipWidth + 8) + dx * 0.8, 0),
               child: Opacity(
                 opacity: (dx.abs() / 120).clamp(0.0, 1.0) * 0.9,
                 child: _titleChip(scheme, layers[to]),

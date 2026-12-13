@@ -756,7 +756,14 @@ extension _HomeFriendListView on HomePageState {
           Expanded(
             child: CallbackShortcuts(
               bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): onClose,
+                // An always-on box can't close: Esc clears it and lets go.
+                const SingleActivator(LogicalKeyboardKey.escape): alwaysOn
+                    ? () {
+                        controller.clear();
+                        onChanged('');
+                        focus.unfocus();
+                      }
+                    : onClose,
               },
               child: TextField(
                 onTapOutside: unfocusOnTapOutside,

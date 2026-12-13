@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,6 +46,13 @@ class ChatCacheStore {
   static final Map<String, List<Map<String, dynamic>>> _waiting = {};
   static final Map<String, Timer> _timers = {};
 
+  /// Who waits for a chat's save to be on disk (see [write]).
+  static final Map<String, List<Completer<void>>> _onDisk = {};
+
+  /// Ozily going to the background writes every waiting save at once (a
+  /// phone may close it there).
+  static AppLifecycleListener? _life;
+
   /// Each chat's newest messages (for the list's previews).
   static Map<String, List<Map<String, dynamic>>> _tails = {};
   static Timer? _tailsTimer;
@@ -52,6 +60,12 @@ class ChatCacheStore {
   static Future<void> ready() => _ready ??= _init();
 
   static Future<void> _init() async {
+    try {
+      _life ??= AppLifecycleListener(
+          onHide: () => unawaited(flush()),
+          onPause: () => unawaited(flush()),
+          onDetach: () => unawaited(flush()));
+    } catch (_) {}
     if (!_files) return;
     try {
       final base = await getApplicationSupportDirectory();
@@ -167,13 +181,18 @@ class ChatCacheStore {
   // ── Writing ──────────────────────────────────────────────────────────────
 
   /// Keep [list] as the chat's copy. Held a moment so a burst of changes
-  /// writes once; [flush] writes at once.
-  static void write(String key, List<Map<String, dynamic>> list) {
+  /// writes once; [flush] writes at once. The future completes once this
+  /// copy is safely on disk — wait for it before telling the server it may
+  /// let go of these messages.
+  static Future<void> write(String key, List<Map<String, dynamic>> list) {
     _waiting[key] = list;
     _remember(key, list);
     _tails[key] = _tailOf(list);
     _timers[key]?.cancel();
     _timers[key] = Timer(const Duration(milliseconds: 600), () => _put(key));
+    final c = Completer<void>();
+    (_onDisk[key] ??= []).add(c);
+    return c.future;
   }
 
   /// Put a chat's raw text back (a backup / a locked copy), joined with
@@ -184,7 +203,7 @@ class ChatCacheStore {
         ? raw
         : mergeRaw(jsonEncode(here), raw));
     if (list == null) return;
-    write(key, list);
+    unawaited(write(key, list).catchError((_) {}));
     await flush();
   }
 
@@ -201,7 +220,14 @@ class ChatCacheStore {
   static Future<void> _put(String key) async {
     final list = _waiting.remove(key);
     _timers.remove(key);
-    if (list == null) return;
+    final waiting = _onDisk.remove(key) ?? const [];
+    if (list == null) {
+      for (final c in waiting) {
+        if (!c.isCompleted) c.complete();
+      }
+      return;
+    }
+    var ok = false;
     try {
       await ready();
       final text = list.length > 200
@@ -213,7 +239,14 @@ class ChatCacheStore {
       } else {
         await (await SharedPreferences.getInstance()).setString(key, text);
       }
+      ok = true;
     } catch (_) {}
+    for (final c in waiting) {
+      if (c.isCompleted) continue;
+      // Not written: the waiting side hears it, so it doesn't act as if
+      // the chat were safely kept.
+      ok ? c.complete() : c.completeError(StateError('not saved'));
+    }
     _saveTailsSoon();
   }
 
@@ -246,6 +279,9 @@ class ChatCacheStore {
   static Future<void> remove(String key) async {
     _timers.remove(key)?.cancel();
     _waiting.remove(key);
+    for (final c in _onDisk.remove(key) ?? const <Completer<void>>[]) {
+      if (!c.isCompleted) c.completeError(StateError('removed'));
+    }
     _mem.remove(key);
     _tails.remove(key);
     try {
@@ -264,6 +300,12 @@ class ChatCacheStore {
     }
     _timers.clear();
     _waiting.clear();
+    for (final l in _onDisk.values) {
+      for (final c in l) {
+        if (!c.isCompleted) c.completeError(StateError('cleared'));
+      }
+    }
+    _onDisk.clear();
     _mem.clear();
     _tails = {};
     _tailsTimer?.cancel();

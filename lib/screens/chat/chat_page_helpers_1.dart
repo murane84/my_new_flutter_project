@@ -970,10 +970,12 @@ extension _ChatPageHelpers1 on _ChatPageState {
       final live = _messages.where((m) => m['__pending'] != true).toList();
       final full = _merge(stored, live);
       final toCache = full.length > 3000 ? full.take(3000).toList() : full;
-      ChatCacheStore.write(_cacheKey, toCache);
-      // We now durably hold this history locally → let the server purge its
-      // copy of what BOTH devices have cached (store-and-forward). Throttled.
-      _ackCachedToServer(toCache);
+      // Only once it's safely on disk do we hold this history → then let
+      // the server purge its copy of what BOTH devices have cached
+      // (store-and-forward). Throttled. Not written → no ack.
+      ChatCacheStore.write(_cacheKey, toCache).then(
+          (_) => _ackCachedToServer(toCache),
+          onError: (_) {});
     } catch (_) {}
   }
 

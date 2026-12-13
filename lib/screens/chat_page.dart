@@ -5050,6 +5050,12 @@ class _ChatPageState extends State<ChatPage>
   /// Whether my reaction on [id] is still on its way (keep mine as shown).
   bool _reactBusy(String id) => _reactWant.containsKey(id);
 
+  /// Message id → my reaction as the server confirmed it, kept for a short
+  /// while after it settles. A fetch that STARTED before my reaction landed
+  /// (a slow connection) — or a late live copy of an earlier tap — may
+  /// still carry the old one; it must not flip mine back.
+  final Map<String, ({String? json, DateTime until})> _reactHold = {};
+
   /// [server] (others' reactions) with mine as this phone shows it.
   String? _withMyReaction(Object? server, Object? shown) {
     final me = _myId;
@@ -5064,9 +5070,17 @@ class _ChatPageState extends State<ChatPage>
   /// Incoming reactions for [id] from anywhere: while my change is queued,
   /// keep mine as shown. Otherwise the server's as is.
   Object? _reactionsIn(String id, Object? incoming, Object? shown) {
-    if (!_reactBusy(id)) return incoming;
-    _reactLatest[id] = incoming?.toString();
-    return _withMyReaction(incoming, shown);
+    if (_reactBusy(id)) {
+      _reactLatest[id] = incoming?.toString();
+      return _withMyReaction(incoming, shown);
+    }
+    final hold = _reactHold[id];
+    if (hold == null) return incoming;
+    if (DateTime.now().isAfter(hold.until)) {
+      _reactHold.remove(id);
+      return incoming;
+    }
+    return _withMyReaction(incoming, hold.json);
   }
 
   Map<String, dynamic>? _msgById(String id) {
@@ -5165,6 +5179,10 @@ class _ChatPageState extends State<ChatPage>
     _reactWant.remove(id);
     _reactBase.remove(id);
     _reactLatest.remove(id);
+    _reactHold[id] = (
+      json: _withMyReaction(null, base),
+      until: DateTime.now().add(const Duration(seconds: 20)),
+    );
     if (!mounted) return;
     final msg = _msgById(id);
     if (msg != null) {

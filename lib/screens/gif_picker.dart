@@ -8,6 +8,7 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 import '../widgets/pill_search.dart';
+import '../widgets/calm_gif.dart';
 import '../widgets/edge_scroll_row.dart';
 import '../widgets/liquid_choice.dart';
 import '../utils/radii.dart';
@@ -462,7 +463,7 @@ class _GifPickerState extends State<GifPicker> {
                 onTap: () => _pick(g),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(Radii.md),
-                  child: RepaintBoundary(child: CachedNetworkImage(
+                  child: CalmGif(child: CachedNetworkImage(
                     imageUrl: g.previewUrl,
                     width: 62,
                     height: 62,
@@ -552,8 +553,10 @@ class _GifPickerState extends State<GifPicker> {
           itemCount: _gifs.length,
           itemBuilder: (_, i) {
             final gif = _gifs[i];
-            // Each tile on its own layer: a GIF's frame redraws just it.
-            return RepaintBoundary(child: GestureDetector(
+            // Each tile on its own layer (a GIF's frame redraws just it),
+            // playing only while on screen, then resting after a moment
+            // like a sticker in a chat; scrolling back plays it again.
+            return CalmGif(child: GestureDetector(
               onTap: () => _pick(gif),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(Radii.md),

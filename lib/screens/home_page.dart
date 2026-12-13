@@ -7076,12 +7076,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
       return _panelDecor(
         context,
         LayoutBuilder(builder: (context, box) {
-          final split = box.maxWidth >= 860 && !_panelLayer;
+          // (700, not 860: at 125–150 % Windows scaling a normal window's
+          // chat panel is ~800 px, and fell back to the old Harmony + Circle
+          // side-by-side columns instead of one section beside its chat.)
+          final split = box.maxWidth >= 700 && !_panelLayer;
           _deskSplit = split;
           if (!split) {
             return _chatColumn(context, scheme, textColor, decorated: false);
           }
-          final listW = (box.maxWidth * 0.36).clamp(300.0, 420.0);
+          final listW = (box.maxWidth * 0.36).clamp(280.0, 420.0);
           final open = _activeFriendId != null || _activeGroup != null;
           return Column(children: [
             _engineBar(scheme),

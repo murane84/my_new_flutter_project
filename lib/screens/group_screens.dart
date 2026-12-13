@@ -890,7 +890,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 radius: 44,
                 backgroundColor: scheme.primaryContainer,
                 backgroundImage: avatar != null
-                    ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar))
+                    ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar), cacheSize: 264)
                     : null,
                 child: avatar == null
                     ? Icon(Icons.groups_rounded,
@@ -1321,7 +1321,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             radius: 19,
             backgroundColor: scheme.primaryContainer,
             backgroundImage: avatar != null
-                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar))
+                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar), cacheSize: 114)
                 : null,
             child: avatar == null
                 ? Text(shown.isNotEmpty ? shown[0].toUpperCase() : '?',

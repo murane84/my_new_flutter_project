@@ -513,7 +513,7 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           future: _bgFileFuture(effUrl, headers),
           builder: (ctx, snap) {
             final ImageProvider provider = snap.data != null
-                ? FileImage(snap.data!)
+                ? cappedImage(FileImage(snap.data!))
                 : authNetworkImageProvider(effUrl, headers);
             return Stack(
               fit: StackFit.expand,

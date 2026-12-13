@@ -1598,7 +1598,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
           radius: 17,
           backgroundColor: scheme.primaryContainer,
           backgroundImage: avatar != null
-              ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar))
+              ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar), cacheSize: 102)
               : null,
           child: avatar == null
               ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
@@ -2894,7 +2894,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
               ? Icon(Icons.person_rounded,
                   size: 18, color: scheme.onSurfaceVariant)
               : Image(
-                  image: authNetworkImageProvider(full, mediaAuthHeaders(full)),
+                  image: authNetworkImageProvider(full, mediaAuthHeaders(full), cacheSize: 90),
                   width: 30,
                   height: 30,
                   fit: BoxFit.cover,

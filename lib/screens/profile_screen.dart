@@ -914,7 +914,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   // Web-safe + desktop-safe loader (raw CachedNetworkImage fails
                   // on Windows — no sqflite — and can't send auth on web).
                   backgroundImage: full != null
-                      ? authNetworkImageProvider(full, mediaAuthHeaders(full))
+                      ? authNetworkImageProvider(full, mediaAuthHeaders(full), cacheSize: 360)
                       : null,
                   child: full == null
                       ? Text(

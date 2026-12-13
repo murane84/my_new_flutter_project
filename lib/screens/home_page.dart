@@ -6232,7 +6232,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                             backgroundColor: scheme.primaryContainer,
                             backgroundImage: groupAvatar != null
                                 ? authNetworkImageProvider(
-                                    groupAvatar, mediaAuthHeaders(groupAvatar))
+                                    groupAvatar, mediaAuthHeaders(groupAvatar), cacheSize: 102)
                                 : null,
                             child: groupAvatar == null
                                 ? Icon(Icons.groups_rounded,

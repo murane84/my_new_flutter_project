@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services/wallpapers_service.dart';
 import '../services/media_store.dart';
-import '../utils/net_image.dart' show authNetworkImageProvider;
+import '../utils/net_image.dart' show authNetworkImageProvider, cappedImage;
 import '../screens/token_helper.dart' show mediaAuthHeaders;
 import '../utils/readable.dart';
 import '../utils/motion.dart';
@@ -43,7 +43,7 @@ class WallpaperThumb extends StatelessWidget {
       future: MediaStore.instance.getFile(fullUrl, headers),
       builder: (ctx, snap) {
         final ImageProvider provider = (snap.data != null)
-            ? FileImage(snap.data!)
+            ? cappedImage(FileImage(snap.data!))
             : authNetworkImageProvider(fullUrl, headers);
         return Image(image: provider, fit: fit, gaplessPlayback: true);
       },

@@ -759,7 +759,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
               .timeout(const Duration(seconds: 20));
           if (f != null) {
             if (!mounted) return false;
-            await precacheImage(FileImage(f), context);
+            await precacheImage(cappedImage(FileImage(f)), context);
             _photoFile = f;
             return true;
           }
@@ -1225,18 +1225,26 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
       if (_loading) return const SizedBox.shrink(); // the spinner covers it
       final ready = _photoFile;
       if (ready != null) {
-        final img = FileImage(ready);
+        // Decoded no bigger than the screen needs (a camera photo is often
+        // 4000 px); the same key the prefetch warmed.
+        final file = FileImage(ready);
         return Stack(fit: StackFit.expand, children: [
-          _ambient(img),
-          Center(child: Image(image: img, fit: BoxFit.contain)),
+          _ambient(file),
+          Center(child: Image(image: cappedImage(file), fit: BoxFit.contain)),
         ]);
       }
       if (kIsWeb) {
         return Stack(fit: StackFit.expand, children: [
-          _ambient(authNetworkImageProvider(url, headers)),
+          _ambient(authNetworkImageProvider(url, headers, sizedByCaller: true)),
           Center(
-            child: authNetworkImage(
-                url: url, headers: headers, fit: BoxFit.contain),
+            child: Image(
+                image: authNetworkImageProvider(url, headers),
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 40)),
           ),
         ]);
       }
@@ -1251,12 +1259,18 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
           return Stack(fit: StackFit.expand, children: [
             _ambient(f != null
                 ? FileImage(f)
-                : authNetworkImageProvider(url, headers)),
+                : authNetworkImageProvider(url, headers, sizedByCaller: true)),
             Center(
               child: f != null
-                  ? Image.file(f, fit: BoxFit.contain)
-                  : authNetworkImage(
-                      url: url, headers: headers, fit: BoxFit.contain),
+                  ? Image(image: cappedImage(FileImage(f)), fit: BoxFit.contain)
+                  : Image(
+                image: authNetworkImageProvider(url, headers),
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 40)),
             ),
           ]);
         },
@@ -1551,7 +1565,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
             radius: 18,
             backgroundColor: Colors.white24,
             backgroundImage: avatar != null
-                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar))
+                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar), cacheSize: 108)
                 : null,
             child: avatar == null
                 ? Text(
@@ -1875,7 +1889,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                                   backgroundColor: Colors.white24,
                                   backgroundImage: av != null
                                       ? authNetworkImageProvider(
-                                          av, mediaAuthHeaders(av))
+                                          av, mediaAuthHeaders(av), cacheSize: 120)
                                       : null,
                                   child: av == null
                                       ? Text(
@@ -2353,7 +2367,12 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
         child: Stack(fit: StackFit.expand, children: [
           ImageFiltered(
             imageFilter: ui.ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-            child: Image(image: p, fit: BoxFit.cover, gaplessPlayback: true),
+            // A heavy blur shows no detail: a tiny copy looks the same and
+            // costs next to nothing to decode and draw.
+            child: Image(
+                image: ResizeImage(p, width: 72),
+                fit: BoxFit.cover,
+                gaplessPlayback: true),
           ),
           ColoredBox(color: Colors.black.withValues(alpha: 0.5)),
         ]),
@@ -2638,7 +2657,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                                 backgroundColor: Colors.white12,
                                 backgroundImage: av != null
                                     ? authNetworkImageProvider(
-                                        av, mediaAuthHeaders(av))
+                                        av, mediaAuthHeaders(av), cacheSize: 120)
                                     : null,
                                 child: av == null
                                     ? Text(_nameOf(g).isEmpty

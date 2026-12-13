@@ -530,7 +530,7 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
                 Container(color: const Color(0xFF15131B))
               else
                 Image(
-                  image: authNetworkImageProvider(m.thumbUrl, m.headers),
+                  image: authNetworkImageProvider(m.thumbUrl, m.headers, cacheSize: 240),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(
                     color: scheme.surfaceContainerHighest,

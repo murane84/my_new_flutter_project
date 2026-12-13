@@ -771,7 +771,7 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
                 thumbnail: _pendingBytes != null
                     ? Image.memory(_pendingBytes!, fit: BoxFit.cover)
                     : ((_lastPhotoUrl ?? '').isNotEmpty
-                        ? authNetworkImage(
+                        ? authNetworkImage(cacheWidth: 240, 
                             url: resolveAvatarUrl(
                                     _lastPhotoUrl, widget.apiBase) ??
                                 '',

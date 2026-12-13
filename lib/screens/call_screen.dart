@@ -227,7 +227,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           // URL (?token=) since a browser <img> can't send the auth header —
           // that's why Windows/Android showed the photo but web fell back to
           // the initial.
-          ? authNetworkImage(
+          ? authNetworkImage(cacheWidth: 480, 
               url: url,
               headers: mediaAuthHeaders(url),
               width: 128,

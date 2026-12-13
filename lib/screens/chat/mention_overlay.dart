@@ -329,7 +329,7 @@ extension _ChatMentions on _ChatPageState {
                 radius: 34,
                 backgroundColor: scheme.primaryContainer,
                 backgroundImage: url != null
-                    ? authNetworkImageProvider(url, mediaAuthHeaders(url))
+                    ? authNetworkImageProvider(url, mediaAuthHeaders(url), cacheSize: 204)
                     : null,
                 child: url == null
                     ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
@@ -444,7 +444,7 @@ extension _ChatMentions on _ChatPageState {
         radius: 17,
         backgroundColor: scheme.primaryContainer,
         backgroundImage: url != null
-            ? authNetworkImageProvider(url, mediaAuthHeaders(url))
+            ? authNetworkImageProvider(url, mediaAuthHeaders(url), cacheSize: 102)
             : null,
         child: url == null
             ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?',

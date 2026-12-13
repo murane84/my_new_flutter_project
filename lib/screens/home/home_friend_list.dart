@@ -2568,7 +2568,7 @@ extension _HomeFriendListView on HomePageState {
             radius: 22,
             backgroundColor: scheme.primaryContainer,
             backgroundImage: avatar != null
-                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar))
+                ? authNetworkImageProvider(avatar, mediaAuthHeaders(avatar), cacheSize: 132)
                 : null,
             child: avatar == null
                 ? Icon(Icons.groups_rounded,
@@ -2818,7 +2818,7 @@ extension _HomeFriendListView on HomePageState {
                       backgroundColor: scheme.primaryContainer,
                       backgroundImage: avatar != null
                           ? authNetworkImageProvider(
-                              avatar, mediaAuthHeaders(avatar))
+                              avatar, mediaAuthHeaders(avatar), cacheSize: 150)
                           : null,
                       child: avatar == null
                           ? Icon(Icons.groups_rounded,

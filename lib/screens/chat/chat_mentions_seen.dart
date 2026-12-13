@@ -81,7 +81,7 @@ extension _ChatMentionsSeen on _ChatPageState {
         backgroundColor: scheme.primary.withValues(alpha: 0.18),
         backgroundImage: url == null
             ? null
-            : authNetworkImageProvider(url, mediaAuthHeaders(url)),
+            : authNetworkImageProvider(url, mediaAuthHeaders(url), cacheSize: 96),
         child: url != null
             ? null
             : Text(name.isEmpty ? '•' : name[0].toUpperCase(),
@@ -286,7 +286,7 @@ extension _ChatMentionsSeen on _ChatPageState {
                 backgroundColor: scheme.primaryContainer,
                 backgroundImage: url.isNotEmpty
                     ? authNetworkImageProvider(
-                        fullMediaUrl(url), mediaAuthHeaders(fullMediaUrl(url)))
+                        fullMediaUrl(url), mediaAuthHeaders(fullMediaUrl(url)), cacheSize: 45)
                     : null,
                 child: url.isNotEmpty
                     ? null

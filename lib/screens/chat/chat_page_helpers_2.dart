@@ -202,7 +202,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
                             backgroundColor: scheme.primary.withAlpha(38),
                             backgroundImage: avatarUrl != null
                                 ? authNetworkImageProvider(
-                                    avatarUrl, mediaAuthHeaders(avatarUrl))
+                                    avatarUrl, mediaAuthHeaders(avatarUrl), cacheSize: 120)
                                 : null,
                             child: avatarUrl == null
                                 ? Text(
@@ -1427,7 +1427,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
         null,
         f != null
             ? FileImage(f)
-            : authNetworkImageProvider(url, mediaAuthHeaders(url)));
+            : authNetworkImageProvider(url, mediaAuthHeaders(url),
+                sizedByCaller: true));
     Widget box(ImageProvider p) => _StableImage(
           key: ValueKey(url),
           sizeKey: url,

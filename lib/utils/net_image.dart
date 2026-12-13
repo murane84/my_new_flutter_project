@@ -64,6 +64,12 @@ String _tokenUrl(String url, Map<String, String> headers) {
   return '$url${sep}token=${Uri.encodeQueryComponent(tok)}';
 }
 
+/// The largest a photo is ever decoded to (pixels on its longer side) when
+/// no size is asked for. A 4000 px phone photo decoded whole is ~64 MB of
+/// memory and slow to draw; this keeps full-screen viewers sharp (with a
+/// pinch of zoom) at a fraction of that.
+const int kMaxDecode = 2048;
+
 /// A cross-platform authenticated network image. Same call for every platform;
 /// it picks the loader that actually works there.
 Widget authNetworkImage({
@@ -82,10 +88,14 @@ Widget authNetworkImage({
   int? cacheWidth,
   int? cacheHeight,
 }) {
+  // Never full size: with no size given (the full-screen viewers), a photo
+  // is still decoded no wider than [kMaxDecode] — plenty for a phone or a
+  // computer screen and a pinch of zoom, a fraction of a 4000 px photo.
+  final cw = cacheWidth ?? (cacheHeight == null ? kMaxDecode : null);
   if (SealMedia.isSealed(url)) {
     return Image(
       image: ResizeImage.resizeIfNeeded(
-          cacheWidth, cacheHeight, SealedImage(url, headers)),
+          cw, cacheHeight, SealedImage(url, headers)),
       width: width,
       height: height,
       fit: fit,
@@ -105,7 +115,7 @@ Widget authNetworkImage({
       width: width,
       height: height,
       fit: fit,
-      cacheWidth: cacheWidth,
+      cacheWidth: cw,
       cacheHeight: cacheHeight,
       loadingBuilder: (ctx, child, progress) => progress == null
           ? child
@@ -120,7 +130,7 @@ Widget authNetworkImage({
       width: width,
       height: height,
       fit: fit,
-      cacheWidth: cacheWidth,
+      cacheWidth: cw,
       cacheHeight: cacheHeight,
       loadingBuilder: (ctx, child, progress) => progress == null
           ? child
@@ -134,12 +144,17 @@ Widget authNetworkImage({
     width: width,
     height: height,
     fit: fit,
-    memCacheWidth: cacheWidth,
+    memCacheWidth: cw,
     memCacheHeight: cacheHeight,
     placeholder: placeholder != null ? (c, _) => placeholder(c) : null,
     errorWidget: (c, _, _) => error?.call(c) ?? _fallbackError(),
   );
 }
+
+/// Any photo kept on the device (a file, bytes), decoded no bigger than
+/// [kMaxDecode] — for full-screen viewers and backgrounds.
+ImageProvider cappedImage(ImageProvider p) => ResizeImage(p,
+    width: kMaxDecode, height: kMaxDecode, policy: ResizeImagePolicy.fit);
 
 /// Cross-platform authenticated [ImageProvider] — for CircleAvatar.backgroundImage
 /// and the like. On web the token rides in the URL (no header); NetworkImage on
@@ -151,7 +166,7 @@ Widget authNetworkImage({
 /// resolution is required (the zoomable full-screen image viewer).
 ImageProvider authNetworkImageProvider(
     String url, Map<String, String> headers,
-    {int? cacheSize}) {
+    {int? cacheSize, bool sizedByCaller = false}) {
   final ImageProvider base;
   if (SealMedia.isSealed(url)) {
     base = SealedImage(url, headers);
@@ -162,16 +177,21 @@ ImageProvider authNetworkImageProvider(
   } else {
     base = CachedNetworkImageProvider(url, headers: headers);
   }
-  if (cacheSize != null) {
-    // Keep the photo's own shape: an exact square decode squeezed every
-    // portrait / landscape photo into a square (stretched faces in avatars).
-    // `fit` shrinks it to fit a box twice the size, so even the shorter side
-    // stays sharp when the circle crops it (BoxFit.cover).
-    final box = (cacheSize * 2).clamp(64, 1024);
+  // A caller that wraps this in its own ResizeImage gets the plain loader:
+  // two ResizeImages inside each other decode at the INNER size.
+  if (sizedByCaller) return base;
+  if (cacheSize == null) {
+    // Never full size (see [kMaxDecode]); the photo keeps its shape.
     return ResizeImage(base,
-        width: box, height: box, policy: ResizeImagePolicy.fit);
+        width: kMaxDecode, height: kMaxDecode, policy: ResizeImagePolicy.fit);
   }
-  return base;
+  // Keep the photo's own shape: an exact square decode squeezed every
+  // portrait / landscape photo into a square (stretched faces in avatars).
+  // `fit` shrinks it to fit a box twice the size, so even the shorter side
+  // stays sharp when the circle crops it (BoxFit.cover).
+  final box = (cacheSize * 2).clamp(64, 1024);
+  return ResizeImage(base,
+      width: box, height: box, policy: ResizeImagePolicy.fit);
 }
 
 Widget _fallbackLoader() => const Center(

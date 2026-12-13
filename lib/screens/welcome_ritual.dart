@@ -84,7 +84,7 @@ class _WelcomeRitualState extends State<_WelcomeRitual>
   ImageProvider _ringImage() {
     final u = (widget.inviterPhoto ?? '').trim();
     if (u.isEmpty) return const AssetImage('assets/images/logo.png');
-    return authNetworkImageProvider(u, mediaAuthHeaders(u));
+    return authNetworkImageProvider(u, mediaAuthHeaders(u), cacheSize: 300);
   }
 
   @override

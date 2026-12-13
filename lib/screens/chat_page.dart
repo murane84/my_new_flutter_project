@@ -3852,7 +3852,7 @@ class _ChatPageState extends State<ChatPage>
         } catch (_) {}
       }
       providers.add(f != null
-          ? FileImage(f)
+          ? cappedImage(FileImage(f))
           : authNetworkImageProvider(u, mediaAuthHeaders(u)));
     }
     if (!mounted) return;
@@ -6303,7 +6303,7 @@ class _ChatPageState extends State<ChatPage>
                           backgroundColor: scheme.primaryContainer,
                           backgroundImage: rxAvatar.isNotEmpty
                               ? authNetworkImageProvider(fullMediaUrl(rxAvatar),
-                                  mediaAuthHeaders(fullMediaUrl(rxAvatar)))
+                                  mediaAuthHeaders(fullMediaUrl(rxAvatar)), cacheSize: 78)
                               : null,
                           child: rxAvatar.isNotEmpty
                               ? null
@@ -6867,7 +6867,7 @@ class _ChatPageState extends State<ChatPage>
                             radius: 13,
                             backgroundColor: scheme.primaryContainer,
                             backgroundImage: rxAvatar.isNotEmpty
-                                ? authNetworkImageProvider(fullMediaUrl(rxAvatar), mediaAuthHeaders(fullMediaUrl(rxAvatar)))
+                                ? authNetworkImageProvider(fullMediaUrl(rxAvatar), mediaAuthHeaders(fullMediaUrl(rxAvatar)), cacheSize: 78)
                                 : null,
                             child: rxAvatar.isNotEmpty
                                 ? null
@@ -7706,7 +7706,7 @@ class _ChatPageState extends State<ChatPage>
                 padding: const EdgeInsets.only(right: 10),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(Radii.sm),
-                  child: authNetworkImage(
+                  child: authNetworkImage(cacheWidth: 150, 
                     url: fullMediaUrl(mediaRel),
                     headers: mediaAuthHeaders(fullMediaUrl(mediaRel)),
                     width: 40,
@@ -8876,7 +8876,7 @@ class _ChatPageState extends State<ChatPage>
               backgroundColor:
                   Theme.of(context).colorScheme.primaryContainer,
               backgroundImage: headerAvatar.isNotEmpty
-                  ? authNetworkImageProvider(fullMediaUrl(headerAvatar), mediaAuthHeaders(fullMediaUrl(headerAvatar)))
+                  ? authNetworkImageProvider(fullMediaUrl(headerAvatar), mediaAuthHeaders(fullMediaUrl(headerAvatar)), cacheSize: 120)
                   : null,
               child: headerAvatar.isNotEmpty
                   ? null

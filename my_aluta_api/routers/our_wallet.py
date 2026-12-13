@@ -241,6 +241,20 @@ def _tell(db: Session, place: _Place, who: Optional[User], event: str, line: str
         targets.discard(who.id)
     from_id = who.id if who is not None else 0
     from_name = (who.username or "") if who is not None else ""
+    # My OTHER devices (phone + computer) with this wallet open reload too —
+    # quietly: no toast line, no push (I did it).
+    mine = place.open_ref.get(who.id) if who is not None else None
+    if mine is not None:
+        try:
+            safe_notify_user(who.id, {"type": "our_wallet", "data": {
+                "event": event, "kind": place.kind, "ref": mine,
+                "wallet_id": place.wallet.id, "from_id": from_id,
+                "from_username": from_name,
+                **(extra or {}),
+                "line": "",
+            }})
+        except Exception:
+            pass
     for uid in targets:
         ref = place.open_ref.get(uid)
         if ref is None:

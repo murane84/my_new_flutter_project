@@ -160,8 +160,8 @@ extension _ChatSearch on _ChatPageState {
       },
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.xl),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Glass(
+          sigma: 14,
           child: AnimatedContainer(
             duration: Motion.quick,
             height: 38, // compact, like every search pill

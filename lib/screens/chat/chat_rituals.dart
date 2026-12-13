@@ -195,8 +195,8 @@ extension _ChatRituals on _ChatPageState {
         alignment: Alignment.centerLeft,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(Radii.xl),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Glass(
+            sigma: 10,
             child: Material(
               color: isDark
                   ? Colors.black.withValues(alpha: 0.35)

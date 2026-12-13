@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import '../utils/readable.dart' show accentInk;
@@ -7,6 +6,7 @@ import '../services/haptics.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
+import '../utils/glass.dart';
 
 /// One action on a [showMomentCard].
 class MomentAction {
@@ -181,8 +181,8 @@ class _MomentCardState extends State<_MomentCard>
                 type: MaterialType.transparency,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(Radii.xl),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Glass(
+                    sigma: 16,
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(12, 12, 6, 10),
                       decoration: BoxDecoration(

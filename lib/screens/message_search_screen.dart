@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -21,6 +20,7 @@ import '../utils/motion.dart';
 import '../utils/search_match.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
+import '../utils/glass.dart';
 
 /// Global search across my chats: the PEOPLE and GROUPS whose names match
 /// first ("Chats"), then the MESSAGES grouped by chat (best matches first,
@@ -739,8 +739,8 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
         !_loading && _lastTerm.length >= 2 && _results.isEmpty;
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.xl),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+      child: Glass(
+        sigma: 14,
         child: AnimatedContainer(
           duration: Motion.quick,
           height: 38, // compact, like every search pill

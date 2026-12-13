@@ -192,6 +192,7 @@ import '../widgets/keyboard_swap_panel.dart';
 import '../widgets/book_tick.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
+import '../utils/glass.dart';
 
 // Split out for maintainability (Dart parts — same library, shared
 // imports & privacy, zero behaviour change):
@@ -11069,8 +11070,8 @@ Widget _alutaGlass(ColorScheme scheme, Widget child,
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      child: Glass(
+        sigma: 10,
         child: Container(
           height: height,
           padding: padding,

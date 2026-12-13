@@ -57,8 +57,8 @@ extension _ChatPollsAdmin on _ChatPageState {
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.xxl),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Glass(
+          sigma: 12,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -101,8 +101,8 @@ extension _ChatPollsAdmin on _ChatPageState {
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.xxl),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Glass(
+          sigma: 12,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),

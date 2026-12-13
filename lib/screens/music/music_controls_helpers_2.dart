@@ -39,14 +39,7 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
       final memoKey = 'file:$id';
       var picked = _coverColourMemo[memoKey];
       if (picked == null) {
-        final palette = await PaletteGenerator.fromImageProvider(
-          MemoryImage(bytes),
-          size: const Size(64, 64),
-          maximumColorCount: 8,
-        );
-        picked = palette.vibrantColor?.color ??
-            palette.lightVibrantColor?.color ??
-            palette.dominantColor?.color;
+        picked = await coverColour(MemoryImage(bytes));
         if (picked == null) return;
         _rememberCoverColour(memoKey, picked);
       }
@@ -102,14 +95,8 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
       final memoKey = 'url:$url';
       var picked = _coverColourMemo[memoKey];
       if (picked == null) {
-        final palette = await PaletteGenerator.fromImageProvider(
-          CachedNetworkImageProvider(url, maxWidth: 96),
-          size: const Size(64, 64),
-          maximumColorCount: 8,
-        );
-        picked = palette.vibrantColor?.color ??
-            palette.lightVibrantColor?.color ??
-            palette.dominantColor?.color;
+        picked = await coverColour(
+            CachedNetworkImageProvider(url, maxWidth: 96));
         if (picked != null) _rememberCoverColour(memoKey, picked);
       }
       if (picked == null || !mounted) return;

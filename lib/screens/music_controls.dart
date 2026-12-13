@@ -42,7 +42,7 @@ import 'music/free_music_screen.dart';
 import 'equalizer_screen.dart';
 import '../utils/popup_shell.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import 'package:palette_generator/palette_generator.dart';
+import '../utils/cover_colour.dart';
 import '../services/song_library.dart';
 import '../services/song_insights.dart';
 import '../services/now_playing_presence.dart';

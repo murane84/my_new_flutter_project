@@ -550,7 +550,8 @@ class _EditSpaceSheetState extends State<_EditSpaceSheet> {
         url.startsWith('http');
     ImageProvider? provider;
     if (_pendingBytes != null) {
-      provider = MemoryImage(_pendingBytes!);
+      // A photo just picked (full size): shown at screen size.
+      provider = cappedImage(MemoryImage(_pendingBytes!));
     } else if (isPhotoUrl) {
       final full = resolveAvatarUrl(url, widget.apiBase) ?? url;
       provider = authNetworkImageProvider(full, mediaAuthHeaders(full));

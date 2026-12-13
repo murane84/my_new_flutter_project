@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 
 import '../screens/api_service.dart';
+import 'library_changes.dart';
 
 /// Resolves a phone number to the name it's saved under in the user's own phone
 /// book. Used to give group messages a personal touch: if a sender's number is
@@ -32,6 +33,11 @@ class ContactNames {
   // A cheap re-check against this lets a launch detect add/remove/rename and
   // skip the heavy property read when nothing has changed.
   String _sig = '';
+
+  // Android's own "address book changed" stamp at the last full read
+  // (LibraryChanges): the same stamp → nothing to re-read, and an edited
+  // number counts too (no weekly re-read needed then).
+  String? _stamp;
   bool _servedPersisted = false; // only hit the saved snapshot once per session
   static const String _prefsKey = 'contact_names_cache_v1';
 
@@ -143,6 +149,7 @@ class ContactNames {
       // status — a declared WRITE_CONTACTS can report the group as "denied"
       // even when READ is granted, which would silently blank every name.
       final List<Contact> contacts;
+      final stamp = await LibraryChanges.contacts();
       try {
         contacts = await FlutterContacts.getContacts(withProperties: true);
       } catch (_) {
@@ -170,6 +177,7 @@ class ContactNames {
       // A number that wasn't known may be now — let it be checked again.
       _missed.clear();
       _sig = _signatureOf(contacts);
+      _stamp = stamp;
       _loaded = true;
       _persist();
       revision.value++;
@@ -204,12 +212,22 @@ class ContactNames {
   // (same name, changed number) that the name/count signature can't see.
   Future<void> _refreshIfChanged() async {
     if (!_mobile) return;
+    // Android tells us (one cheap question, no reading of the contacts).
+    final stamp = await LibraryChanges.contacts();
+    if (stamp != null && _stamp != null) {
+      if (stamp == _stamp) return; // nothing changed — keep the names
+      await _readFromSource(allowPrompt: false);
+      return;
+    }
     try {
       final veryStale = _at == null ||
           DateTime.now().difference(_at!) > const Duration(days: 7);
       if (!veryStale && _sig.isNotEmpty) {
         final light = await FlutterContacts.getContacts(); // ids + names only
-        if (_signatureOf(light) == _sig) return; // nothing changed — keep cache
+        // Nothing changed — keep the names. (Android's stamp is only kept
+        // from a FULL read: a number edited since the last one wouldn't show
+        // here, and the stamp must never hide it.)
+        if (_signatureOf(light) == _sig) return;
       }
     } catch (_) {
       // Couldn't check — fall through to a full read.
@@ -226,6 +244,7 @@ class ContactNames {
       final atMs = (obj['at'] as num?)?.toInt();
       _at = atMs != null ? DateTime.fromMillisecondsSinceEpoch(atMs) : null;
       _sig = (obj['sig'] as String?) ?? '';
+      _stamp = obj['stamp'] as String?;
       final src = (obj['map'] as Map?) ?? const {};
       return src.map((k, v) => MapEntry(k.toString(), v.toString()));
     } catch (_) {
@@ -239,6 +258,7 @@ class ContactNames {
       final obj = <String, dynamic>{
         'at': DateTime.now().millisecondsSinceEpoch,
         'sig': _sig,
+        if (_stamp != null) 'stamp': _stamp,
         'map': _byKey,
       };
       await p.setString(_prefsKey, jsonEncode(obj));
@@ -251,6 +271,7 @@ class ContactNames {
     _loaded = false;
     _loading = null;
     _sig = '';
+    _stamp = null;
     _byKey.clear();
     return ensureLoaded();
   }

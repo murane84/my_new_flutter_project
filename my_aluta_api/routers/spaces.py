@@ -133,6 +133,10 @@ def _echo_to_my_devices(request: Request, db: Session = Depends(get_db)):
     # Reached only when the change went through (an error skips this).
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
+    # Taps that store nothing (a heartbeat, a nudge) aren't changes to show.
+    if request.url.path.rstrip("/").endswith(("/heartbeat", "/nudge",
+                                              "/update-nudge")):
+        return
     try:
         auth = request.headers.get("authorization") or ""
         if not auth.lower().startswith("bearer "):

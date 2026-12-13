@@ -95,19 +95,25 @@ class _NowGlowState extends State<NowGlow> with SingleTickerProviderStateMixin {
       child: widget.child,
       builder: (context, child) {
         final t = _a.value;
-        if (t == 0 || t == 1) return child!;
+        // The same widgets idle or moving (idle = no decoration, no ♪), so
+        // the row is never rebuilt from scratch as the breath starts / ends.
+        final idle = t <= 0 || t >= 1;
         // One breath: swells, then settles slower than it rose.
-        final i = calmBreath(t) * _strength;
+        final i = idle ? 0.0 : calmBreath(t) * _strength;
         // The ♪ drifts up and fades over the whole breath.
         final noteT = Curves.easeOut.transform(t);
         return Transform.scale(
           scale: still ? 1 : 1 + 0.012 * i,
           child: Stack(
             clipBehavior: Clip.none,
+            // The row keeps exactly the size its list gives it.
+            fit: StackFit.passthrough,
             children: [
               DecoratedBox(
                 position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
+                decoration: idle
+                    ? const BoxDecoration()
+                    : BoxDecoration(
                   borderRadius: BorderRadius.circular(widget.radius),
                   color: c.withValues(alpha: 0.16 * i),
                   border: Border.all(
@@ -122,7 +128,7 @@ class _NowGlowState extends State<NowGlow> with SingleTickerProviderStateMixin {
                 ),
                 child: child,
               ),
-              if (_strength >= 0.9 && !still)
+              if (!idle && _strength >= 0.9 && !still)
                 Positioned(
                   right: 10,
                   top: -4 - 14 * noteT,
@@ -176,7 +182,6 @@ class BreathGlow extends StatefulWidget {
   final Widget child;
 
   static const Color rose = Color(0xFFFF5C8A);
-  static const Color gold = Color(0xFFF2A541);
 
   @override
   State<BreathGlow> createState() => _BreathGlowState();
@@ -217,25 +222,27 @@ class _BreathGlowState extends State<BreathGlow>
       child: widget.child,
       builder: (context, child) {
         final t = _c.value;
-        if (t <= 0 || t >= 1) return child!;
-        final i = calmBreath(t);
+        final idle = t <= 0 || t >= 1;
         final c = widget.color;
         if (widget.line) {
+          // The SAME widgets idle or moving: a card's own state (its photo,
+          // its ring) must never be rebuilt from scratch as the line comes
+          // and goes — that read as a blink.
           // A little bounce: up, a hair under, settled — once.
-          final b = math.sin(2.5 * math.pi * t) * (1 - t) * (1 - t);
+          final b = idle ? 0.0 : math.sin(2.5 * math.pi * t) * (1 - t) * (1 - t);
           return Transform.scale(
             scale: still ? 1 : 1 + 0.02 * b,
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius),
-                border: Border.all(
-                    color: c.withValues(alpha: 0.9 * i), width: 1.6),
-              ),
+            child: CustomPaint(
+              foregroundPainter: idle
+                  ? null
+                  : _TracedLine(
+                      t: t, color: c, radius: widget.radius, still: still),
               child: child,
             ),
           );
         }
+        if (idle) return child!;
+        final i = calmBreath(t);
         final glow = DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
@@ -259,6 +266,53 @@ class _BreathGlowState extends State<BreathGlow>
       },
     );
   }
+}
+
+/// The accent line drawn round a rounded card: it traces itself round from
+/// one point, both ways, meeting opposite, over the first half; holds; then
+/// fades. With less motion it simply appears and fades.
+class _TracedLine extends CustomPainter {
+  _TracedLine(
+      {required this.t,
+      required this.color,
+      required this.radius,
+      this.still = false});
+
+  final double t;
+  final Color color;
+  final double radius;
+  final bool still;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final draw = still
+        ? 1.0
+        : Curves.easeOutCubic.transform((t / 0.45).clamp(0.0, 1.0));
+    final fade = t < 0.7 ? 1.0 : 1 - Curves.easeIn.transform((t - 0.7) / 0.3);
+    if (draw <= 0 || fade <= 0) return;
+    final rrect = RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(0.8), Radius.circular(radius));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..color = color.withValues(alpha: 0.9 * fade);
+    if (draw >= 1) {
+      canvas.drawRRect(rrect, paint);
+      return;
+    }
+    // Half the rim each way from the top-left, so both ends meet opposite.
+    for (final m in (Path()..addRRect(rrect)).computeMetrics()) {
+      final half = m.length / 2 * draw;
+      canvas.drawPath(m.extractPath(0, half), paint);
+      canvas.drawPath(m.extractPath(m.length - half, m.length), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TracedLine o) =>
+      o.t != t || o.color != color || o.radius != radius || o.still != still;
 }
 
 /// ⌖ Find the playing song — ONE routine for every song list (player

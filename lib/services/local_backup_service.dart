@@ -11,6 +11,7 @@ import '../e2ee/seal_space.dart';
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import 'chat_cache_store.dart';
 
 /// Encrypted, device-held backup of the app's LOCAL data.
 ///
@@ -70,6 +71,8 @@ class LocalBackupService {
     final prefs = await SharedPreferences.getInstance();
     final data = <String, Object>{};
     for (final k in prefs.getKeys()) {
+      // (The chats live in their own files now: added just below.)
+      if (k.startsWith(ChatCacheStore.prefix)) continue;
       if ((pick ?? _isBackupKey)(k)) {
         final v = prefs.get(k); // text, or a flag (sealed groups), or a
         // setting (music: shuffle, repeat…)
@@ -79,6 +82,14 @@ class LocalBackupService {
           data[k] = v;
         }
       }
+    }
+    // The chats, from their files (every waiting save written first), as
+    // the same text they always had in a backup.
+    await ChatCacheStore.flush();
+    for (final k in await ChatCacheStore.keys(ChatCacheStore.prefix)) {
+      if (!(pick ?? _isBackupKey)(k)) continue;
+      final list = await ChatCacheStore.read(k);
+      if (list != null) data[k] = jsonEncode(list);
     }
     // 🔒 The encrypted chats' own memory: the opened 1:1 texts (with their
     // photos' / files' keys) and the Our Space / group keys — so a reinstall
@@ -179,8 +190,7 @@ class LocalBackupService {
       } else if (e.key.startsWith('chat_cache_')) {
         // A chat already on this phone keeps what's newer here: the backup
         // only adds what's missing (restoring never loses messages).
-        await prefs.setString(
-            e.key, _mergeChat(prefs.getString(e.key), e.value.toString()));
+        await ChatCacheStore.putRaw(e.key, e.value.toString());
       } else {
         await prefs.setString(e.key, e.value.toString());
       }
@@ -348,28 +358,6 @@ class LocalBackupService {
     await http.delete(Uri.parse('${await AppConfig.baseUrl}/e2ee/backup'),
         headers: h);
     await forgetRecoveryKey();
-  }
-
-  /// One chat's cached messages: this phone's copy wins, the backup fills
-  /// in the rest (newest first, as the chat keeps them).
-  static String _mergeChat(String? here, String backup) {
-    if (here == null || here.isEmpty) return backup;
-    try {
-      final mine = (jsonDecode(here) as List).cast<Map<String, dynamic>>();
-      final theirs = (jsonDecode(backup) as List).cast<Map<String, dynamic>>();
-      final ids = {for (final m in mine) '${m['id']}'};
-      final all = [
-        ...mine,
-        for (final m in theirs)
-          if (!ids.contains('${m['id']}')) m
-      ];
-      int idOf(Map<String, dynamic> m) =>
-          m['id'] is int ? m['id'] as int : int.tryParse('${m['id']}') ?? 0;
-      all.sort((a, b) => idOf(b).compareTo(idOf(a)));
-      return jsonEncode(all.length > 3000 ? all.take(3000).toList() : all);
-    } catch (_) {
-      return here; // never trade a working chat for a broken merge
-    }
   }
 
   Future<SecretKey> _deriveKey(String pass, List<int> salt) async {

@@ -57,6 +57,7 @@ import 'gif_picker.dart';
 import '../services/call_service.dart';
 import '../services/online_watch.dart';
 import '../services/quick_status.dart';
+import '../services/chat_cache_store.dart';
 import '../services/live_inbox.dart';
 import '../services/now_playing_presence.dart';
 import '../widgets/listen_presence_gate.dart';
@@ -1518,10 +1519,9 @@ class _ChatPageState extends State<ChatPage>
 
   Future<void> _loadCachedMessages() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_cacheKey);
-      if (raw == null || !mounted) return;
-      final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+      // From its own file, unpacked off the drawing thread when long.
+      final list = await ChatCacheStore.read(_cacheKey);
+      if (list == null || !mounted) return;
       if (list.isEmpty) return;
       setState(() {
         _messages = list;

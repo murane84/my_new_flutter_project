@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import '../services/wallpapers_service.dart';
+import '../services/chat_cache_store.dart';
 import '../widgets/wallpaper_gallery.dart';
 import '../utils/net_image.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
@@ -645,6 +646,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.clear();
       } catch (_) {}
+      await ChatCacheStore.clearAll(); // this account's chats on this phone
       await WalletVault.putBack(others);
       await AccountVault.putBack(otherChats);
       await BiometricService.instance.disable();

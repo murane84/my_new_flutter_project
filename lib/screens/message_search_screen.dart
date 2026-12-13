@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import 'api_service.dart';
 import '../e2ee/seal_media.dart';
 import '../e2ee/seal_ingress.dart';
 import 'chat_page.dart';
+import '../services/chat_cache_store.dart';
 import '../services/contact_names.dart';
 import '../utils/avatar_widget.dart';
 import '../utils/readable.dart';
@@ -364,23 +364,19 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
     if (q.length < 2 && _kind == null) return const [];
     final me = await SealIngress.myUid();
     if (me == null) return const [];
-    final prefs = await warmPrefsNow();
-    if (prefs == null) return const [];
-    final chats = _myChats ??= () {
+    final chats = _myChats ??= await () async {
       final out = <String, List<Map<String, dynamic>>>{};
       final prefix = 'chat_cache_${me}_';
-      for (final key in prefs.getKeys()) {
-        if (!key.startsWith(prefix)) continue;
+      for (final key in await ChatCacheStore.keys(prefix)) {
         final fid = key.substring(prefix.length);
         // A 1:1 ("<friend id>") or a group ("g<conversation id>").
         final group = fid.startsWith('g');
         if (int.tryParse(group ? fid.substring(1) : fid) == null) continue;
         try {
-          final list = jsonDecode(prefs.getString(key) ?? '[]') as List;
+          final list = await ChatCacheStore.read(key) ?? const [];
           out[fid] = [
             for (final m in list)
-              if (m is Map &&
-                  m[group ? 'e2ee_group' : 'e2ee'] != null &&
+              if (m[group ? 'e2ee_group' : 'e2ee'] != null &&
                   m['is_deleted'] != true &&
                   m['seal_state'] == null &&
                   m['message_type'] != 'heart')

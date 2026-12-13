@@ -955,25 +955,22 @@ extension _ChatPageHelpers1 on _ChatPageState {
 
   Future<void> _saveMessagesCache() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
       // Keep the FULL conversation on-device (append-only): merge the current
       // window into whatever is already cached so the local copy never shrinks
       // to a small window. With server-side purge of delivered messages, THIS
       // is the durable copy — it must hold the history, not just the latest
       // few. Bounded to the most recent 3000 per chat to cap storage.
-      List<Map<String, dynamic>> stored = const [];
-      final raw = prefs.getString(_cacheKey);
-      if (raw != null) {
-        try {
-          stored = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-        } catch (_) {}
-      }
+      // The kept copy comes from memory once read (no unpacking per save),
+      // and the write waits a moment so a burst of changes writes once,
+      // packed off the drawing thread (ChatCacheStore).
+      final stored =
+          await ChatCacheStore.read(_cacheKey) ?? const <Map<String, dynamic>>[];
       // Pending (optimistic) messages are transient and carry non-JSON local
       // bytes — never persist them.
       final live = _messages.where((m) => m['__pending'] != true).toList();
       final full = _merge(stored, live);
       final toCache = full.length > 3000 ? full.take(3000).toList() : full;
-      await prefs.setString(_cacheKey, jsonEncode(toCache));
+      ChatCacheStore.write(_cacheKey, toCache);
       // We now durably hold this history locally → let the server purge its
       // copy of what BOTH devices have cached (store-and-forward). Throttled.
       _ackCachedToServer(toCache);

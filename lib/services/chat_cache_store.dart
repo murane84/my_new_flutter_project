@@ -1,0 +1,344 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The chats kept on this device (often the only copy: delivered messages
+/// leave the server).
+///
+/// They used to live in the app's settings (SharedPreferences) as one long
+/// text per chat. On Android every setting is loaded together when Ozily
+/// starts and every save sends the whole chat across, so a few long chats
+/// made starting and chatting heavy. Now each chat is its own file:
+///  - reading a long chat is unpacked off the drawing thread;
+///  - a save is held for a moment so a burst of changes writes once, then
+///    packed off the drawing thread and written safely (a new file, then
+///    swapped in, so a crash mid-write never loses the chat);
+///  - the newest messages of every chat are kept in a small index, so the
+///    chat list's previews don't unpack whole chats.
+/// Keys stay as before (`chat_cache_<me>_<friend>` / `…_g<conversation>`).
+/// The first time, chats still in the settings move to files by themselves.
+/// On the web (no files) the settings are kept.
+class ChatCacheStore {
+  ChatCacheStore._();
+
+  static const prefix = 'chat_cache_';
+
+  /// How many of a chat's newest messages the preview index keeps.
+  static const _tailSize = 40;
+
+  /// Long chats are unpacked / packed off the drawing thread.
+  static const _bigText = 40000;
+
+  static bool get _files => !kIsWeb;
+  static Directory? _dir;
+  static Future<void>? _ready;
+
+  /// Chats recently read or written (newest last), a few at a time.
+  static final Map<String, List<Map<String, dynamic>>> _mem = {};
+  static const _memMax = 4;
+
+  /// Saves waiting for their moment (newest content per chat).
+  static final Map<String, List<Map<String, dynamic>>> _waiting = {};
+  static final Map<String, Timer> _timers = {};
+
+  /// Each chat's newest messages (for the list's previews).
+  static Map<String, List<Map<String, dynamic>>> _tails = {};
+  static Timer? _tailsTimer;
+
+  static Future<void> ready() => _ready ??= _init();
+
+  static Future<void> _init() async {
+    if (!_files) return;
+    try {
+      final base = await getApplicationSupportDirectory();
+      final d = Directory('${base.path}${Platform.pathSeparator}chat_cache');
+      await d.create(recursive: true);
+      _dir = d;
+      final tf = _tailsFile;
+      if (tf != null && await tf.exists()) {
+        try {
+          _tails = await compute(_decodeTails, await tf.readAsString());
+        } catch (_) {}
+      }
+      await _moveFromSettings();
+    } catch (_) {
+      _dir = null; // files unavailable: the settings keep working
+    }
+  }
+
+  static File? _file(String key) =>
+      _dir == null ? null : File('${_dir!.path}${Platform.pathSeparator}$key.json');
+  static File? get _tailsFile =>
+      _dir == null ? null : File('${_dir!.path}${Platform.pathSeparator}_tails.json');
+
+  /// Chats still in the settings → files (raw text as it is: no unpacking).
+  static Future<void> _moveFromSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final keys = [
+      for (final k in prefs.getKeys())
+        if (k.startsWith(prefix)) k
+    ];
+    for (final k in keys) {
+      final raw = prefs.getString(k);
+      if (raw == null) {
+        await prefs.remove(k);
+        continue;
+      }
+      final f = _file(k)!;
+      var text = raw;
+      if (await f.exists()) {
+        // Both here (rare): keep every message of both.
+        text = mergeRaw(await f.readAsString(), raw);
+      }
+      await _writeText(f, text);
+      await prefs.remove(k); // only once the file is safely written
+    }
+  }
+
+  // ── Reading ──────────────────────────────────────────────────────────────
+
+  /// A chat's messages (newest first, as saved), or null if none here.
+  static Future<List<Map<String, dynamic>>?> read(String key) async {
+    await ready();
+    // A copy of the list (its messages shared): a caller adding to it
+    // (a message still sending) never changes the kept copy.
+    final hot = _waiting[key] ?? _mem[key];
+    if (hot != null) return List.of(hot);
+    String? raw;
+    final f = _file(key);
+    if (f != null) {
+      try {
+        if (await f.exists()) raw = await f.readAsString();
+      } catch (_) {}
+    }
+    // The web, or a chat that couldn't move to a file yet.
+    raw ??= (await SharedPreferences.getInstance()).getString(key);
+    if (raw == null || raw.isEmpty) return null;
+    final list = await _decode(raw);
+    if (list == null) return null;
+    _remember(key, list);
+    _tails[key] ??= _tailOf(list);
+    return List.of(list);
+  }
+
+  /// A chat's newest messages (up to [_tailSize]) — enough for a preview,
+  /// without unpacking the whole chat when the index has it.
+  static Future<List<Map<String, dynamic>>?> newest(String key) async {
+    await ready();
+    final hot = _waiting[key] ?? _mem[key];
+    if (hot != null) return _tailOf(hot);
+    final t = _tails[key];
+    if (t != null) return t;
+    final full = await read(key);
+    if (full == null) return null;
+    _saveTailsSoon();
+    return _tails[key];
+  }
+
+  /// Every chat key here starting with [start] (e.g. `chat_cache_<me>_`).
+  static Future<List<String>> keys(String start) async {
+    await ready();
+    final out = <String>{};
+    final d = _dir;
+    if (d != null) {
+      try {
+        await for (final e in d.list()) {
+          final name = e.uri.pathSegments.last;
+          if (!name.endsWith('.json') || name.startsWith('_')) continue;
+          final k = name.substring(0, name.length - 5);
+          if (k.startsWith(start)) out.add(k);
+        }
+      } catch (_) {}
+    }
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in prefs.getKeys()) {
+      if (k.startsWith(start)) out.add(k);
+    }
+    for (final k in _waiting.keys) {
+      if (k.startsWith(start)) out.add(k);
+    }
+    return out.toList();
+  }
+
+  // ── Writing ──────────────────────────────────────────────────────────────
+
+  /// Keep [list] as the chat's copy. Held a moment so a burst of changes
+  /// writes once; [flush] writes at once.
+  static void write(String key, List<Map<String, dynamic>> list) {
+    _waiting[key] = list;
+    _remember(key, list);
+    _tails[key] = _tailOf(list);
+    _timers[key]?.cancel();
+    _timers[key] = Timer(const Duration(milliseconds: 600), () => _put(key));
+  }
+
+  /// Put a chat's raw text back (a backup / a locked copy), joined with
+  /// what's here (nothing here is lost).
+  static Future<void> putRaw(String key, String raw) async {
+    final here = await read(key);
+    final list = await _decode(here == null
+        ? raw
+        : mergeRaw(jsonEncode(here), raw));
+    if (list == null) return;
+    write(key, list);
+    await flush();
+  }
+
+  /// Write every waiting save now (before a backup, signing out…).
+  static Future<void> flush() async {
+    final keys = _waiting.keys.toList();
+    for (final k in keys) {
+      _timers.remove(k)?.cancel();
+      await _put(k);
+    }
+    await _saveTails();
+  }
+
+  static Future<void> _put(String key) async {
+    final list = _waiting.remove(key);
+    _timers.remove(key);
+    if (list == null) return;
+    try {
+      await ready();
+      final text = list.length > 200
+          ? await compute(jsonEncode, list)
+          : jsonEncode(list);
+      final f = _file(key);
+      if (f != null) {
+        await _writeText(f, text);
+      } else {
+        await (await SharedPreferences.getInstance()).setString(key, text);
+      }
+    } catch (_) {}
+    _saveTailsSoon();
+  }
+
+  /// A new file, then swapped in: a crash mid-write leaves the old copy.
+  static Future<void> _writeText(File f, String text) async {
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(text, flush: true);
+    await tmp.rename(f.path);
+  }
+
+  static void _saveTailsSoon() {
+    if (_dir == null) return;
+    _tailsTimer?.cancel();
+    _tailsTimer = Timer(const Duration(seconds: 2), _saveTails);
+  }
+
+  static Future<void> _saveTails() async {
+    _tailsTimer?.cancel();
+    _tailsTimer = null;
+    final f = _tailsFile;
+    if (f == null) return;
+    try {
+      final copy = Map<String, List<Map<String, dynamic>>>.of(_tails);
+      await _writeText(f, await compute(jsonEncode, copy));
+    } catch (_) {}
+  }
+
+  // ── Forgetting ───────────────────────────────────────────────────────────
+
+  static Future<void> remove(String key) async {
+    _timers.remove(key)?.cancel();
+    _waiting.remove(key);
+    _mem.remove(key);
+    _tails.remove(key);
+    try {
+      final f = _file(key);
+      if (f != null && await f.exists()) await f.delete();
+      await (await SharedPreferences.getInstance()).remove(key);
+    } catch (_) {}
+    _saveTailsSoon();
+  }
+
+  /// Signing out: no chat of this account stays readable here (a locked
+  /// copy is kept by AccountVault first).
+  static Future<void> clearAll() async {
+    for (final t in _timers.values) {
+      t.cancel();
+    }
+    _timers.clear();
+    _waiting.clear();
+    _mem.clear();
+    _tails = {};
+    _tailsTimer?.cancel();
+    await ready();
+    final d = _dir;
+    if (d == null) return;
+    try {
+      await for (final e in d.list()) {
+        try {
+          await e.delete(recursive: true);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────────
+
+  static void _remember(String key, List<Map<String, dynamic>> list) {
+    _mem.remove(key);
+    _mem[key] = list;
+    while (_mem.length > _memMax) {
+      _mem.remove(_mem.keys.first);
+    }
+  }
+
+  // Newest first, as chats are saved.
+  static List<Map<String, dynamic>> _tailOf(List<Map<String, dynamic>> l) =>
+      l.length <= _tailSize ? List.of(l) : l.sublist(0, _tailSize);
+
+  static Future<List<Map<String, dynamic>>?> _decode(String raw) async {
+    try {
+      return raw.length > _bigText
+          ? await compute(_decodeList, raw)
+          : _decodeList(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Two copies of a chat as text → one, every message once (the first
+  /// copy wins where both have it), newest first.
+  static String mergeRaw(String here, String other) {
+    try {
+      final mine = _decodeList(here);
+      final theirs = _decodeList(other);
+      final ids = {for (final m in mine) '${m['id']}'};
+      final all = [
+        ...mine,
+        for (final m in theirs)
+          if (!ids.contains('${m['id']}')) m
+      ];
+      DateTime ts(Map<String, dynamic> m) =>
+          DateTime.tryParse('${m['timestamp'] ?? ''}') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      all.sort((a, b) => ts(b).compareTo(ts(a)));
+      return jsonEncode(all.length > 3000 ? all.sublist(0, 3000) : all);
+    } catch (_) {
+      return here.isNotEmpty ? here : other;
+    }
+  }
+}
+
+List<Map<String, dynamic>> _decodeList(String raw) => [
+      for (final m in jsonDecode(raw) as List)
+        if (m is Map) Map<String, dynamic>.from(m)
+    ];
+
+Map<String, List<Map<String, dynamic>>> _decodeTails(String raw) {
+  final obj = jsonDecode(raw) as Map;
+  return {
+    for (final e in obj.entries)
+      if (e.value is List)
+        '${e.key}': [
+          for (final m in e.value as List)
+            if (m is Map) Map<String, dynamic>.from(m)
+        ]
+  };
+}

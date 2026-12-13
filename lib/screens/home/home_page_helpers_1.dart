@@ -1541,24 +1541,19 @@ extension _HomePageHelpers1 on HomePageState {
         final id = f['id'];
         final key =
             group ? 'chat_cache_${myId}_g$id' : 'chat_cache_${myId}_$id';
-        final raw = prefs.getString(key);
-        if (raw == null) continue;
-        dynamic list;
-        try {
-          list = jsonDecode(raw);
-        } catch (_) {
-          continue;
-        }
-        if (list is! List || list.isEmpty) continue;
+        // Only the chat's newest messages (a small index), not the whole
+        // chat unpacked for each tile.
+        final list = await ChatCacheStore.newest(key);
+        if (list == null || list.isEmpty) continue;
         // Newest cached message that yields a preview. A server-purged row
         // still counts when its TYPE says what it was (a song / photo / voice
         // note keeps its card locally) — skipping those used to fall back to
         // an older text, e.g. "Good morning" under four songs sent after it.
         Map? m;
         String localPrev = '';
-        for (int i = list.length - 1; i >= 0; i--) {
+        // Chats are kept newest first: the first that yields a preview.
+        for (int i = 0; i < list.length; i++) {
           final x = list[i];
-          if (x is! Map) continue;
           final p = _previewFromCachedMessage(Map<String, dynamic>.from(x));
           if (p.trim().isEmpty) continue;
           m = x;

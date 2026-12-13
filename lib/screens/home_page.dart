@@ -37,6 +37,7 @@ import '../utils/app_reload.dart';
 import '../utils/connection_status.dart';
 import '../utils/session_events.dart';
 import '../services/plan_limits.dart';
+import '../services/chat_cache_store.dart';
 import 'auth_page.dart';
 import 'theme_provider.dart';
 import 'music_controls.dart';
@@ -2217,16 +2218,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final key = title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
     if (key.length < 3) return null;
     try {
-      final p = await SharedPreferences.getInstance();
       for (final f in _allFriends) {
         final id = (f['id'] as num?)?.toInt();
         if (id == null || id == exclude) continue;
-        final raw = p.getString('chat_cache_${me}_$id');
-        if (raw == null || !raw.contains('"song"')) continue;
-        final list = jsonDecode(raw);
-        if (list is! List) continue;
+        final list = await ChatCacheStore.read('chat_cache_${me}_$id');
+        if (list == null) continue;
         for (final m in list) {
-          if (m is! Map || m['message_type'] != 'song') continue;
+          if (m['message_type'] != 'song') continue;
           if (m['sender_id']?.toString() != '$id') continue;
           final t = '${m['content'] ?? ''} ${m['media_name'] ?? ''}'
               .toLowerCase()
@@ -4552,11 +4550,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // A song they shared before, from this device's copy of the chat.
     String? song;
     try {
-      final raw = p.getString('chat_cache_${_myUserId ?? 'x'}_$fid');
-      if (raw != null) {
-        final list = jsonDecode(raw);
-        if (list is List) {
-          for (final m in list.whereType<Map>()) {
+      final list =
+          await ChatCacheStore.read('chat_cache_${_myUserId ?? 'x'}_$fid');
+      if (list != null) {
+          for (final m in list) {
             if ((m['message_type'] ?? '') != 'song') continue;
             final t = ((m['content'] ?? '').toString().trim().isNotEmpty
                     ? m['content']
@@ -4570,7 +4567,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
               break;
             }
           }
-        }
       }
     } catch (_) {}
     if (!mounted) return;
@@ -4812,6 +4808,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
     } catch (_) {}
+    // The chats kept in their own files go too (a locked copy was kept).
+    await ChatCacheStore.clearAll();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;
@@ -5829,6 +5827,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await ApiService().logoutUser();
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    // The chats kept in their own files go too (a locked copy was kept).
+    await ChatCacheStore.clearAll();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;

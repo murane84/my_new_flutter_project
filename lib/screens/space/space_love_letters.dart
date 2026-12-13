@@ -342,14 +342,11 @@ extension _SpaceLoveLetters on _RelationshipSpacePageState {
     final me = widget.myUserId;
     if (pid == null || me == null) return null;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('chat_cache_${me}_$pid');
-      if (raw == null) return null;
-      final list = jsonDecode(raw);
-      if (list is! List) return null;
+      final list = await ChatCacheStore.read('chat_cache_${me}_$pid');
+      if (list == null) return null;
       final hearts = [
         for (final x in list)
-          if (x is Map && x['message_type'] == 'heart' && x['is_deleted'] != true)
+          if (x['message_type'] == 'heart' && x['is_deleted'] != true)
             Map<String, dynamic>.from(x),
       ];
       return _findHeartIn(hearts, mid, stamp);

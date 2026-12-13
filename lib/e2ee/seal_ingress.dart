@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/media_store.dart';
+import '../services/chat_cache_store.dart';
 import '../services/notif_service.dart' show cancelAllAlutaNotifications;
 import 'seal_directory.dart';
 import 'seal_keystore.dart';
@@ -272,10 +273,9 @@ class SealIngress {
     final fallback = label == serverPreview ? '' : label;
     if (me == null) return fallback;
     try {
-      final p = await SharedPreferences.getInstance();
-      final raw = p.getString('chat_cache_${me}_g$cid');
-      if (raw == null) return fallback;
-      for (final m in jsonDecode(raw) as List) {
+      final list = await ChatCacheStore.read('chat_cache_${me}_g$cid');
+      if (list == null) return fallback;
+      for (final m in list) {
         if (m is! Map || '${m['id']}' != mid || m['seal_state'] != null) {
           continue;
         }

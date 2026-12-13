@@ -104,6 +104,10 @@ class AlutaWalletSync implements pochi.WalletSyncHost {
   /// This device to the server, for one account: a random id, a different
   /// one for each account signed in here, so accounts sharing a computer
   /// can't be told apart as one device.
+  /// This device's id as the server knows it (its wallet_sync notes name
+  /// the device that sent a change, so this one can skip its own).
+  static Future<String> deviceId() => _device();
+
   static Future<String> _device() async {
     final p = await SharedPreferences.getInstance();
     final k = 'aluta_wallet_sync_device_${await _uid()}';

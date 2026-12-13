@@ -160,6 +160,7 @@ import '../services/wallet_outbox.dart';
 import '../services/my_wallet_host.dart';
 import '../services/wallet_lock.dart';
 import '../services/wallet_vault.dart';
+import '../services/wallet_sync_service.dart';
 import '../services/account_vault.dart';
 import 'our_wallet_screen.dart';
 import '../services/telecom_service.dart';
@@ -3205,6 +3206,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // refresh any open Our Space page (and its open memory + comment feed)
     // without a manual refresh. A toast for a new entry/comment; reactions are
     // silent (just the visual update).
+    // My Wallet Diary changed on my OTHER device: take it in now (Coin
+    // Diary pulls; nothing happens while the diary is closed). This device's
+    // own change names this device — skipped.
+    if (type == 'wallet_sync') {
+      final from = event['device']?.toString();
+      AlutaWalletSync.deviceId().then((mine) {
+        if (from != null && from == mine) return;
+        unawaited(pochi.syncWalletNow());
+      }).catchError((_) {});
+      return;
+    }
     // Something I changed in Our Space on my OTHER device: reload quietly
     // (no toast). The device that made the change skips its own note.
     if (type == 'space_sync') {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:on_audio_query/on_audio_query.dart';
 
 import '../widgets/song_art.dart' show mediaArtAllowed;
@@ -29,6 +30,14 @@ class SongLibrary {
   static Future<List<SongModel>>? _inflight; // coalesce concurrent scans
   static bool _diskTried = false; // only hit disk once per session
   static File? _file;
+
+  // path → song, for the list as it is now (built once per list).
+  static Map<String, SongModel>? _byPath;
+  static List<SongModel>? _byPathFor;
+
+  // What the saved list was (count + each song's id and change time): a new
+  // scan that finds the same library isn't written to disk again.
+  static String? _sig;
 
   // Serve the in-memory copy without any work inside this window.
   static const Duration _memFresh = Duration(minutes: 2);
@@ -75,6 +84,27 @@ class SongLibrary {
   /// Force a fresh device scan (pull-to-refresh).
   static Future<List<SongModel>> refresh() => songs(force: true);
 
+  /// The library's song for [path], when known — a look-up, not a walk
+  /// through every song (asked each time a song starts).
+  static Future<SongModel?> byPath(String path) async {
+    final list = await songs();
+    if (!identical(list, _byPathFor) || _byPath == null) {
+      _byPath = {for (final s in list) s.data: s};
+      _byPathFor = list;
+    }
+    return _byPath![path];
+  }
+
+  static String _signature(List<SongModel> list) {
+    var h = list.length;
+    for (final s in list) {
+      final m = s.getMap;
+      h = 0x1fffffff &
+          (h * 31 + s.id.hashCode * 7 + '${m['date_modified']}'.hashCode);
+    }
+    return '${list.length}:$h';
+  }
+
   static Future<List<SongModel>> _scan() async {
     // Only scan when the audio permission is ALREADY granted. Calling
     // querySongs() without it makes on_audio_query run its own permission
@@ -96,8 +126,17 @@ class SongLibrary {
     _inflight = f;
     try {
       final r = await f;
-      _cache = r;
+      final sig = _signature(r);
+      final same = sig == _sig && _cache != null;
       _at = DateTime.now();
+      if (same) {
+        // Nothing changed on the phone: keep the list everyone already has
+        // (no rebuilds downstream) and only note when it was checked.
+        _touchDisk();
+        return _cache!;
+      }
+      _cache = r;
+      _sig = sig;
       _persist(r); // fire-and-forget
       return r;
     } catch (_) {
@@ -124,14 +163,23 @@ class SongLibrary {
       if (!await f.exists()) return null;
       final raw = await f.readAsString();
       if (raw.isEmpty) return null;
-      final map = jsonDecode(raw) as Map<String, dynamic>;
+      // Unpacked off the drawing thread: a big library is megabytes of text
+      // and used to freeze the first frames after opening.
+      final map = await compute(_decode, raw);
       final atMs = (map['at'] as num?)?.toInt();
       _diskAt =
           atMs != null ? DateTime.fromMillisecondsSinceEpoch(atMs) : null;
+      // A scan that found nothing new only touched the file: that counts as
+      // "checked" too.
+      try {
+        final mod = await f.lastModified();
+        if (_diskAt == null || mod.isAfter(_diskAt!)) _diskAt = mod;
+      } catch (_) {}
       final list = (map['songs'] as List)
           .whereType<Map>()
           .map((e) => SongModel(Map<String, dynamic>.from(e)))
           .toList();
+      _sig = _signature(list);
       return list;
     } catch (_) {
       return null;
@@ -143,13 +191,33 @@ class SongLibrary {
       final f = await _cacheFile();
       final payload = <String, dynamic>{
         'at': DateTime.now().millisecondsSinceEpoch,
-        'songs': list.map((s) => s.getMap).toList(),
+        'songs': list
+            .map((s) => Map<String, dynamic>.from(
+                s.getMap.map((k, v) => MapEntry('$k', v))))
+            .toList(),
       };
-      await f.writeAsString(jsonEncode(payload));
+      // Packed off the drawing thread, written whole then swapped in.
+      final text = await compute(jsonEncode, payload);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(text, flush: true);
+      await tmp.rename(f.path);
       _diskAt = DateTime.now();
     } catch (_) {
       // Best-effort — a failed persist just means the next launch rescans.
     }
+  }
+
+  static Map<String, dynamic> _decode(String raw) =>
+      jsonDecode(raw) as Map<String, dynamic>;
+
+  /// The phone's library was checked and is the same: only the saved
+  /// "checked at" moves (so the next start doesn't scan again too soon).
+  static Future<void> _touchDisk() async {
+    _diskAt = DateTime.now();
+    try {
+      final f = await _cacheFile();
+      if (await f.exists()) await f.setLastModified(DateTime.now());
+    } catch (_) {}
   }
 
   /// Drop the in-memory copy (e.g. after the library changed). The on-disk

@@ -1824,10 +1824,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
 
   Future<void> _fetchMetadata(String path) async {
     try {
-      final songs = await SongLibrary.songs();
-      final m = songs
-          .cast<SongModel?>()
-          .firstWhere((s) => s?.data == path, orElse: () => null);
+      final m = await SongLibrary.byPath(path);
       if (m != null && mounted) {
         // User overrides win over the file's own tags.
         // MediaStore's "title" for an untagged file is just its raw file

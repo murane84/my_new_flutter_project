@@ -13,7 +13,8 @@ class SplashParticles extends StatefulWidget {
     super.key,
     required this.color,
     this.reveal,
-    this.count = 56,
+    // Kept modest: every one is redrawn each frame while the splash is up.
+    this.count = 36,
   });
 
   /// Brand colour the hearts and notes are lit in.

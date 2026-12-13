@@ -814,7 +814,13 @@ class SplashScreenState extends State<SplashScreen>
   // The logo, from the native launch spot to its place above the wordmark.
   Widget _logoLayer(ColorScheme scheme) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_entrance, _pulse, _exit, _eq]),
+      // (The equaliser's beat only matters to the equaliser opening.)
+      animation: Listenable.merge([
+        _entrance,
+        _pulse,
+        _exit,
+        if (_style == SplashStyle.equaliser && !_plan.quick) _eq,
+      ]),
       builder: (_, child) {
         // Unfurl: the logo rises like a flame, overshooting a touch.
         final g = _style == SplashStyle.unfurl && !_plan.quick
@@ -837,19 +843,38 @@ class SplashScreenState extends State<SplashScreen>
               transform: m,
               child: Transform.scale(
                 scale: _heartbeat ? _beatScale(_beat.value) : 1.0,
-                child: Container(
+                child: SizedBox(
                   width: size,
                   height: size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: glow * 0.9),
-                        blurRadius: Depth.xl + 20 * (1 - g),
-                        spreadRadius: -size * 0.12,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    clipBehavior: Clip.none,
+                    children: [
+                      // The glow behind the logo: blurred ONCE into its own
+                      // layer at full strength; its breathing is only an
+                      // opacity over that cached picture (the blur used to
+                      // be redrawn every frame the splash was up).
+                      Opacity(
+                        opacity: (glow / 0.6).clamp(0.0, 1.0),
+                        child: RepaintBoundary(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                      scheme.primary.withValues(alpha: 0.54),
+                                  // (Fixed once the logo has glided in.)
+                                  blurRadius: Depth.xl +
+                                      (20 * (1 - g)).roundToDouble(),
+                                  spreadRadius: -(size * 0.12).roundToDouble(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
+                      RepaintBoundary(
                   child: _withDayLook(g, _style == SplashStyle.equaliser && !_plan.quick
                       ? Stack(fit: StackFit.expand, children: [
                           child!,
@@ -865,6 +890,9 @@ class SplashScreenState extends State<SplashScreen>
                           ),
                         ])
                       : child!),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1124,45 +1152,19 @@ class SplashScreenState extends State<SplashScreen>
   }
 
   Widget _equalizer(ColorScheme scheme) {
+    // Painted in one go on its own layer (no layout, no blur per bar each
+    // frame); a faint wider bar under each one keeps the soft glow.
     return FadeTransition(
       opacity: _spinAnim,
-      child: SizedBox(
-        width: 46,
-        height: 30,
-        child: AnimatedBuilder(
-          animation: _eq,
-          builder: (_, _) => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var i = 0; i < 5; i++)
-                Container(
-                  width: 5.5,
-                  height: 6 +
-                      22 *
-                          (0.5 +
-                              0.5 *
-                                  math.sin(_eq.value * 2 * math.pi * (i.isEven ? 1 : 2) +
-                                      i * 1.3)),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(3),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color.lerp(scheme.primary, Colors.white, 0.5)!,
-                        scheme.primary,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: 0.5),
-                        blurRadius: Depth.sm,
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: 46,
+          height: 30,
+          child: CustomPaint(
+            painter: _SplashEqPainter(
+                beat: _eq,
+                top: Color.lerp(scheme.primary, Colors.white, 0.5)!,
+                bottom: scheme.primary),
           ),
         ),
       ),
@@ -1489,11 +1491,13 @@ class SplashScreenState extends State<SplashScreen>
                     children: [
                       const SizedBox(height: _kLogo), // the logo layer sits here
                       const SizedBox(height: 18),
-                      _wordmark(scheme),
+                      // Its own layer: still once written, so the logo's
+                      // breathing and the equaliser never redraw it.
+                      RepaintBoundary(child: _wordmark(scheme)),
                       const SizedBox(height: 8),
                       SizedBox(
                         height: 24,
-                        child: _rise(
+                        child: RepaintBoundary(child: _rise(
                           _taglineAnim,
                           12,
                           // Lines differ in length: a long one shrinks a
@@ -1514,7 +1518,7 @@ class SplashScreenState extends State<SplashScreen>
                               ),
                             ),
                           ),
-                        ),
+                        )),
                       ),
                       SizedBox(
                         height: 34,
@@ -1545,6 +1549,48 @@ class SplashScreenState extends State<SplashScreen>
       }),
     );
   }
+}
+
+/// The waiting equaliser under the splash: five bars on [beat], painted.
+class _SplashEqPainter extends CustomPainter {
+  _SplashEqPainter(
+      {required this.beat, required this.top, required this.bottom})
+      : super(repaint: beat);
+
+  final Animation<double> beat;
+  final Color top, bottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const n = 5, w = 5.5;
+    final gap = (size.width - n * w) / (n - 1);
+    final shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [top, bottom],
+    ).createShader(Offset.zero & size);
+    final bar = Paint()..shader = shader;
+    final glow = Paint()..color = bottom.withValues(alpha: 0.22);
+    final v = beat.value;
+    for (var i = 0; i < n; i++) {
+      final h = 6 +
+          22 *
+              (0.5 +
+                  0.5 *
+                      math.sin(v * 2 * math.pi * (i.isEven ? 1 : 2) + i * 1.3));
+      final x = i * (w + gap);
+      final r = Rect.fromLTWH(x, size.height - h, w, h);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(r.inflate(1.5), const Radius.circular(4)),
+          glow);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(r, const Radius.circular(3)), bar);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SplashEqPainter o) =>
+      o.beat != beat || o.top != top || o.bottom != bottom;
 }
 
 /// The equaliser opening: the logo's three chat dots stretch into dancing

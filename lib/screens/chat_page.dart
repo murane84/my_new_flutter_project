@@ -5134,6 +5134,7 @@ class _ChatPageState extends State<ChatPage>
       return;
     }
     var failed = false;
+    var matched = false;
     for (var guard = 0; guard < 6; guard++) {
       final want = _reactWant[id];
       final base = _reactBase[id];
@@ -5142,7 +5143,10 @@ class _ChatPageState extends State<ChatPage>
         await SealReacts.openAll(base);
       }
       final held = SealReacts.opened(base)[me];
-      if (want == held) break; // the server already shows the last tap
+      if (want == held) {
+        matched = true; // the server already shows the last tap
+        break;
+      }
       try {
         // Taking mine back: the server matches the value it holds (a
         // sealed reaction is a fresh lock each time).
@@ -5173,6 +5177,9 @@ class _ChatPageState extends State<ChatPage>
       }
       if (!mounted) break;
     }
+    // Tapping on and on faster than the server answers (6 rounds): stop
+    // and show what the server has rather than chase it forever.
+    if (!matched && mounted) failed = true;
     // Settle: the server's newest reactions, mine as it confirmed them.
     final base = _reactBase[id];
     final latest = _reactLatest[id];

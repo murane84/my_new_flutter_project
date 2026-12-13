@@ -4448,9 +4448,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   /// Repaint the friend list when a friend starts / stops / changes what
   /// they're listening to (driven by NowPlayingPresence).
+  // Friends' listening changes, several close together (a friend skipping
+  // through songs, a snapshot), become ONE home redraw on the next frame.
+  bool _presenceQueued = false;
+
   void _onPresenceChanged() {
-    if (mounted) setState(() {});
     _maybeBothListening();
+    if (_presenceQueued || !mounted) return;
+    _presenceQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _presenceQueued = false;
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   // Unread that came in while the socket was down (app in the background,

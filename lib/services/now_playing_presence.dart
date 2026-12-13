@@ -170,18 +170,36 @@ class NowPlayingPresence extends ChangeNotifier {
       _friends.values.where((t) => t['paused'] != true).length;
 
   // ── consume: friends' presence ─────────────────────────────────────────────
+
+  /// Where they are in the song (and when that was said) changes on every
+  /// report; what's SHOWN only changes with the rest (the song, paused…).
+  /// The progress line reads the position itself as it paints.
+  static const _moving = {'pos', 'at', '_rx'};
+
+  static bool _sameShown(Map<String, dynamic>? a, Map<String, dynamic>? b) {
+    if (a == null || b == null) return a == b;
+    final keys = {...a.keys, ...b.keys}..removeAll(_moving);
+    for (final k in keys) {
+      if ('${a[k]}' != '${b[k]}') return false;
+    }
+    return true;
+  }
+
   void applyEvent(Map<String, dynamic> e) {
     final id = (e['user_id'] as num?)?.toInt();
     if (id == null) return;
     final playing = e['playing'] == true;
     final track = e['track'];
+    final before = _friends[id];
     if (playing && track is Map) {
       _friends[id] = Map<String, dynamic>.from(track)
         ..['_rx'] = DateTime.now().millisecondsSinceEpoch;
     } else {
       _friends.remove(id);
     }
-    notifyListeners();
+    // Only a change people can see redraws the lists (a new position alone
+    // is picked up by the progress line on its next second).
+    if (!_sameShown(before, _friends[id])) notifyListeners();
   }
 
   /// Drop someone's track at once (I just blocked them).
@@ -191,15 +209,29 @@ class NowPlayingPresence extends ChangeNotifier {
 
   Future<void> loadSnapshot() async {
     final list = await ApiService().friendsListening();
-    _friends.clear();
+    final next = <int, Map<String, dynamic>>{};
     for (final m in list) {
       final id = (m['user_id'] as num?)?.toInt();
       final track = m['track'];
       if (id != null && track is Map) {
-        _friends[id] = Map<String, dynamic>.from(track);
+        next[id] = Map<String, dynamic>.from(track);
       }
     }
-    notifyListeners();
+    var changed = next.length != _friends.length;
+    for (final e in next.entries) {
+      final had = _friends[e.key];
+      if (!_sameShown(had, e.value)) changed = true;
+      // A live report already counts from when it arrived: keep that.
+      if (had != null && had['_rx'] != null &&
+          '${had['pos']}' == '${e.value['pos']}') {
+        e.value['_rx'] = had['_rx'];
+      }
+    }
+    _friends
+      ..clear()
+      ..addAll(next);
+    // The 30 s safety re-seed usually finds nothing new: no redraw then.
+    if (changed) notifyListeners();
   }
 
   // ── receive-side freshness (independent of local playback) ──────────────────

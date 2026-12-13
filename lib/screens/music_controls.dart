@@ -201,7 +201,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       });
       _livePosSub = live.player.positionStream.listen((_) {
         _pushLiveToAmbient();
-        _posTick.value++; // only the position's own widgets rebuild
+        if (mounted) _posTick.value++; // only the position's own widgets rebuild
       });
       // Refresh the repeat/shuffle buttons whenever the SHARED session state
       // changes — whether we set it or it was synced from the peer.
@@ -1438,7 +1438,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
         playClockNotifier.value = PlayClock(pos, dur ?? Duration.zero);
       }
       _pushMediaState();
-      _posTick.value++; // only the position's own widgets rebuild
+      if (mounted) _posTick.value++; // only the position's own widgets rebuild
     });
     _player.durationStream.listen((_) {
       if (mounted) setState(() {});

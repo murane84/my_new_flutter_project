@@ -118,7 +118,10 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
       final f = await MediaStore.instance.cached(widget.url);
       if (f != null && mounted) {
         _file = f;
-        await _ensureController();
+        // A video player (a decoder) only once the bubble is actually on
+        // screen: a chat with several kept clips no longer opens a player
+        // for each one while it loads.
+        if (_frac > 0) await _ensureController();
       }
     } catch (_) {}
   }
@@ -245,6 +248,10 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
 
   void _onVisibility(double frac) {
     _frac = frac;
+    // On screen and kept on the device, but no player yet → make it now.
+    if (frac > 0 && _c == null && _file != null && !_initing && !_error) {
+      _ensureController();
+    }
     // Only ever glimpse something that's already on the device (or web stream
     // that's already initialised). Never kick off a download from scrolling.
     if (frac >= 0.8 &&
@@ -392,7 +399,7 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
         Image.network(
           poster,
           headers: widget.headers,
-          cacheWidth: 1280, // a video's poster frame, at screen size
+          cacheWidth: 720, // a poster in a bubble / card
           fit: BoxFit.contain,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -427,21 +434,31 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-              top: -24,
-              left: -16,
-              child: _blob(a.withValues(alpha: 0.45), 130)),
-          Positioned(
-              bottom: -30,
-              right: -20,
-              child: _blob(a.withValues(alpha: 0.30), 160)),
-          Positioned(
-              top: 28,
-              right: 8,
-              child: _blob(Colors.white.withValues(alpha: 0.06), 90)),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
-            child: const SizedBox.expand(),
+          // The blobs themselves blurred, once, on their own layer — the
+          // same soft look as blurring what lies behind (a BackdropFilter),
+          // which redrew that blur with every frame of the chat around it.
+          RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                      top: -24,
+                      left: -16,
+                      child: _blob(a.withValues(alpha: 0.45), 130)),
+                  Positioned(
+                      bottom: -30,
+                      right: -20,
+                      child: _blob(a.withValues(alpha: 0.30), 160)),
+                  Positioned(
+                      top: 28,
+                      right: 8,
+                      child: _blob(Colors.white.withValues(alpha: 0.06), 90)),
+                ],
+              ),
+            ),
           ),
         ],
       ),

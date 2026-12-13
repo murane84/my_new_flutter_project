@@ -2042,7 +2042,9 @@ extension _ChatPageHelpers2 on _ChatPageState {
                       child: Stack(fit: StackFit.expand, children: [
                         if (_captionThumb != null)
                           Image.memory(_captionThumb!,
-                              fit: BoxFit.cover, gaplessPlayback: true)
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              cacheWidth: 168) // a 56 px tile
                         else
                           ColoredBox(
                               color: scheme.primary.withValues(alpha: 0.14)),

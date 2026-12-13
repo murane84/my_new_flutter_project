@@ -23,20 +23,37 @@ class TitleLend {
   /// The note on show is a success ("Sent", "Saved"): it gets a ✓.
   static bool success = false;
 
+  /// The note on show is how a running task ended ("✓ 120 songs ready"):
+  /// it changes in place where the task's line stood.
+  static bool ending = false;
+
   static Timer? _timer;
 
+  /// How long a note stays: long enough to read its words — a short "Sent"
+  /// about 1.5 s, a longer note up to 3 s.
+  static Duration holdFor(String message) => Duration(
+      milliseconds: (1000 + message.length * 55).clamp(1500, 3000));
+
   static void show(String message,
-      {Duration duration = const Duration(milliseconds: 1800),
-      bool success = false}) {
+      {Duration? duration, bool success = false, bool ending = false}) {
     _timer?.cancel();
     TitleLend.success = success;
+    TitleLend.ending = ending;
     text.value = message;
-    _timer = Timer(duration, clear);
+    _timer = Timer(duration ?? holdFor(message), clear);
+  }
+
+  /// A task's line → how it ended, in place (only where the bar shows the
+  /// task's line; elsewhere nothing is said).
+  static void ended(String message) {
+    if (!fits(message) || !(canShow?.call() ?? false)) return;
+    show(message, success: true, ending: true);
   }
 
   static void clear() {
     _timer?.cancel();
     _timer = null;
+    ending = false;
     text.value = null;
   }
 }

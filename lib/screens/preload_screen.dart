@@ -146,11 +146,15 @@ class _PreloadScreenState extends State<PreloadScreen>
       Future.delayed(const Duration(seconds: 5), () {
         unawaited(appBusy
             .runMajor(() => ConnectedContactsService.instance.refresh(),
-                label: 'Finding your people…')
+                label: 'Finding your people…',
+                done: (_) => 'Your people are up to date')
             .then((_) {}).catchError((_) {}));
         unawaited(appBusy
             .runMajor(() => SongLibrary.songs(),
-                label: 'Tuning up your music…')
+                label: 'Tuning up your music…',
+                done: (songs) => songs.isEmpty
+                    ? null
+                    : '${songs.length} songs ready')
             .then((_) {}).catchError((_) {}));
       });
     }

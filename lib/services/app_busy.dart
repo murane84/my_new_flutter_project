@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/title_lend.dart';
+
 /// Tiny app-wide "is something loading in the background?" signal.
 ///
 /// It ref-counts in-flight background tasks (friend/group refreshes, user-data
@@ -60,13 +62,22 @@ class AppBusy {
     major.value = n < 0 ? 0 : n;
   }
 
-  Future<T> runMajor<T>(Future<T> Function() task, {String? label}) async {
+  /// [done]: how the task ended, in a few words ("120 songs ready") — shown
+  /// in place of its line in the Ozily bar when it finishes well.
+  Future<T> runMajor<T>(Future<T> Function() task,
+      {String? label, String? Function(T result)? done}) async {
     beginMajor(label: label);
+    T result;
     try {
-      return await task();
+      result = await task();
     } finally {
       endMajor(label: label);
     }
+    if (done != null && label != null && (busyTitleHost?.call() ?? false)) {
+      final words = done(result);
+      if (words != null) TitleLend.ended(words);
+    }
+    return result;
   }
 }
 

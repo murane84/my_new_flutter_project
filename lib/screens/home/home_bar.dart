@@ -14,7 +14,7 @@ part of '../home_page.dart';
 
 /// The section title pill's one width (fits "Wallet Diary" with its icon
 /// and ▾), so it never resizes between sections.
-const double _kTitleChipWidth = 148;
+const double _kTitleChipWidth = 136;
 
 const Map<String, String> _kSecLabel = {
   'harmony': 'Harmony',
@@ -60,46 +60,66 @@ extension _HomeBar on HomePageState {
         valueListenable: TitleLend.text,
         builder: (context, hint, _) {
           // What borrows the space, strongest first: the network, then a
-          // short note. Nothing → the section's title.
-          Widget? lent;
+          // short note, then a background task's line. Nothing → the
+          // section's title.
+          late final Object id;
+          late final _TitleKind kind;
+          late final Widget words;
+          String label = '';
+          bool lead = false;
+          VoidCallback? noteTap;
           if (!_serverReachable) {
-            lent = KeyedSubtree(
-              key: ValueKey('net-off-$_isGoingOnline'),
-              child: GestureDetector(
-                onTap: _goOnline,
-                child: _barNote(
-                    scheme,
-                    _isGoingOnline ? 'Connecting…' : 'Offline · tap to retry',
-                    icon: _isGoingOnline ? null : Icons.wifi_off_rounded,
-                    spin: _isGoingOnline),
-              ),
-            );
+            id = 'net-off-$_isGoingOnline';
+            kind = _TitleKind.net;
+            label = _isGoingOnline ? 'Connecting…' : 'Offline · tap to retry';
+            lead = true;
+            words = _noteWords(scheme, label,
+                icon: _isGoingOnline ? null : Icons.wifi_off_rounded,
+                spin: _isGoingOnline);
+            noteTap = _goOnline;
           } else if (slow) {
-            lent = KeyedSubtree(
-              key: const ValueKey('net-slow'),
-              child: _barNote(scheme, 'Slow network', spin: true),
-            );
+            id = 'net-slow';
+            kind = _TitleKind.net;
+            label = 'Slow network';
+            lead = true;
+            words = _noteWords(scheme, label, spin: true);
           } else if (_backOnline) {
-            lent = KeyedSubtree(
-              key: const ValueKey('net-back'),
-              child: _barNote(scheme, 'Back online',
-                  icon: Icons.check_rounded, color: const Color(0xFF2FA84F)),
-            );
+            id = 'net-back';
+            kind = _TitleKind.net;
+            label = 'Back online';
+            lead = true;
+            words = _noteWords(scheme, label,
+                icon: Icons.check_rounded, color: const Color(0xFF2FA84F));
           } else if (hint != null) {
-            // A short note (a moment) goes before a background task's line,
-            // so it's never lost under it.
-            lent = KeyedSubtree(
-              key: ValueKey('hint-$hint'),
-              child: _barNote(scheme, hint,
-                  icon: TitleLend.success ? Icons.check_rounded : null),
-            );
+            id = 'hint-$hint';
+            kind = TitleLend.ending ? _TitleKind.ending : _TitleKind.note;
+            label = hint;
+            lead = TitleLend.success;
+            words = _noteWords(scheme, hint,
+                icon: TitleLend.success ? Icons.check_rounded : null);
+            noteTap = TitleLend.clear; // a tap sends it away
           } else if (busy != null && appBusy.major.value > 0) {
-            // What a background task is doing ("Finding your people…").
-            lent = KeyedSubtree(
-              key: ValueKey('busy-$busy'),
-              child: _barNote(scheme, busy, spin: true),
-            );
+            id = 'busy-$busy';
+            kind = _TitleKind.busy;
+            label = busy;
+            lead = true;
+            words = _noteWords(scheme, busy, spin: true);
+          } else {
+            id = 'sec-$_friendLayer';
+            kind = _TitleKind.section;
+            words = _secWords(scheme, _friendLayer);
           }
+          final section = kind == _TitleKind.section;
+          final capsule = _TitleCapsule(
+            id: id,
+            kind: kind,
+            width: section
+                ? _kTitleChipWidth
+                : _noteWidth(context, label, lead: lead),
+            forward: _layerForward,
+            chevronOpen: _hubShown,
+            child: words,
+          );
           return Row(children: [
             // Live moments (Listen Together, a minimised call), then the
             // title (or its note) at the right, beside ⋮.
@@ -115,24 +135,12 @@ extension _HomeBar on HomePageState {
               child: Align(
                 alignment: Alignment.centerRight,
                 widthFactor: 1,
-                child: AnimatedSwitcher(
-                  duration: Motion.standard,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  // Notes and the title trade places the same way as
-                  // sections: in from above, out downward.
-                  transitionBuilder: (child, anim) => _titleSwap(child, anim,
-                      child.key == (lent?.key ?? const ValueKey('title'))),
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.centerRight,
-                    children: [...previous, ?current],
-                  ),
-                  child: lent ??
-                      KeyedSubtree(
-                        key: const ValueKey('title'),
-                        child: _titleWithPeek(scheme),
-                      ),
-                ),
+                child: _titleTap(scheme,
+                    section: section,
+                    noteTap: noteTap,
+                    child: section && _barDrag != 0
+                        ? _titlePeek(scheme)
+                        : capsule),
               ),
             ),
           ]);
@@ -142,164 +150,154 @@ extension _HomeBar on HomePageState {
     );
   }
 
-  /// How a title (or a note) changes places: the new one fades in from
-  /// just above; the old one fades out downward, shrinking a little — it
-  /// goes "in". One plain curve each way (never an overshooting one fed
-  /// into another: that froze the hub once).
-  Widget _titleSwap(Widget child, Animation<double> anim, bool incoming) {
-    if (incoming) {
-      return FadeTransition(
-        opacity: anim,
-        child: SlideTransition(
-          position: Tween<Offset>(
-                  begin: const Offset(0, -0.55), end: Offset.zero)
-              .animate(anim),
-          child: child,
-        ),
-      );
-    }
-    // Leaving: anim runs 1 → 0.
-    return FadeTransition(
-      opacity: anim,
-      child: SlideTransition(
-        position: Tween<Offset>(
-                begin: const Offset(0, 0.45), end: Offset.zero)
-            .animate(anim),
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.86, end: 1).animate(anim),
-          child: child,
-        ),
-      ),
-    );
+  /// The words of a section's title: its icon and name, in quiet grey ink
+  /// (never the section's colour, so it doesn't compete with the name).
+  Widget _secWords(ColorScheme scheme, String layer) {
+    final ink = scheme.onSurfaceVariant;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(_kSecIcon[layer], size: 14, color: ink),
+      const SizedBox(width: 6),
+      Text(_kSecLabel[layer] ?? '',
+          maxLines: 1,
+          style:
+              TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+    ]);
   }
 
-  /// A note in the title's space (the network, a short "Copied").
-  Widget _barNote(ColorScheme scheme, String label,
+  /// A note's words (the network, a short "Copied", a task's line): no
+  /// frame of its own — it stands free where the title was.
+  Widget _noteWords(ColorScheme scheme, String label,
       {IconData? icon, Color? color, bool spin = false}) {
     final ink = color ?? scheme.onSurfaceVariant;
-    // Notes stand free in the title's spot, at their own size: the pill
-    // belongs to the section titles alone (it's the button for the cards).
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (spin)
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(strokeWidth: 1.6, color: ink),
-            )
-          else if (icon != null)
-            Icon(icon, size: 14, color: ink),
-          if (spin || icon != null) const SizedBox(width: 6),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
-        ]),
-      ),
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (spin)
+        SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(strokeWidth: 1.6, color: ink),
+        )
+      else if (icon != null)
+        Icon(icon, size: 14, color: ink),
+      if (spin || icon != null) const SizedBox(width: 6),
+      Text(label,
+          maxLines: 1,
+          style: TextStyle(
+              fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+    ]);
   }
 
-  /// The section's title — and, while the bar is dragged, the next one
-  /// peeking in from the side.
-  Widget _titleWithPeek(ColorScheme scheme) {
-    final dx = _barDrag;
+  /// A note's own width (so the capsule can ease to it): its words, its
+  /// icon, a little air.
+  double _noteWidth(BuildContext context, String label, {bool lead = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: DefaultTextStyle.of(context)
+              .style
+              .merge(const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final w = tp.width + (lead ? 20 : 0) + 12;
+    tp.dispose();
+    return w.clamp(40.0, 200.0);
+  }
+
+  /// The title's spot as one button: a section's pill opens the four cards
+  /// (hold: back to the last section); a note is tapped away (Offline:
+  /// tap to retry).
+  Widget _titleTap(ColorScheme scheme,
+      {required bool section, VoidCallback? noteTap, required Widget child}) {
     final layers = HomePageState._kLayers;
     final i = layers.indexOf(_friendLayer);
     final prev = _kSecLabel[_prevLayer] ?? '';
-    Widget body;
-    if (dx == 0) {
-      body = AnimatedSwitcher(
-        duration: Motion.standard,
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) => _titleSwap(
-            child, anim, child.key == ValueKey('sec-$_friendLayer')),
-        child: KeyedSubtree(
-          key: ValueKey('sec-$_friendLayer'),
-          child: _titleChip(scheme, _friendLayer),
-        ),
-      );
-    } else {
-      final to = dx < 0 ? i + 1 : i - 1;
-      final has = to >= 0 && to < layers.length;
-      body = ClipRect(
-        child: Stack(alignment: Alignment.center, children: [
-          Transform.translate(
-            offset: Offset(dx * 0.8, 0),
-            child: Opacity(
-              opacity: (1 - dx.abs() / 200).clamp(0.2, 1.0),
-              child: _titleChip(scheme, _friendLayer),
-            ),
-          ),
-          if (has && dx.abs() > 8)
-            Transform.translate(
-              // A full pill's width away, so the two never overlap.
-              offset: Offset(
-                  (dx < 0 ? 1 : -1) * (_kTitleChipWidth + 8) + dx * 0.8, 0),
-              child: Opacity(
-                opacity: (dx.abs() / 120).clamp(0.0, 1.0) * 0.9,
-                child: _titleChip(scheme, layers[to]),
-              ),
-            ),
-        ]),
-      );
-    }
     return Tooltip(
-      message: _prevLayer != _friendLayer
-          ? 'Tap: all sections · Hold: back to $prev'
-          : 'Tap: all sections · Swipe the bar: the next one',
+      message: !section
+          ? 'Tap to dismiss'
+          : _prevLayer != _friendLayer
+              ? 'Tap: all sections · Hold: back to $prev'
+              : 'Tap: all sections · Swipe the bar: the next one',
       waitDuration: const Duration(milliseconds: 900),
       child: Semantics(
         button: true,
-        label: '${_kSecLabel[_friendLayer]}, section ${i + 1} of '
-            '${layers.length}. Double-tap for all sections',
+        label: section
+            ? '${_kSecLabel[_friendLayer]}, section ${i + 1} of '
+                '${layers.length}. Double-tap for all sections'
+            : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _toggleHub,
-          onLongPress: () {
-            Haptics.tab();
-            _jumpBack();
-          },
-          child: body,
+          onTap: section ? _toggleHub : noteTap,
+          onLongPress: section
+              ? () {
+                  Haptics.tab();
+                  _jumpBack();
+                }
+              : null,
+          child: child,
         ),
       ),
     );
   }
 
-  /// The quiet chip: the section's icon and name, and ▾. Grey ink, never
-  /// the section's colour, so it doesn't compete with the name.
+  /// While the bar is dragged: the section's pill, and the next one
+  /// peeking in from the side.
+  Widget _titlePeek(ColorScheme scheme) {
+    final dx = _barDrag;
+    final layers = HomePageState._kLayers;
+    final i = layers.indexOf(_friendLayer);
+    final to = dx < 0 ? i + 1 : i - 1;
+    final has = to >= 0 && to < layers.length;
+    return ClipRect(
+      child: Stack(alignment: Alignment.center, children: [
+        Transform.translate(
+          offset: Offset(dx * 0.8, 0),
+          child: Opacity(
+            opacity: (1 - dx.abs() / 200).clamp(0.2, 1.0),
+            child: _titleChip(scheme, _friendLayer),
+          ),
+        ),
+        if (has && dx.abs() > 8)
+          Transform.translate(
+            // A full pill's width away, so the two never overlap.
+            offset: Offset(
+                (dx < 0 ? 1 : -1) * (_kTitleChipWidth + 8) + dx * 0.8, 0),
+            child: Opacity(
+              opacity: (dx.abs() / 120).clamp(0.0, 1.0) * 0.9,
+              child: _titleChip(scheme, layers[to]),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  /// A still pill (the drag peek): the same look as the title capsule.
   Widget _titleChip(ColorScheme scheme, String layer) {
-    final ink = scheme.onSurfaceVariant;
     return Container(
-      // One size for every section (wide enough for "Wallet Diary"), so
-      // switching from a short name to a long one never jumps.
       width: _kTitleChipWidth,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      height: 28,
       decoration: BoxDecoration(
         color: scheme.onSurface.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
       ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(_kSecIcon[layer], size: 14, color: ink),
-          const SizedBox(width: 6),
-          Text(_kSecLabel[layer] ?? '',
-              style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
-          const SizedBox(width: 2),
-          AnimatedRotation(
-            turns: _hubShown && layer == _friendLayer ? 0.5 : 0,
-            duration: Motion.standard,
-            child: Icon(Icons.expand_more_rounded,
-                size: 16, color: ink.withValues(alpha: 0.7)),
+      child: Stack(children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 6, right: 21),
+          child: Center(
+            child: FittedBox(
+                fit: BoxFit.scaleDown, child: _secWords(scheme, layer)),
           ),
-        ]),
-      ),
+        ),
+        Positioned(
+          right: 5,
+          top: 0,
+          bottom: 0,
+          child: Icon(Icons.expand_more_rounded,
+              size: 16,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
+        ),
+      ]),
     );
   }
 
@@ -691,78 +689,68 @@ extension _HomeBar on HomePageState {
       final busy = hintText == null &&
           busyLabel != null &&
           appBusy.major.value > 0;
-      final hint = hintText ?? (busy ? busyLabel : null);
-      final current = hint != null
-          ? ValueKey('hint-$hint')
-          : ValueKey('desk-$_friendLayer');
-      return AnimatedSwitcher(
-        duration: Motion.standard,
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) =>
-            _titleSwap(child, anim, child.key == current),
-        child: hint != null
-            ? KeyedSubtree(
-                key: ValueKey('hint-$hint'),
-                child: busy
-                    ? _barNote(scheme, hint, spin: true)
-                    : _barNote(scheme, hint,
-                        icon: TitleLend.success ? Icons.check_rounded : null),
-              )
-            : KeyedSubtree(
-                key: ValueKey('desk-$_friendLayer'),
-                child: Tooltip(
-                  message: !_deskSplit &&
-                          (_friendLayer == 'harmony' ||
-                              _friendLayer == 'circle')
-                      ? 'Harmony and Circle · all sections (Ctrl+1–4)'
-                      : 'All sections (Ctrl+1–4) · Alt+← back',
-                  waitDuration: const Duration(milliseconds: 700),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: _toggleHub,
-                      child: _deskTitleChip(scheme),
-                    ),
-                  ),
-                ),
-              ),
+      // Harmony and Circle share the engine as two columns, each already
+      // named — their title is just their two icons. (In the two-column
+      // page, the list is ONE section: its own name.)
+      final pair = !_deskSplit &&
+          (_friendLayer == 'harmony' || _friendLayer == 'circle');
+      late final Object id;
+      late final _TitleKind kind;
+      late final Widget words;
+      String label = '';
+      bool lead = false;
+      if (hintText != null) {
+        id = 'hint-$hintText';
+        kind = TitleLend.ending ? _TitleKind.ending : _TitleKind.note;
+        label = hintText;
+        lead = TitleLend.success;
+        words = _noteWords(scheme, hintText,
+            icon: TitleLend.success ? Icons.check_rounded : null);
+      } else if (busy) {
+        id = 'busy-$busyLabel';
+        kind = _TitleKind.busy;
+        label = busyLabel!;
+        lead = true;
+        words = _noteWords(scheme, label, spin: true);
+      } else {
+        id = pair ? 'desk-pair' : 'desk-$_friendLayer';
+        kind = _TitleKind.section;
+        final ink = scheme.onSurfaceVariant;
+        words = pair
+            ? Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(_kSecIcon['harmony'], size: 15, color: ink),
+                Text('  ·  ', style: TextStyle(fontSize: 13, color: ink)),
+                Icon(_kSecIcon['circle'], size: 15, color: ink),
+              ])
+            : _secWords(scheme, _friendLayer);
+      }
+      final section = kind == _TitleKind.section;
+      return Tooltip(
+        message: !section
+            ? 'Click to dismiss'
+            : pair
+                ? 'Harmony and Circle · all sections (Ctrl+1–4)'
+                : 'All sections (Ctrl+1–4) · Alt+← back',
+        waitDuration: const Duration(milliseconds: 700),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: section ? _toggleHub : (hintText != null ? TitleLend.clear : null),
+            child: _TitleCapsule(
+              id: id,
+              kind: kind,
+              width: section
+                  ? _kTitleChipWidth
+                  : _noteWidth(context, label, lead: lead),
+              forward: _layerForward,
+              chevronOpen: _hubShown,
+              child: words,
+            ),
+          ),
+        ),
       );
       },
       ),
-    );
-  }
-
-  /// Harmony and Circle share the chat engine as two columns on computers,
-  /// each column already named — so their title is just their two icons
-  /// (the words would only repeat the columns).
-  Widget _deskTitleChip(ColorScheme scheme) {
-    // (In the two-column page, the list is ONE section: its own name.)
-    final pair = !_deskSplit &&
-        (_friendLayer == 'harmony' || _friendLayer == 'circle');
-    if (!pair) return _titleChip(scheme, _friendLayer);
-    final ink = scheme.onSurfaceVariant;
-    return Container(
-      width: _kTitleChipWidth,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-      decoration: BoxDecoration(
-        color: scheme.onSurface.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(_kSecIcon['harmony'], size: 15, color: ink),
-        Text('  ·  ', style: TextStyle(fontSize: 13, color: ink)),
-        Icon(_kSecIcon['circle'], size: 15, color: ink),
-        const SizedBox(width: 4),
-        AnimatedRotation(
-          turns: _hubShown ? 0.5 : 0,
-          duration: Motion.standard,
-          child: Icon(Icons.expand_more_rounded,
-              size: 16, color: ink.withValues(alpha: 0.7)),
-        ),
-      ]),
     );
   }
 
@@ -1044,6 +1032,212 @@ class _HubArtState extends State<_HubArt> with SingleTickerProviderStateMixin {
         }
       },
       child: art,
+    );
+  }
+}
+
+// ── The title capsule ──────────────────────────────────────────────────────
+
+/// What sits in the title's spot, and how it got there.
+enum _TitleKind { section, note, net, busy, ending }
+
+/// One shape for the section title and every short note. It never leaves:
+/// for a section its pill frame shows and its words roll inside it (up to
+/// the next section, down to the one before); for a note the frame melts
+/// away while it eases to the note's own width, and the words slide
+/// sideways (out left, in from the right; the reverse coming back). The old
+/// words are always gone before the new ones come, so they never meet.
+/// One plain curve per move — never an overshooting one fed into another.
+class _TitleCapsule extends StatefulWidget {
+  const _TitleCapsule({
+    required this.id,
+    required this.kind,
+    required this.child,
+    required this.width,
+    this.forward = true,
+    this.chevronOpen = false,
+  });
+
+  /// Who is shown (a section, or a note's words): a change of id plays the
+  /// move.
+  final Object id;
+  final _TitleKind kind;
+  final Widget child;
+  final double width;
+
+  /// For sections: going on to a later section (roll up) or back (down).
+  final bool forward;
+
+  /// The four cards are open: the ▾ turns over.
+  final bool chevronOpen;
+
+  @override
+  State<_TitleCapsule> createState() => _TitleCapsuleState();
+}
+
+enum _Move { up, down, toNote, toPill, inPlace }
+
+class _TitleCapsuleState extends State<_TitleCapsule>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 320), value: 1);
+  Widget? _old;
+  _Move _move = _Move.up;
+  bool _pressed = false;
+
+  bool get _framed => widget.kind == _TitleKind.section;
+
+  @override
+  void didUpdateWidget(_TitleCapsule old) {
+    super.didUpdateWidget(old);
+    if (old.id == widget.id) return;
+    final wasSec = old.kind == _TitleKind.section;
+    final isSec = widget.kind == _TitleKind.section;
+    _move = wasSec && isSec
+        ? (widget.forward ? _Move.up : _Move.down)
+        : isSec
+            ? _Move.toPill
+            : wasSec
+                ? _Move.toNote
+                // Note to note: the same story going on (offline → back
+                // online, a task → how it ended) changes in place; a new
+                // note follows the last one in from the side.
+                : (widget.kind == _TitleKind.ending ||
+                        (old.kind == _TitleKind.net &&
+                            widget.kind == _TitleKind.net))
+                    ? _Move.inPlace
+                    : _Move.toNote;
+    _old = old.child;
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _c.duration = Duration(milliseconds: calm ? 150 : 320);
+    _c.forward(from: 0).whenCompleteOrCancel(() {
+      if (mounted && _c.isCompleted) setState(() => _old = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _place(Widget child, {required bool leaving, required double t}) {
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // Leaving: the first ~42% of the time; arriving: from 40% to the end.
+    final p = leaving
+        ? Curves.easeIn.transform((t / 0.42).clamp(0.0, 1.0))
+        : Curves.easeOut.transform(((t - 0.4) / 0.6).clamp(0.0, 1.0));
+    final opacity = calm
+        ? (leaving ? 1 - t : t)
+        : (leaving ? 1 - p : p);
+    if (opacity <= 0.001) return const SizedBox.shrink();
+    Offset off = Offset.zero;
+    double scale = 1;
+    if (!calm) {
+      final k = leaving ? p : 1 - p; // how far from rest
+      switch (_move) {
+        case _Move.up:
+          off = Offset(0, (leaving ? -14 : 14) * k);
+        case _Move.down:
+          off = Offset(0, (leaving ? 14 : -14) * k);
+        case _Move.toNote:
+          off = Offset((leaving ? -28 : 28) * k, 0);
+        case _Move.toPill:
+          off = Offset((leaving ? 28 : -28) * k, 0);
+        case _Move.inPlace:
+          scale = leaving ? 1 + 0.04 * k : 1 - 0.08 * k;
+      }
+    }
+    return Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: off,
+        child: scale == 1 ? child : Transform.scale(scale: scale, child: child),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = scheme.onSurfaceVariant;
+    final framed = _framed;
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final morph = Duration(milliseconds: calm ? 150 : 320);
+    Widget slot(Widget child) => Padding(
+          // Room on the right for the pinned ▾ when it's a pill.
+          padding: EdgeInsets.only(left: 6, right: framed ? 21 : 4),
+          child: Center(
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
+          ),
+        );
+    return RepaintBoundary(
+      child: Listener(
+        onPointerDown: (_) {
+          if (framed) setState(() => _pressed = true);
+        },
+        onPointerUp: (_) => setState(() => _pressed = false),
+        onPointerCancel: (_) => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.95 : 1,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: morph,
+            curve: Curves.easeInOutCubic,
+            width: widget.width,
+            height: 28,
+            decoration: BoxDecoration(
+              color: framed
+                  ? scheme.onSurface.withValues(alpha: 0.05)
+                  : scheme.onSurface.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: framed
+                      ? scheme.onSurface.withValues(alpha: 0.08)
+                      : scheme.onSurface.withValues(alpha: 0)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedBuilder(
+                    animation: _c,
+                    builder: (context, _) {
+                      final t = _c.value;
+                      return Stack(fit: StackFit.expand, children: [
+                        if (_old != null && t < 1)
+                          _place(slot(_old!), leaving: true, t: t),
+                        _place(slot(widget.child), leaving: false, t: t),
+                      ]);
+                    },
+                  ),
+                  // The ▾ stays pinned at the right; it never rolls. It
+                  // fades away with the frame for a note, and turns over
+                  // while the four cards are open.
+                  Positioned(
+                    right: 5,
+                    top: 0,
+                    bottom: 0,
+                    child: AnimatedOpacity(
+                      opacity: framed ? 0.7 : 0,
+                      duration: morph,
+                      child: AnimatedRotation(
+                        turns: widget.chevronOpen ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        child: Icon(Icons.expand_more_rounded,
+                            size: 16, color: ink),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

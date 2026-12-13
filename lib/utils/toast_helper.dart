@@ -51,10 +51,8 @@ void showToast(
       type != ToastType.error &&
       TitleLend.fits(message) &&
       (TitleLend.canShow?.call() ?? false)) {
-    final ms = duration.inMilliseconds.clamp(1500, 2400);
-    TitleLend.show(message,
-        duration: Duration(milliseconds: ms),
-        success: type == ToastType.success);
+    // Its time fits its words (TitleLend.holdFor).
+    TitleLend.show(message, success: type == ToastType.success);
     return;
   }
   // Something to tap → give people time to read and reach it.

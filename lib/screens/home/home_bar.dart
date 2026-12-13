@@ -975,47 +975,22 @@ extension _HomeBar on HomePageState {
 /// A hub card's picture, moving for its section: Harmony's heart beats,
 /// Circle's bubble bobs, Glow's sparkle twinkles, the wallet card turns.
 /// Still when the phone asks for less motion.
-class _HubArt extends StatefulWidget {
+class _HubArt extends StatelessWidget {
   const _HubArt({required this.art, required this.kind});
 
   final String art;
   final int kind;
 
-  @override
-  State<_HubArt> createState() => _HubArtState();
-}
-
-class _HubArtState extends State<_HubArt> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this,
-      duration: Duration(
-          milliseconds: const [1300, 1400, 1800, 2200][widget.kind % 4]));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
+  // On the one shared, gentle clock (widgets/spin_clock.dart), each card in
+  // its own small layer: still under another page or with less motion.
   @override
   Widget build(BuildContext context) {
-    final art = Text(widget.art, style: const TextStyle(fontSize: 30));
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, child) {
-        final t = _c.value;
-        switch (widget.kind % 4) {
+    final child = Text(art, style: const TextStyle(fontSize: 30));
+    final period = const [1300, 1400, 1800, 2200][kind % 4];
+    return ClockBuilder(
+      builder: (context, ms) {
+        final t = (ms % period) / period;
+        switch (kind % 4) {
           case 0: // a heartbeat: two beats, then rest
             final s = t < 0.2
                 ? 1 + 0.18 * sin(t / 0.2 * pi)
@@ -1038,7 +1013,6 @@ class _HubArtState extends State<_HubArt> with SingleTickerProviderStateMixin {
                 angle: 0.18 * sin(t * 2 * pi), child: child);
         }
       },
-      child: art,
     );
   }
 }

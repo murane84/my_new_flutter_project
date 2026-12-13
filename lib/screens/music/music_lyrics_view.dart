@@ -441,14 +441,33 @@ class _LyricsViewState extends State<_LyricsView> {
     );
   }
 
+  // The lyrics list as last built, and what it was built for: the clock
+  // ticks several times a second, but the list only changes when the sung
+  // line does — between those, the very same widget is handed back and
+  // nothing below it is rebuilt or repainted.
+  Widget? _builtList;
+  Object? _builtFor;
+
   Widget _synced(ColorScheme scheme, List<(Duration, String)> lines,
       {required bool auto}) {
     return ValueListenableBuilder<PlayClock>(
       valueListenable: playClockNotifier,
       builder: (_, clock, _) {
         final active = _currentIn(lines, clock.position);
+        // (A list compares as the same object; the colours by value.)
+        final key = (active, lines, auto, scheme);
+        final kept = _builtList;
+        if (kept != null && _builtFor == key) return kept;
+        _builtFor = key;
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _autoScroll(active));
+        return _builtList = _syncedList(scheme, lines, active, auto: auto);
+      },
+    );
+  }
+
+  Widget _syncedList(ColorScheme scheme, List<(Duration, String)> lines,
+      int active, {required bool auto}) {
         // Soft top/bottom fade so lines drift in and out of view.
         return ShaderMask(
           blendMode: BlendMode.dstIn,
@@ -482,7 +501,8 @@ class _LyricsViewState extends State<_LyricsView> {
                   ? null
                   : () => widget.onSeek!(lines[i].$1),
               // Fix one line: it starts NOW; the lines after it re-flow.
-              onLongPress: () => _startsNow(lines, i, clock.position),
+              onLongPress: () =>
+                  _startsNow(lines, i, playClockNotifier.value.position),
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
@@ -548,8 +568,6 @@ class _LyricsViewState extends State<_LyricsView> {
             ),
           ]),
         );
-      },
-    );
   }
 
   // ── Auto timing ────────────────────────────────────────────────────────────

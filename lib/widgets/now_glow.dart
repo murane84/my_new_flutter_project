@@ -162,6 +162,7 @@ class BreathGlow extends StatefulWidget {
     this.pulse = 0,
     this.radius = 18,
     this.hearts = false,
+    this.line = false,
   });
 
   final bool active;
@@ -169,6 +170,11 @@ class BreathGlow extends StatefulWidget {
   final Color color;
   final double radius;
   final bool hearts;
+
+  /// Just the accent line drawn round the card with a little bounce: no
+  /// wash inside (it covered the names for that instant), no halo, no
+  /// hearts. For the Circle row you come back to.
+  final bool line;
   final Widget child;
 
   static const Color rose = Color(0xFFFF5C8A);
@@ -219,6 +225,22 @@ class _BreathGlowState extends State<BreathGlow>
         if (t <= 0 || t >= 1) return child!;
         final i = calmBreath(t);
         final c = widget.color;
+        if (widget.line) {
+          // A little bounce: up, a hair under, settled — once.
+          final b = math.sin(2.5 * math.pi * t) * (1 - t) * (1 - t);
+          return Transform.scale(
+            scale: still ? 1 : 1 + 0.02 * b,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                border: Border.all(
+                    color: c.withValues(alpha: 0.9 * i), width: 1.6),
+              ),
+              child: child,
+            ),
+          );
+        }
         final glow = DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(

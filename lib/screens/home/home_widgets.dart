@@ -493,10 +493,10 @@ class _LiveInviteDialog extends StatelessWidget {
 enum FlashTier { circle, bond, partner }
 
 /// A list row that says "here it is" when [active] turns on (the chat I
-/// came back from, or one a new message just moved to the top): the calm
-/// ⌖ breath ([BreathGlow]), once. Only the colour changes with closeness
-/// ([tier]): the theme colour, warmed toward rose for a bond. Only the
-/// Harmony partner also gets the hearts circling the rim.
+/// came back from, or one a new message just moved to the top): its accent
+/// line draws round the card once with a little bounce ([BreathGlow.line]).
+/// Only the colour changes with closeness ([tier]): the theme colour,
+/// warmed toward rose for a bond, more for the Harmony partner.
 class _RowFlash extends StatelessWidget {
   const _RowFlash(
       {required this.active,
@@ -517,7 +517,9 @@ class _RowFlash extends StatelessWidget {
       active: active,
       pulse: pulse,
       radius: 18,
-      hearts: tier == FlashTier.partner,
+      // The accent line with a little bounce — no wash over the names, no
+      // hearts circling (they read as glitches); the tier still tints it.
+      line: true,
       color: switch (tier) {
         FlashTier.circle => color,
         FlashTier.bond => Color.lerp(color, BreathGlow.rose, 0.45)!,

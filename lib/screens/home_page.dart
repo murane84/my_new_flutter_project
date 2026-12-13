@@ -739,6 +739,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
         (_kLayers.indexOf(layer) > _kLayers.indexOf(_friendLayer));
     _layerRippleFrom = rippleFrom;
     Haptics.tab(); // the same tab tick as every tab bar
+    // A short note on show gives the title back at once: the pill comes
+    // straight in with the new section's name. (The network's state and a
+    // running task's line stay — they're still true.)
+    if (TitleLend.text.value != null && !TitleLend.ending) TitleLend.clear();
     // Drop any active search focus first, so switching layers never carries the
     // keyboard/focus onto the other layer's (separate) search box.
     FocusManager.instance.primaryFocus?.unfocus();

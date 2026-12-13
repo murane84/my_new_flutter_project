@@ -26,10 +26,14 @@ class SpinClock {
   /// Something stopped turning (off screen, closed, or paused).
   static void leave() => _clock.leave();
 
-  /// How far round (0..1) something turning once per [period] is now.
-  static double turns(Duration period) {
+  /// The clock's time in milliseconds, now.
+  static int get now => _clock.elapsed;
+
+  /// How far round (0..1) something turning once per [period] is at [at]
+  /// (the clock's milliseconds; now by default).
+  static double turns(Duration period, {int? at}) {
     final p = period.inMilliseconds;
-    return p <= 0 ? 0 : (_clock.elapsed % p) / p;
+    return p <= 0 ? 0 : ((at ?? _clock.elapsed) % p) / p;
   }
 }
 
@@ -42,6 +46,7 @@ class SecondClock {
   static final _Shared _clock = _Shared(const Duration(seconds: 1));
 
   static ValueNotifier<int> get ms => _clock.ms;
+  static int get now => _clock.elapsed;
   static void join() => _clock.join();
   static void leave() => _clock.leave();
 }
@@ -91,6 +96,21 @@ class _Shared {
 mixin _OnClock<T extends StatefulWidget> on State<T> {
   bool _on = false;
 
+  /// Where this one rests while it isn't moving: the clock's time when it
+  /// stopped (0 = never moved). Not the clock's time now — other things
+  /// keep it going, and a still cover must not jump on each rebuild.
+  int _restMs = 0;
+
+  /// The time this one shows: the clock while moving, else where it rests.
+  int get clockMs =>
+      _on ? (slow ? SecondClock.now : SpinClock.now) : _restMs;
+
+  static final ValueNotifier<int> _never = ValueNotifier<int>(0);
+
+  /// What repaints / rebuilds it: the clock while moving, else nothing.
+  ValueListenable<int> get ticks =>
+      _on ? (slow ? SecondClock.ms : SpinClock.ms) : _never;
+
   bool get running;
 
   /// Which shared clock (SpinClock by default).
@@ -106,6 +126,7 @@ mixin _OnClock<T extends StatefulWidget> on State<T> {
         TickerMode.valuesOf(context).enabled &&
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (want == _on) return;
+    if (!want) _restMs = clockMs;
     _on = want;
     want ? _join() : _leave();
   }
@@ -152,20 +173,18 @@ class _ClockSpinState extends State<ClockSpin> with _OnClock<ClockSpin> {
   @override
   bool get running => widget.spinning;
 
-  Widget _at(Widget? child) => Transform.rotate(
-      angle: SpinClock.turns(widget.period) * 2 * math.pi, child: child);
-
+  // The same tree moving or still, so starting / stopping never rebuilds
+  // the child (a cover would flash as its picture reloads).
   @override
-  Widget build(BuildContext context) {
-    if (!onClock) return _at(widget.child);
-    return RepaintBoundary(
-      child: ValueListenableBuilder<int>(
-        valueListenable: SpinClock.ms,
-        child: widget.child,
-        builder: (_, _, child) => _at(child),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: ValueListenableBuilder<int>(
+          valueListenable: ticks,
+          child: widget.child,
+          builder: (_, _, child) => Transform.rotate(
+              angle: SpinClock.turns(widget.period, at: clockMs) * 2 * math.pi,
+              child: child),
+        ),
+      );
 }
 
 /// Builds on every step of the shared clock while [running] (for painters
@@ -186,15 +205,12 @@ class _ClockBuilderState extends State<ClockBuilder>
   bool get running => widget.running;
 
   @override
-  Widget build(BuildContext context) {
-    if (!onClock) return widget.builder(context, SpinClock.ms.value);
-    return RepaintBoundary(
-      child: ValueListenableBuilder<int>(
-        valueListenable: SpinClock.ms,
-        builder: (context, ms, _) => widget.builder(context, ms),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: ValueListenableBuilder<int>(
+          valueListenable: ticks,
+          builder: (context, _, _) => widget.builder(context, clockMs),
+        ),
+      );
 }
 
 /// Something painted afresh on every step of [SecondClock] while [running]
@@ -223,13 +239,11 @@ class _SecondPaintState extends State<SecondPaint> with _OnClock<SecondPaint> {
   @override
   bool get slow => true;
 
-  static final Listenable _never = ValueNotifier<int>(0);
-
   @override
   Widget build(BuildContext context) => RepaintBoundary(
         child: CustomPaint(
           size: widget.size,
-          painter: widget.painter(onClock ? SecondClock.ms : _never),
+          painter: widget.painter(ticks),
         ),
       );
 }

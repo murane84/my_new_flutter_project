@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'spin_clock.dart';
+
 /// What the circle around a friend's photo is saying.
 enum RingMode {
   /// No music ring (story ring / online dot are drawn by the caller).
@@ -81,8 +83,15 @@ class PresenceRingAvatar extends StatefulWidget {
 
 class _PresenceRingAvatarState extends State<PresenceRingAvatar>
     with SingleTickerProviderStateMixin {
+  // The bond's glow only (two breaths when it appears). Every other ring —
+  // music, together, call, typing — moves on the one shared, gentle clock
+  // (spin_clock.dart): a list of friends listening is one clock, not one
+  // full-rate animation per photo.
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(seconds: 6));
+
+  static const _lap = Duration(seconds: 6);
+  static final Listenable _never = ValueNotifier<int>(0);
 
   bool get _moving =>
       (widget.mode != RingMode.none || widget.glow) && !widget.paused;
@@ -92,15 +101,29 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
   /// every bonded tile forever kept the Circle list redrawing nonstop.
   bool get _glowOnly => widget.mode == RingMode.none && widget.glow;
 
-  void _start() {
-    if (_glowOnly) {
-      // Two breaths (each run of the clock is two), then at rest, full.
-      _c.repeat(count: 1).whenCompleteOrCancel(() {
-        if (mounted && _glowOnly && !_c.isAnimating) _c.value = 0.25;
-      });
-    } else {
-      _c.repeat();
-    }
+  // ── the shared clock ──
+  bool _onClock = false;
+  double _frozen = 0; // where a ring rests while it isn't moving
+
+  double get _t => _onClock ? SpinClock.turns(_lap) : _frozen;
+
+  void _syncClock() {
+    final want = _moving &&
+        !_glowOnly &&
+        !_scrolling &&
+        TickerMode.valuesOf(context).enabled &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    if (want == _onClock) return;
+    if (!want) _frozen = SpinClock.turns(_lap);
+    _onClock = want;
+    want ? SpinClock.join() : SpinClock.leave();
+  }
+
+  void _startGlow() {
+    // Two breaths (each run of the clock is two), then at rest, full.
+    _c.repeat(count: 1).whenCompleteOrCancel(() {
+      if (mounted && _glowOnly && !_c.isAnimating) _c.value = 0.25;
+    });
   }
 
   bool _breathed = false;
@@ -108,37 +131,34 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
   @override
   void initState() {
     super.initState();
-    if (_moving) {
-      _breathed = _glowOnly;
-      _start();
+    if (_glowOnly && !widget.paused) {
+      _breathed = true;
+      _startGlow();
     }
   }
 
   @override
   void didUpdateWidget(PresenceRingAvatar old) {
     super.didUpdateWidget(old);
-    final wasGlowOnly = old.mode == RingMode.none && old.glow;
-    if (!_moving) {
-      if (_c.isAnimating) _c.stop();
-      return;
-    }
-    if (_glowOnly) {
+    if (_glowOnly && !widget.paused) {
       // Breathes once per appearance; music ending doesn't restart it.
-      if (!wasGlowOnly && _c.isAnimating) _c.stop();
       if (!_breathed && !_scrolling) {
         _breathed = true;
-        _start();
+        _startGlow();
       } else if (!_c.isAnimating) {
         _c.value = 0.25;
       }
-    } else if (!_c.isAnimating && !_scrolling) {
-      _c.repeat();
+    } else if (_c.isAnimating) {
+      _c.stop();
     }
+    _syncClock();
   }
 
   @override
   void dispose() {
     _scroll?.isScrollingNotifier.removeListener(_onScrolling);
+    if (_onClock) SpinClock.leave();
+    _onClock = false;
     _c.dispose();
     super.dispose();
   }
@@ -157,19 +177,16 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
       _scroll = pos;
       _scroll?.isScrollingNotifier.addListener(_onScrolling);
     }
+    _syncClock();
   }
 
   void _onScrolling() {
     final s = _scroll?.isScrollingNotifier.value ?? false;
     if (s == _scrolling) return;
     _scrolling = s;
-    if (s) {
-      _c.stop();
-    } else if (_moving && !_glowOnly) {
-      _c.repeat();
-    } else if (_glowOnly && !_c.isAnimating) {
-      _c.value = 0.25; // the glow at rest, full
-    }
+    if (s && _c.isAnimating) _c.stop();
+    if (!s && _glowOnly && !_c.isAnimating) _c.value = 0.25; // at rest, full
+    if (mounted) setState(_syncClock); // the ring's repaint source changes
   }
 
   @override
@@ -181,13 +198,12 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
     final listening = widget.mode == RingMode.listening;
     // The ring on its own layer, the photo on another: a ring's frame never
     // redraws the photo, nor the tile around it.
+    final child = widget.child;
     return RepaintBoundary(child: SizedBox(
       width: slot,
       height: slot,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (context, child) {
-          final t = _c.value;
+      child: Builder(
+        builder: (context) {
           return Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.center,
@@ -201,7 +217,11 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
                     padding: const EdgeInsets.all(2),
                     // 0.55 → 1 → 0.55, a breath every 3 s — in the ring's own
                     // colour (no Opacity layer redrawn each frame).
-                    child: DecoratedBox(
+                    child: AnimatedBuilder(
+                      animation: _c,
+                      builder: (context, _) {
+                        final t = _c.value;
+                        return DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
@@ -217,6 +237,8 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
                                                         2)))),
                             width: 2),
                       ),
+                    );
+                      },
                     ),
                   ),
                 ),
@@ -225,16 +247,20 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
                   // Paused: only the RING dims — the photo stays full.
                   child: Opacity(
                     opacity: widget.paused ? 0.5 : 1,
+                    // Only this layer repaints as it moves (no rebuild).
+                    child: RepaintBoundary(
                     child: CustomPaint(
                     painter: _RingPainter(
+                      repaint: _onClock ? SpinClock.ms : _never,
                       mode: widget.mode,
-                      t: t,
+                      t: () => _t,
                       arc: widget.showProgress,
-                      progress: widget.progress?.call(),
+                      progress: widget.progress,
                       color: widget.color,
                       color2: widget.color2,
                       track: track,
                     ),
+                  ),
                   ),
                   ),
                 ),
@@ -365,7 +391,6 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
             ],
           );
         },
-        child: widget.child,
       ),
     ));
   }
@@ -373,23 +398,32 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
 
 class _RingPainter extends CustomPainter {
   _RingPainter({
-    required this.mode,
-    required this.t,
+    required Listenable repaint,
+    required double Function() t,
     this.arc = false,
-    required this.progress,
+    required double? Function()? progress,
+    required this.mode,
     required this.color,
     required this.color2,
     required this.track,
-  });
+  })  : _tOf = t,
+        _progressOf = progress,
+        super(repaint: repaint);
 
   final RingMode mode;
-  final double t;
+  final double Function() _tOf;
+  final double? Function()? _progressOf;
   final bool arc;
-  final double? progress;
   final Color color, color2, track;
+
+  // Read as it paints, so a step of the clock repaints without a rebuild.
+  late double t;
+  double? progress;
 
   @override
   void paint(Canvas canvas, Size size) {
+    t = _tOf();
+    progress = _progressOf?.call();
     const w = 3.0;
     final r = size.width / 2 - w / 2;
     final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: r);
@@ -502,9 +536,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter o) =>
-      o.t != t ||
       o.arc != arc ||
-      o.progress != progress ||
       o.mode != mode ||
       o.color != color ||
       o.color2 != color2 ||

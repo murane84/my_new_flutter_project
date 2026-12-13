@@ -652,12 +652,12 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                           // Waveform + times (live via the position stream).
-                          StreamBuilder<Duration>(
-                            stream: _player.positionStream,
-                            builder: (ctx, snap) {
+                          ValueListenableBuilder<int>(
+                            valueListenable: _posTick,
+                            builder: (ctx, _, _) {
                               final pos = live
                                   ? (_live?.player.position ?? Duration.zero)
-                                  : (snap.data ?? _player.position);
+                                  : (_player.position);
                               final dur = live
                                   ? (_live?.player.duration ?? Duration.zero)
                                   : (_player.duration ?? Duration.zero);
@@ -1648,15 +1648,15 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
       height: height,
       child: Column(children: [
         Expanded(
-          child: StreamBuilder<Duration>(
-            stream: _player.positionStream,
-            builder: (ctx, snap) {
+          child: ValueListenableBuilder<int>(
+            valueListenable: _posTick,
+            builder: (ctx, _, _) {
               // Read per tick (cached) so a nudge / new sync shows at once.
               if (_currentIndex < 0 || _currentIndex >= _playlist.length) {
                 return const SizedBox.shrink();
               }
               final lines = _syncedLyricLines(_playlist[_currentIndex]);
-              final pos = snap.data ?? _player.position;
+              final pos = _player.position;
               var i = -1;
               for (var k = 0; k < lines.length; k++) {
                 if (lines[k].$1 <= pos) {
@@ -1815,12 +1815,12 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
             if (roundRing)
               Positioned.fill(
               child: IgnorePointer(
-                child: StreamBuilder<Duration>(
-                  stream: _player.positionStream,
-                  builder: (ctx, snap) {
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _posTick,
+                  builder: (ctx, _, _) {
                     final pos = _liveActive
                         ? (_live?.player.position ?? Duration.zero)
-                        : (snap.data ?? _player.position);
+                        : (_player.position);
                     final dur = _liveActive
                         ? (_live?.player.duration ?? Duration.zero)
                         : (_player.duration ?? Duration.zero);
@@ -1853,16 +1853,16 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
     if (_syncedLyricLines(_playlist[_currentIndex]).isEmpty) {
       return const SizedBox.shrink();
     }
-    return StreamBuilder<Duration>(
-      stream: _player.positionStream,
-      builder: (ctx, snap) {
+    return ValueListenableBuilder<int>(
+      valueListenable: _posTick,
+      builder: (ctx, _, _) {
         if (_currentIndex < 0 || _currentIndex >= _playlist.length) {
           return const SizedBox(height: 26);
         }
         final lines = _syncedLyricLines(_playlist[_currentIndex]);
         final pos = _liveActive
             ? (_live?.player.position ?? Duration.zero)
-            : (snap.data ?? _player.position);
+            : (_player.position);
         var text = '';
         for (final l in lines) {
           if (l.$1 <= pos) {

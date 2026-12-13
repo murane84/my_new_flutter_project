@@ -173,6 +173,11 @@ class _MusicControlsState extends ConsumerState<MusicControls>
   StreamSubscription? _liveStateSub;
   StreamSubscription? _livePosSub;
 
+  /// Ticks with the playing position (local or live). Only the parts that
+  /// show the position listen to it — the whole player used to rebuild on
+  /// every position report (several times a second).
+  final ValueNotifier<int> _posTick = ValueNotifier<int>(0);
+
   bool get _liveActive =>
       ref.read(liveSessionProvider).active && activeLiveSession != null;
   LiveSessionController? get _live => activeLiveSession?.controller;
@@ -196,7 +201,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
       });
       _livePosSub = live.player.positionStream.listen((_) {
         _pushLiveToAmbient();
-        if (mounted) setState(() {});
+        _posTick.value++; // only the position's own widgets rebuild
       });
       // Refresh the repeat/shuffle buttons whenever the SHARED session state
       // changes — whether we set it or it was synced from the peer.
@@ -587,6 +592,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
 
   @override
   void dispose() {
+    _posTick.dispose();
     if (SongFilter.instance.onBringBack == _bringBackSongs) {
       SongFilter.instance.onBringBack = null;
     }
@@ -1416,7 +1422,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
         playClockNotifier.value = PlayClock(pos, dur ?? Duration.zero);
       }
       _pushMediaState();
-      if (mounted) setState(() {});
+      _posTick.value++; // only the position's own widgets rebuild
     });
     _player.durationStream.listen((_) {
       if (mounted) setState(() {});

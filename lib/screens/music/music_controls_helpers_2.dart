@@ -442,8 +442,6 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
             !_nothingLoaded);
     final hasTrack = _currentIndex >= 0 && _playlist.isNotEmpty; // local
     final controlsOn = live || hasTrack;
-    final position =
-        live ? (lc?.player.position ?? Duration.zero) : _player.position;
     final duration = live
         ? (lc?.player.duration ?? Duration.zero)
         : (_player.duration ?? Duration.zero);
@@ -454,8 +452,6 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
     final sliderMax = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final sliderVal =
-        position.inMilliseconds.toDouble().clamp(0.0, sliderMax);
     final isFav =
         hasTrack && _favorites.contains(_playlist[_currentIndex]);
     final displayTitle =
@@ -474,7 +470,16 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
         mainAxisSize: MainAxisSize.min,
         children: [
             // ── Position bar — accent colour, taller thumb ────────────
-            Row(
+            // Only this row follows the playing position (_posTick).
+            ValueListenableBuilder<int>(
+              valueListenable: _posTick,
+              builder: (_, _, _) {
+            final position = live
+                ? (lc?.player.position ?? Duration.zero)
+                : _player.position;
+            final sliderVal =
+                position.inMilliseconds.toDouble().clamp(0.0, sliderMax);
+            return Row(
               children: [
                 SizedBox(
                   width: 40,
@@ -522,6 +527,8 @@ extension _MusicControlsHelpers2 on _MusicControlsState {
                           fontFeatures: const [FontFeature.tabularFigures()])),
                 ),
               ],
+            );
+              },
             ),
 
             const SizedBox(height: 12),

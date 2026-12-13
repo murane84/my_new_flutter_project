@@ -460,6 +460,7 @@ class _GifPickerState extends State<GifPicker> {
                     imageUrl: g.previewUrl,
                     width: 62,
                     height: 62,
+                    memCacheWidth: 186,
                     fit: BoxFit.cover,
                     placeholder: (_, _) => _shimmerBox(scheme),
                     errorWidget: (_, _, _) => Container(
@@ -540,6 +541,9 @@ class _GifPickerState extends State<GifPicker> {
                   aspectRatio: gif.aspectRatio,
                   child: CachedNetworkImage(
                     imageUrl: gif.previewUrl,
+                    // A grid tile: a few hundred pixels is plenty, and an
+                    // animated GIF decodes every frame at this size.
+                    memCacheWidth: 360,
                     fit: BoxFit.cover,
                     placeholder: (_, _) => _shimmerBox(scheme),
                     errorWidget: (_, _, _) => Container(

@@ -2676,6 +2676,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
             child: Image.network(
               r.gif!,
               height: 74,
+              cacheHeight: 222,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Container(
                 width: 74,

@@ -653,6 +653,7 @@ class _SongIdentifierSheetState extends State<_SongIdentifierSheet>
                   artwork,
                   width: 132,
                   height: 132,
+                  cacheWidth: 396,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => _artFallback(scheme),
                 )

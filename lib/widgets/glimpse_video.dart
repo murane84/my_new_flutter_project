@@ -392,6 +392,7 @@ class _GlimpseVideoState extends State<GlimpseVideo> {
         Image.network(
           poster,
           headers: widget.headers,
+          cacheWidth: 1280, // a video's poster frame, at screen size
           fit: BoxFit.contain,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),

@@ -424,6 +424,7 @@ class _FreeMusicPanelState extends State<FreeMusicPanel> {
                               color: accentInk(scheme)))
                       : Image.network(cover,
                           fit: BoxFit.cover,
+                          cacheWidth: 180, // a list row's cover
                           errorBuilder: (_, _, _) => ColoredBox(
                               color: scheme.primary.withValues(alpha: 0.15),
                               child: Icon(Icons.music_note_rounded,

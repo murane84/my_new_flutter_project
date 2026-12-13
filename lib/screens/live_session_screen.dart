@@ -20,6 +20,7 @@ import '../utils/toast_helper.dart';
 import '../services/net_check.dart';
 import '../utils/app_config.dart';
 import '../utils/net_image.dart' show authNetworkImageProvider;
+import '../widgets/calm_gif.dart';
 import 'token_helper.dart' show mediaAuthHeaders;
 import 'gif_picker.dart' show GifPicker, GifResult;
 import 'music/player_disc_style.dart'
@@ -2673,7 +2674,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     final Widget content = r.isGif
         ? ClipRRect(
             borderRadius: BorderRadius.circular(Radii.md),
-            child: Image.network(
+            child: CalmGif(child: Image.network(
               r.gif!,
               height: 74,
               cacheHeight: 222,
@@ -2686,9 +2687,11 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
                 child: Icon(Icons.gif_box_outlined,
                     color: scheme.onSurfaceVariant),
               ),
-            ),
+            )),
           )
-        : AnimatedReaction(emoji: r.emoji, size: 40, loops: 0);
+        // A few beats, then still (forever-looping reactions kept the
+        // session redrawing every frame while the music played).
+        : AnimatedReaction(emoji: r.emoji, size: 40, loops: 3);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: Row(

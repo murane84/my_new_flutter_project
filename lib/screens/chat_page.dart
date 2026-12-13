@@ -66,6 +66,7 @@ import '../services/gallery_autosave.dart';
 import '../services/contact_names.dart';
 import '../services/web_paste.dart' as webpaste;
 import '../utils/net_image.dart';
+import '../widgets/calm_gif.dart';
 import '../utils/chat_background.dart';
 import '../utils/bubble_theme.dart';
 import '../utils/romantic_pattern.dart';

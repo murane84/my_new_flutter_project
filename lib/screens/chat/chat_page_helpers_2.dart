@@ -1335,7 +1335,13 @@ extension _ChatPageHelpers2 on _ChatPageState {
     final url = fullMediaUrl(rel);
     switch (type) {
       case 'image':
-        return _imageBubble(url);
+        // A sticker (GIF) plays for a moment, then rests on its frame.
+        final mime = (msg['media_mime'] ?? '').toString();
+        final name = (msg['media_name'] ?? '').toString().toLowerCase();
+        final gif = mime.contains('gif') ||
+            name.endsWith('.gif') ||
+            url.toLowerCase().split('?').first.endsWith('.gif');
+        return gif ? CalmGif(child: _imageBubble(url)) : _imageBubble(url);
       case 'audio':
         return _VoiceNotePlayer(
           url: url,

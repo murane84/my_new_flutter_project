@@ -3724,48 +3724,53 @@ class _PressDipState extends State<_PressDip> {
 }
 
 /// The hairline along the bottom of a listening friend's card: their song's
-/// progress, ticking once a second (holds still when it can't be known).
-class _CardProgressLine extends StatefulWidget {
+/// progress, creeping once a second (nothing when it can't be known). One
+/// shared second clock for every card (widgets/spin_clock.dart), and only
+/// the hairline repaints — the card isn't rebuilt each second.
+class _CardProgressLine extends StatelessWidget {
   const _CardProgressLine(
       {required this.progress, required this.color, required this.track});
   final double? Function() progress;
   final Color color;
   final Color track;
+
   @override
-  State<_CardProgressLine> createState() => _CardProgressLineState();
+  Widget build(BuildContext context) => SizedBox(
+        height: 2.5,
+        width: double.infinity,
+        child: SecondPaint(
+          painter: (repaint) => _ProgressLinePainter(
+              repaint: repaint,
+              progress: progress,
+              color: color,
+              track: track),
+        ),
+      );
 }
 
-class _CardProgressLineState extends State<_CardProgressLine> {
-  Timer? _t;
+class _ProgressLinePainter extends CustomPainter {
+  _ProgressLinePainter({
+    required Listenable repaint,
+    required this.progress,
+    required this.color,
+    required this.track,
+  }) : super(repaint: repaint);
+
+  final double? Function() progress;
+  final Color color;
+  final Color track;
+
   @override
-  void initState() {
-    super.initState();
-    _t = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
+  void paint(Canvas canvas, Size size) {
+    final v = progress();
+    if (v == null) return;
+    canvas.drawRect(Offset.zero & size, Paint()..color = track);
+    canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width * v.clamp(0.0, 1.0), size.height),
+        Paint()..color = color);
   }
 
   @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final v = widget.progress();
-    if (v == null) return const SizedBox.shrink();
-    return SizedBox(
-      height: 2.5,
-      child: Stack(children: [
-        Positioned.fill(child: ColoredBox(color: widget.track)),
-        FractionallySizedBox(
-          widthFactor: v.clamp(0.0, 1.0),
-          heightFactor: 1,
-          alignment: Alignment.centerLeft,
-          child: ColoredBox(color: widget.color),
-        ),
-      ]),
-    );
-  }
+  bool shouldRepaint(_ProgressLinePainter o) =>
+      o.color != color || o.track != track || o.progress != progress;
 }

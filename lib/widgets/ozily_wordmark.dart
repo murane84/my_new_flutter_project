@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'spin_clock.dart';
+
 /// The logo's red: the dot on the i, the icon, the splash.
 const Color kOzilyRed = Color(0xFFF50B0A);
 
@@ -219,53 +221,27 @@ class OzilyWordmark extends StatelessWidget {
 /// The O as a small record while people listen together: grooves in the
 /// wordmark's ink, a logo-red label, turning slowly (still when the phone
 /// asks for less motion).
-class _SpinningRecord extends StatefulWidget {
+class _SpinningRecord extends StatelessWidget {
   const _SpinningRecord({required this.ink, required this.size});
 
   final List<Color> ink;
   final double size;
 
   @override
-  State<_SpinningRecord> createState() => _SpinningRecordState();
-}
-
-class _SpinningRecordState extends State<_SpinningRecord>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final disc = widget.ink.last;
+    final disc = ink.last;
     // Grooves in the opposite tone, so they show on a black or a silver disc.
     final groove = (disc.computeLuminance() < 0.5 ? Colors.white : Colors.black)
         .withValues(alpha: 0.28);
-    // Its own layer: a session can last an hour, and only this tiny disc
-    // should repaint each frame — not the whole header.
-    return RepaintBoundary(
-      child: RotationTransition(
-        turns: _spin,
-        child: CustomPaint(
-          size: Size.square(widget.size),
-          painter: _RecordPainter(disc: disc, groove: groove),
-        ),
+    // Its own layer (ClockSpin): a session can last an hour, and only this
+    // tiny disc should repaint — not the whole header. On the one shared,
+    // gentle clock (spin_clock.dart); still when the phone asks for less
+    // motion or the header is hidden under another page.
+    return ClockSpin(
+      period: const Duration(milliseconds: 2400),
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _RecordPainter(disc: disc, groove: groove),
       ),
     );
   }

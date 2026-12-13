@@ -3261,39 +3261,14 @@ Widget _miniMenuRow(IconData icon, String label, ColorScheme scheme) => Row(
 
 /// The mini player's cover, turning slowly like a little record while music
 /// plays (and easing to a stop on pause).
-class SpinArt extends StatefulWidget {
+class SpinArt extends StatelessWidget {
   const SpinArt({super.key, required this.spinning, required this.child});
   final bool spinning;
   final Widget child;
-  @override
-  State<SpinArt> createState() => _SpinArtState();
-}
 
-class _SpinArtState extends State<SpinArt>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(seconds: 9));
-
+  // On the one shared, gentle clock (widgets/spin_clock.dart); stopped, the
+  // cover rests where it was.
   @override
-  void initState() {
-    super.initState();
-    if (widget.spinning) _c.repeat();
-  }
-
-  @override
-  void didUpdateWidget(covariant SpinArt old) {
-    super.didUpdateWidget(old);
-    if (widget.spinning && !_c.isAnimating) _c.repeat();
-    if (!widget.spinning && _c.isAnimating) _c.stop();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      RotationTransition(turns: _c, child: widget.child);
+  Widget build(BuildContext context) => ClockSpin(
+      period: const Duration(seconds: 9), spinning: spinning, child: child);
 }

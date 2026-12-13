@@ -600,40 +600,12 @@ class _SpinningRecord extends StatefulWidget {
   State<_SpinningRecord> createState() => _SpinningRecordState();
 }
 
-class _SpinningRecordState extends State<_SpinningRecord>
-    with SingleTickerProviderStateMixin {
-  // 33⅓ rpm → one turn every 1.8 s.
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1800));
-  // The dots' pulse — the typing-dots rhythm, on its own beat.
-  late final AnimationController _beat = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200));
-
+class _SpinningRecordState extends State<_SpinningRecord> {
+  // 33⅓ rpm → one turn every 1.8 s; the dots pulse on a 1.2 s beat. Both
+  // on the one shared, gentle clock (widgets/spin_clock.dart), in its own
+  // layer, so its frames never make the chat around it redraw.
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
-      _c.stop();
-      _beat.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-      _beat.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _beat.dispose();
-    super.dispose();
-  }
-
-  // Its own layer: this repeats forever, so its frames must not make the
-  // chat around it (wallpaper, bubbles) redraw too.
-  @override
-  Widget build(BuildContext context) =>
-      RepaintBoundary(child: _buildInner(context));
+  Widget build(BuildContext context) => _buildInner(context);
 
   Widget _buildInner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -643,12 +615,11 @@ class _SpinningRecordState extends State<_SpinningRecord>
       child: SizedBox(
         width: 26,
         height: 24,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([_c, _beat]),
-          builder: (_, _) => CustomPaint(
+        child: ClockBuilder(
+          builder: (_, ms) => CustomPaint(
             painter: _RecordPainter(
-              turn: _c.value,
-              beat: _beat.value,
+              turn: (ms % 1800) / 1800,
+              beat: (ms % 1200) / 1200,
               accent: scheme.primary,
               isDark: isDark,
             ),

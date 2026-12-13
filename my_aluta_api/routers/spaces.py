@@ -123,8 +123,43 @@ def _said(v) -> str:
     return "" if _sealed(v) else (v or "")
 
 
+def _echo_to_my_devices(request: Request, db: Session = Depends(get_db)):
+    """After any change I make in a space (a moment, the diary, the playlist,
+    a comment, a reaction, the wallpaper…), my OTHER devices with Our Space
+    open reload it at once — the partner already hears through each route's
+    own note. A quiet signal only: no toast, no push, nothing of the space
+    in it. The install that made the change is named, so it skips it."""
+    yield
+    # Reached only when the change went through (an error skips this).
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    try:
+        auth = request.headers.get("authorization") or ""
+        if not auth.lower().startswith("bearer "):
+            return
+        from jose import jwt
+        from config import SECRET_KEY, ALGORITHM
+        email = jwt.decode(auth[7:].strip(), SECRET_KEY,
+                           algorithms=[ALGORITHM]).get("sub")
+        if not isinstance(email, str):
+            return
+        row = db.query(User.id).filter(User.email == email).first()
+        if row is None:
+            return
+        sid = request.path_params.get("space_id")
+        ev = {"type": "space_sync",
+              "space_id": int(sid) if sid and str(sid).isdigit() else None}
+        raw = (request.headers.get("x-aluta-install") or "").strip()
+        if re.match(r"^[A-Za-z0-9_-]{16,64}$", raw):
+            ev["from_install"] = raw
+        safe_notify_user(int(row[0]), ev)
+    except Exception:
+        pass
+
+
 router = APIRouter(prefix="/spaces", tags=["Our Space"],
-                   dependencies=[Depends(_lapse_guard)])
+                   dependencies=[Depends(_lapse_guard),
+                                 Depends(_echo_to_my_devices)])
 
 
 class _LoveCapsuleBody(BaseModel):

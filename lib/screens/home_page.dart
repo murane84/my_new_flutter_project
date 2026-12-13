@@ -57,6 +57,7 @@ import '../utils/brand_theme.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/ozily_refresh.dart';
 import '../widgets/spin_clock.dart';
+import '../services/install_id.dart';
 import '../widgets/chat_wallpaper_sheet.dart';
 import '../widgets/person_avatar.dart';
 import '../widgets/book_tick.dart';
@@ -3204,6 +3205,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // refresh any open Our Space page (and its open memory + comment feed)
     // without a manual refresh. A toast for a new entry/comment; reactions are
     // silent (just the visual update).
+    // Something I changed in Our Space on my OTHER device: reload quietly
+    // (no toast). The device that made the change skips its own note.
+    if (type == 'space_sync') {
+      final from = event['from_install']?.toString();
+      if (from != null && from == InstallId.cached) return;
+      _loadSpaces();
+      spaceEventBus.value++;
+      return;
+    }
     if (type == 'space_diary' ||
         type == 'space_diary_comment' ||
         type == 'space_diary_react' ||

@@ -383,9 +383,11 @@ class _Pulse extends StatefulWidget {
 }
 
 class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  // A few pulses, then still: it sits inside the card's frosted glass, and
+  // every frame it moved made the phone blur what's behind the card again.
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
-    ..repeat();
+    ..repeat(count: 3);
 
   @override
   void dispose() {
@@ -395,7 +397,8 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return RepaintBoundary(
+      child: SizedBox(
       width: 40,
       height: 40,
       child: AnimatedBuilder(
@@ -425,6 +428,7 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
             ),
           ]);
         },
+      ),
       ),
     );
   }

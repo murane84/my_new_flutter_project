@@ -889,22 +889,22 @@ extension _ChatPageHelpers1 on _ChatPageState {
                 .round();
             final ImageProvider prov = ResizeImage(full,
                 width: side, height: side, policy: ResizeImagePolicy.fit);
-            final DecorationImage deco = (wide && !useWide)
-                ? DecorationImage(
-                    image: prov,
-                    fit: BoxFit.fitHeight,
-                    repeat: ImageRepeat.repeatX,
-                    onError: (Object e, StackTrace? st) {},
-                  )
-                : DecorationImage(
-                    image: prov,
-                    fit: BoxFit.cover,
-                    onError: (Object e, StackTrace? st) {},
-                  );
+            final tile = wide && !useWide;
             return Stack(
               fit: StackFit.expand,
               children: [
-                DecoratedBox(decoration: BoxDecoration(image: deco)),
+                // An Image (not a DecorationImage) so a GIF wallpaper can
+                // rest after a moment (CalmGif) instead of animating behind
+                // the chat forever; a still photo is unaffected.
+                CalmGif(
+                  child: Image(
+                    image: prov,
+                    fit: tile ? BoxFit.fitHeight : BoxFit.cover,
+                    repeat: tile ? ImageRepeat.repeatX : ImageRepeat.noRepeat,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
                 ValueListenableBuilder<double>(
                   valueListenable: wallpaperClarity,
                   builder: (_, _, _) => DecoratedBox(

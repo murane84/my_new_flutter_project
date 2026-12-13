@@ -518,14 +518,14 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
             return Stack(
               fit: StackFit.expand,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    image: DecorationImage(
-                      image: provider,
-                      fit: fit,
-                      repeat: repeat,
-                      onError: (Object e, StackTrace? st) {},
-                    ),
+                // An Image so a GIF wallpaper rests after a moment (CalmGif).
+                CalmGif(
+                  child: Image(
+                    image: provider,
+                    fit: fit,
+                    repeat: repeat,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
                 ValueListenableBuilder<double>(

@@ -981,7 +981,12 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                 _full(m['ref']) != null) ...[
               const SizedBox(height: 10),
               _mediaWithCaption(
-                  scheme, _momentPhoto(scheme, _full(m['ref'])!), caption),
+                  scheme,
+                  // A GIF plays for a moment, then rests (CalmGif).
+                  kind == 'gif'
+                      ? CalmGif(child: _momentPhoto(scheme, _full(m['ref'])!))
+                      : _momentPhoto(scheme, _full(m['ref'])!),
+                  caption),
             ],
             if (kind == 'voice' && _full(m['ref']) != null) ...[
               const SizedBox(height: 10),

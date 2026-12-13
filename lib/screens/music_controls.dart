@@ -3436,6 +3436,18 @@ class _DiscOnScreenState extends State<_DiscOnScreen> {
   bool _known = false;
   late final Key _key = Key('disc_on_screen_${identityHashCode(this)}');
 
+  @override
+  void initState() {
+    super.initState();
+    // Count as seen straight away (the visibility report comes ~½ s later):
+    // a Player just opened turns without a pause. Corrected if it isn't.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _known || _on) return;
+      _on = true;
+      widget.onChange(true);
+    });
+  }
+
   void _set(bool on) {
     final first = !_known;
     _known = true;

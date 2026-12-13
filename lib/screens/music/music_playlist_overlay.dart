@@ -549,14 +549,25 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
   // The filtered + sorted view. entry.key = real library index, entry.value = path.
   List<MapEntry<int, String>> _displayed() {
     final q = _search.toLowerCase();
+    // Each song's shown title / artist worked out once per view, not once
+    // per comparison while sorting (a big library meant tens of thousands
+    // of look-ups for every rebuild of the list).
+    final titles = <String, String>{};
+    final artists = <String, String>{};
+    String title(String p) => titles[p] ??= _effTitle(p);
+    String artist(String p) => artists[p] ??= _effArtist(p);
+    final lowT = <String, String>{};
+    final lowA = <String, String>{};
+    String tl(String p) => lowT[p] ??= title(p).toLowerCase();
+    String al(String p) => lowA[p] ??= artist(p).toLowerCase();
     final groupMembers =
         _activeGroup == null ? null : (widget.groups[_activeGroup] ?? const []);
 
     var entries = widget.playlist.asMap().entries.where((e) {
       // Forgiving: "ali kiba" finds "AliKiba", a slip of a key is fine.
       if (q.isNotEmpty &&
-          !looseMatch(_effTitle(e.value), q) &&
-          !looseMatch(_effArtist(e.value), q)) {
+          !looseMatch(title(e.value), q) &&
+          !looseMatch(artist(e.value), q)) {
         return false;
       }
       // Smart lists override the favourite/group filter with a stats filter.
@@ -567,7 +578,7 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
         return (widget.playCounts[e.value] ?? 0) > 0;
       }
       if (_smart == _Smart.ours) {
-        return SongInsights.instance.sharedSong(_effTitle(e.value)) ||
+        return SongInsights.instance.sharedSong(title(e.value)) ||
             SongInsights.instance.sharedSong(cleanedNameFromPath(e.value));
       }
       if (_smart == _Smart.rediscover) return _forgotten(e.value);
@@ -592,23 +603,15 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
 
     switch (_sort) {
       case _PlSort.az:
-        entries.sort((a, b) =>
-            _effTitle(a.value).toLowerCase().compareTo(_effTitle(b.value).toLowerCase()));
+        entries.sort((a, b) => tl(a.value).compareTo(tl(b.value)));
         break;
       case _PlSort.za:
-        entries.sort((a, b) =>
-            _effTitle(b.value).toLowerCase().compareTo(_effTitle(a.value).toLowerCase()));
+        entries.sort((a, b) => tl(b.value).compareTo(tl(a.value)));
         break;
       case _PlSort.artist:
         entries.sort((a, b) {
-          final c = _effArtist(a.value)
-              .toLowerCase()
-              .compareTo(_effArtist(b.value).toLowerCase());
-          return c != 0
-              ? c
-              : _effTitle(a.value)
-                  .toLowerCase()
-                  .compareTo(_effTitle(b.value).toLowerCase());
+          final c = al(a.value).compareTo(al(b.value));
+          return c != 0 ? c : tl(a.value).compareTo(tl(b.value));
         });
         break;
       case _PlSort.recent:
@@ -616,9 +619,9 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
         entries = entries.reversed.toList();
         break;
       case _PlSort.fileName:
-        entries.sort((a, b) => _rawFileName(a.value)
-            .toLowerCase()
-            .compareTo(_rawFileName(b.value).toLowerCase()));
+        final fn = <String, String>{};
+        String f(String p) => fn[p] ??= _rawFileName(p).toLowerCase();
+        entries.sort((a, b) => f(a.value).compareTo(f(b.value)));
         break;
       case _PlSort.duration:
         // Shortest first; unknown durations (0) sink to the top harmlessly.
@@ -2975,8 +2978,11 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Waveform seek (same as the music card) + times.
-                  ValueListenableBuilder<PlayClock>(
+                  // Waveform seek (same as the music card) + times — its own
+                  // layer: the position ticks repaint only this row, never
+                  // the song list above it.
+                  RepaintBoundary(
+                  child: ValueListenableBuilder<PlayClock>(
                     valueListenable: playClockNotifier,
                     builder: (_, clock, _) {
                       final total = clock.duration.inMilliseconds;
@@ -3009,6 +3015,7 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
                         const SizedBox(width: 4),
                       ]);
                     },
+                  ),
                   ),
                   const SizedBox(height: 4),
                   Row(

@@ -178,7 +178,10 @@ class SongArt extends StatelessWidget {
           nullArtworkWidget: none ?? const SizedBox.shrink(),
         );
     if (!whole) {
-      return _clip(context, art(BoxFit.cover, px, none: online));
+      // Rows and chips: from the small-cover memory, so scrolling back over
+      // a song never asks the phone for its cover (nor decodes it) again.
+      return _clip(context,
+          _FileCover(id: id, px: px, fit: BoxFit.cover, none: online));
     }
     // The sharp layer carries the "no cover in the file" fallback (online
     // cover / note) so a song without one looks exactly as before.
@@ -201,4 +204,118 @@ class ArtShape extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ArtShape old) => old.radius != radius;
+}
+
+/// The small covers read from songs' files, kept in memory (the latest 300,
+/// a few kilobytes each). The SAME bytes come back each time, so Flutter's
+/// image cache keeps the decoded picture too: a row scrolled back into view
+/// shows its cover at once, with no trip to the phone's media library and
+/// no new decode. Covers asked for twice at once are read once.
+class _CoverMemory {
+  _CoverMemory._();
+
+  static const int _max = 300;
+  static final Map<String, Uint8List?> _got = <String, Uint8List?>{};
+  static final Map<String, Future<Uint8List?>> _reading = {};
+  static final OnAudioQuery _q = OnAudioQuery();
+
+  static String _key(int id, int px) => '$id@$px';
+
+  static bool has(int id, int px) => _got.containsKey(_key(id, px));
+
+  /// What's kept (null = the file has no cover), marked as just used.
+  static Uint8List? peek(int id, int px) {
+    final k = _key(id, px);
+    final v = _got.remove(k);
+    _got[k] = v; // most recent last
+    return v;
+  }
+
+  static Future<Uint8List?> read(int id, int px) {
+    final k = _key(id, px);
+    return _reading[k] ??= () async {
+      Uint8List? b;
+      try {
+        b = await _q.queryArtwork(id, ArtworkType.AUDIO,
+            format: ArtworkFormat.JPEG, size: px);
+        if (b != null && b.isEmpty) b = null;
+      } catch (_) {
+        b = null;
+      }
+      _got[k] = b;
+      while (_got.length > _max) {
+        _got.remove(_got.keys.first);
+      }
+      _reading.remove(k);
+      return b;
+    }();
+  }
+}
+
+/// A song file's own cover at [px], from [_CoverMemory]; [none] when the
+/// file has none (or can't be read).
+class _FileCover extends StatefulWidget {
+  const _FileCover(
+      {required this.id,
+      required this.px,
+      required this.fit,
+      required this.none});
+
+  final int id;
+  final int px;
+  final BoxFit fit;
+  final Widget none;
+
+  @override
+  State<_FileCover> createState() => _FileCoverState();
+}
+
+class _FileCoverState extends State<_FileCover> {
+  Uint8List? _bytes;
+  bool _known = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FileCover old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id || old.px != widget.px) _load();
+  }
+
+  void _load() {
+    final id = widget.id, px = widget.px;
+    if (_CoverMemory.has(id, px)) {
+      _bytes = _CoverMemory.peek(id, px);
+      _known = true;
+      return;
+    }
+    _known = false;
+    _CoverMemory.read(id, px).then((b) {
+      if (!mounted || widget.id != id || widget.px != px) return;
+      setState(() {
+        _bytes = b;
+        _known = true;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _bytes;
+    if (b == null) return _known ? widget.none : const SizedBox.expand();
+    return Image.memory(
+      b,
+      fit: widget.fit,
+      width: double.infinity,
+      height: double.infinity,
+      cacheWidth: widget.px,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => widget.none,
+    );
+  }
 }

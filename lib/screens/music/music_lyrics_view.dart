@@ -454,8 +454,9 @@ class _LyricsViewState extends State<_LyricsView> {
       valueListenable: playClockNotifier,
       builder: (_, clock, _) {
         final active = _currentIn(lines, clock.position);
-        // (A list compares as the same object; the colours by value.)
-        final key = (active, lines, auto, scheme);
+        // (A list compares as the same object; the colours by value; a new
+        // widget — fresh callbacks — builds afresh.)
+        final key = (active, lines, auto, scheme, widget);
         final kept = _builtList;
         if (kept != null && _builtFor == key) return kept;
         _builtFor = key;

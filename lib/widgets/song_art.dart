@@ -293,6 +293,8 @@ class _FileCoverState extends State<_FileCover> {
       _known = true;
       return;
     }
+    // A reused row now shows another song: never its old cover meanwhile.
+    _bytes = null;
     _known = false;
     _CoverMemory.read(id, px).then((b) {
       if (!mounted || widget.id != id || widget.px != px) return;

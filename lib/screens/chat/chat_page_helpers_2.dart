@@ -1176,7 +1176,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              Image.memory(local, fit: BoxFit.cover),
+              // At the bubble's size (×3), not the photo's own 4000 px.
+              Image.memory(local, fit: BoxFit.cover, cacheWidth: 720),
               Positioned.fill(
                 child: Container(color: Colors.black.withValues(alpha: 0.12)),
               ),

@@ -11,6 +11,7 @@ import 'dart:convert' show base64Encode, jsonEncode;
 
 import '../../services/audio_handler.dart';
 import '../../utils/emoji_field.dart';
+import '../../utils/net_image.dart' show kMaxDecode;
 import '../../widgets/aluta_composer_field.dart';
 import '../../theme/aluta_palette.dart';
 import '../api_service.dart';
@@ -822,7 +823,8 @@ class _MediaComposePageState extends State<_MediaComposePage> {
               child: widget.kind == 'video'
                   ? _videoCard()
                   : (_bytes != null
-                      ? Image.memory(_bytes!, fit: BoxFit.contain)
+                      ? Image.memory(_bytes!,
+                          fit: BoxFit.contain, cacheWidth: kMaxDecode)
                       : const CircularProgressIndicator(color: Colors.white)),
             ),
           ),

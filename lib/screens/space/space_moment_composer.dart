@@ -595,7 +595,8 @@ class _MomentComposerState extends State<_MomentComposer> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(Radii.md),
                     child: Image.memory(bytes,
-                        width: 84, height: 84, fit: BoxFit.cover),
+                        width: 84, height: 84, fit: BoxFit.cover,
+                        cacheWidth: 252),
                   ),
                   Positioned(
                     top: 3,

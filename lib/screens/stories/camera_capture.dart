@@ -737,7 +737,8 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
               ),
               child: kIsWeb
                   ? Image.network(last.path, fit: BoxFit.cover)
-                  : Image.file(File(last.path), fit: BoxFit.cover),
+                  : Image.file(File(last.path),
+                      fit: BoxFit.cover, cacheWidth: 240),
             ),
           ),
           Positioned(

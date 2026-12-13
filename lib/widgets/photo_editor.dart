@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../utils/radii.dart';
+import '../utils/net_image.dart' show kMaxDecode;
 import '../utils/readable.dart';
 import 'aluta_composer_field.dart';
 import 'edge_scroll_row.dart';
@@ -467,8 +468,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                         return Stack(
                           children: [
                             Positioned.fill(
+                              // Shown at screen size; the edit itself still
+                              // works on the full photo.
                               child: Image.memory(widget.imageBytes,
-                                  fit: BoxFit.fill),
+                                  fit: BoxFit.fill, cacheWidth: kMaxDecode),
                             ),
                             // Drawing layer.
                             Positioned.fill(

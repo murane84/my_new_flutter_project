@@ -8,6 +8,7 @@ import '../e2ee/seal_scope.dart';
 import '../e2ee/seal_space.dart';
 import '../screens/api_service.dart';
 import '../screens/token_helper.dart';
+import '../utils/quiet_save.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
 
@@ -225,11 +226,25 @@ class OurWalletService {
   static String _cacheKey(String what, String kind, int ref) =>
       'ow_cache_${what}_${kind}_$ref';
 
+  // The offline copy is re-written only when the wallet actually changed
+  // (or its "as of" time is over 10 minutes old), once a burst settles: on
+  // Android each save rewrites the WHOLE settings file, and every live
+  // update used to re-save the full entry list.
+  static final Map<String, (String, DateTime)> _cacheLast = {};
+
   static Future<void> _cachePut(String key, Object json) async {
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setString(
-          key, jsonEncode({'at': DateTime.now().toIso8601String(), 'v': json}));
+      final v = jsonEncode(json);
+      final now = DateTime.now();
+      final last = _cacheLast[key];
+      if (last != null &&
+          last.$1 == v &&
+          now.difference(last.$2) < const Duration(minutes: 10)) {
+        return;
+      }
+      _cacheLast[key] = (v, now);
+      QuietSave.put(key,
+          () => '{"at":${jsonEncode(now.toIso8601String())},"v":$v}');
     } catch (_) {/* best-effort (web storage can be full) */}
   }
 
@@ -454,6 +469,7 @@ class OurWalletService {
 
   /// Sign-out: nothing opened (or known about another account) stays.
   static void forget() {
+    _cacheLast.clear();
     _opened.clear();
     _checkedAt.clear();
     _pairCheckedAt.clear();

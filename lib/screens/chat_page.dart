@@ -1083,6 +1083,7 @@ class _ChatPageState extends State<ChatPage>
     _ws.close();
     UploadManager.instance.rev.removeListener(_onUploadsChanged);
     DownloadManager.instance.rev.removeListener(_onDownloadsChanged);
+    _progressGate?.cancel();
     ContactNames.instance.revision.removeListener(_onContactNamesChanged);
     super.dispose();
   }
@@ -2774,8 +2775,28 @@ class _ChatPageState extends State<ChatPage>
     );
   }
 
-  void _onDownloadsChanged() {
-    if (mounted) setState(() {});
+  void _onDownloadsChanged() => _progressRepaint();
+
+  // Upload / download progress moves in 1% steps — on a fast link that is a
+  // whole-chat repaint every frame. Progress repaints at most ~10× a second
+  // (the newest value always shows: a trailing repaint follows the window).
+  Timer? _progressGate;
+  bool _progressDirty = false;
+
+  void _progressRepaint() {
+    if (!mounted) return;
+    if (_progressGate != null) {
+      _progressDirty = true;
+      return;
+    }
+    setState(() {});
+    _progressGate = Timer(const Duration(milliseconds: 100), () {
+      _progressGate = null;
+      if (_progressDirty) {
+        _progressDirty = false;
+        _progressRepaint();
+      }
+    });
   }
 
   void _onContactNamesChanged() {
@@ -2978,8 +2999,10 @@ class _ChatPageState extends State<ChatPage>
     }
     // Progress mutates the shared optimistic map in place, so rebuild whenever
     // this chat has a live upload, even with no structural change.
-    if (changed || UploadManager.instance.active(key).isNotEmpty) {
+    if (changed) {
       setState(() {});
+    } else if (UploadManager.instance.active(key).isNotEmpty) {
+      _progressRepaint(); // progress only: throttled
     }
     if (changed) _saveMessagesCache();
   }

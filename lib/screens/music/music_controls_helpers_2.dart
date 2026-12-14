@@ -1793,25 +1793,36 @@ Column(
   /// the bottom lip, the way a groove pressed into a surface would.
   Widget _controlsGroove(ColorScheme scheme, Color accent, Widget child) {
     final dark = scheme.brightness == Brightness.dark;
+    // The lip: a 1 px rim, shaded at the top and lit at the bottom. (A
+    // rounded box can't take two border colours — Flutter threw on every
+    // paint — so the rim is an outer gradient around the groove instead.)
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(40),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: dark
-              ? [Colors.black.withAlpha(70), Colors.white.withAlpha(8)]
-              : [accent.withAlpha(22), Colors.white.withAlpha(150)],
-        ),
-        border: Border(
-          bottom: BorderSide(
-              color: Colors.white.withAlpha(dark ? 26 : 160), width: 1),
-          top: BorderSide(
-              color: Colors.black.withAlpha(dark ? 60 : 16), width: 1),
+          colors: [
+            Colors.black.withAlpha(dark ? 60 : 16),
+            Colors.white.withAlpha(dark ? 26 : 160),
+          ],
         ),
       ),
-      child: child,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(39),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: dark
+                ? [Colors.black.withAlpha(70), Colors.white.withAlpha(8)]
+                : [accent.withAlpha(22), Colors.white.withAlpha(150)],
+          ),
+        ),
+        child: child,
+      ),
     );
   }
 

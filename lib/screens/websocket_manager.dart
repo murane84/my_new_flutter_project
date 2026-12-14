@@ -89,6 +89,11 @@ class WebSocketManager {
 
       _logger.i('Connecting to WebSocket: $uri');
       _channel = WebSocketChannel.connect(uri);
+      // Wait for the server to actually answer. Before, "connected" was
+      // declared at once: a refused socket then reset the retry count every
+      // time (a reconnect every second, forever, while the server was down)
+      // and its error went unhandled.
+      await _channel!.ready.timeout(const Duration(seconds: 20));
       _channel!.sink.add(jsonEncode({'type': 'auth', 'token': token}));
 
       _channel!.stream.listen(

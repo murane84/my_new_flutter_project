@@ -8777,7 +8777,6 @@ class _ChatPageState extends State<ChatPage>
                         // default), with about a screen of rows ready
                         // above and below so a fling doesn't build them
                         // mid-scroll.
-                        cacheExtent: 900,
                         // Bottom inset = the fade band (+ a breath), so at
                         // rest the newest bubble — footer and all — sits
                         // fully ABOVE the fade; only scrolled-away bubbles

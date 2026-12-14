@@ -48,30 +48,40 @@ class ApiService {
   // never touches another's. After start-up every read goes to the server,
   // so a change you just made is never hidden by an older answer.
   static final DateTime _runStarted = DateTime.now();
-  static final Map<String, (DateTime, Future<List<Map<String, dynamic>>>)>
-      _shared = {};
 
   static Future<List<Map<String, dynamic>>> _shareList(
       String key, Future<List<Map<String, dynamic>>> Function() read) async {
+    final rows = await _shareRead<List<Map<String, dynamic>>>(key, read);
+    return [for (final r in rows) _copyMap(r)];
+  }
+
+  static Future<Map<String, dynamic>> _shareMap(
+      String key, Future<Map<String, dynamic>> Function() read) async {
+    return _copyMap(await _shareRead<Map<String, dynamic>>(key, read));
+  }
+
+  static final Map<String, (DateTime, Future<Object>)> _sharedAny = {};
+
+  static Future<T> _shareRead<T extends Object>(
+      String key, Future<T> Function() read) {
     final now = DateTime.now();
     if (now.difference(_runStarted) > const Duration(seconds: 15)) {
-      _shared.clear();
+      _sharedAny.clear();
       return read();
     }
-    final hit = _shared[key];
-    final Future<List<Map<String, dynamic>>> f;
-    if (hit != null && now.difference(hit.$1) < const Duration(seconds: 3)) {
-      f = hit.$2;
-    } else {
-      f = read();
-      _shared[key] = (now, f);
-      // A failed read is never handed to the next caller.
-      f.then((_) {}, onError: (_) {
-        if (identical(_shared[key]?.$2, f)) _shared.remove(key);
-      });
+    final hit = _sharedAny[key];
+    if (hit != null &&
+        now.difference(hit.$1) < const Duration(seconds: 3) &&
+        hit.$2 is Future<T>) {
+      return hit.$2 as Future<T>;
     }
-    final rows = await f;
-    return [for (final r in rows) _copyMap(r)];
+    final f = read();
+    _sharedAny[key] = (now, f);
+    // A failed read is never handed to the next caller.
+    f.then((_) {}, onError: (_) {
+      if (identical(_sharedAny[key]?.$2, f)) _sharedAny.remove(key);
+    });
+    return f;
   }
 
   static Map<String, dynamic> _copyMap(Map<String, dynamic> m) =>
@@ -1475,7 +1485,10 @@ class ApiService {
   }
 
   // GET CURRENT USER
-  Future<Map<String, dynamic>> getUserData() async {
+  Future<Map<String, dynamic>> getUserData() =>
+      _shareMap('me', _getUserDataNow);
+
+  Future<Map<String, dynamic>> _getUserDataNow() async {
     try {
       await InstallId.load();
       final token = await _getToken();

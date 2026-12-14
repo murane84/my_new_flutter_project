@@ -1246,14 +1246,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // granted, so a user who already allowed contacts sees no prompt and their
     // names just load. Without this, a device that never granted READ_CONTACTS
     // would silently show every chat as a bare number.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(seconds: 4), () {
-        if (!mounted) return;
-        ContactNames.instance.ensureLoaded(allowPrompt: true).then((_) {
-          if (mounted) setState(() {});
-        });
-      });
-    });
+    // At Home's first quiet moment (not a fixed 4 s, which could land
+    // mid-scroll): a fresh install reads the whole address book here.
+    AfterStart.add(() async {
+      if (!mounted) return;
+      await ContactNames.instance.ensureLoaded(allowPrompt: true);
+      if (mounted) setState(() {});
+    }, soon: true);
     // Restore the user's backed-up song-detail edits (custom titles/artists) for
     // this account, so they survive a reinstall/update or a new device. Merges
     // into local storage (local edits win), then repaint so titles show at once.

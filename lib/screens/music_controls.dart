@@ -513,8 +513,11 @@ class _MusicControlsState extends ConsumerState<MusicControls>
     _restorePlaylist();
     _listenPlayer();
     // Keep the "last played" marker fresh so an update/relaunch lands the user
-    // back on their song at roughly where they left it.
-    _lastTrackTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    // back on their song at roughly where they left it. Every 15 s is enough:
+    // play/pause, a new song and going to the background each save the exact
+    // spot anyway — and on Android each save rewrites the whole settings
+    // file, which every 2 s while music played was real, constant work.
+    _lastTrackTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (_player.playing) _saveLastTrack();
     });
     if (Platform.isAndroid) {

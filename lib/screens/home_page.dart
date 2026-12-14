@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:marquee/marquee.dart';
+import '../utils/after_start.dart';
 import '../utils/toast_helper.dart';
 import '../utils/smooth_wheel.dart';
 import '../utils/search_match.dart';
@@ -1255,9 +1256,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Restore the user's backed-up song-detail edits (custom titles/artists) for
     // this account, so they survive a reinstall/update or a new device. Merges
     // into local storage (local edits win), then repaint so titles show at once.
-    metadataStore.pullFromServer().then((_) {
-      if (mounted) setState(() {});
-    });
+    AfterStart.add(() => metadataStore.pullFromServer().then((_) {
+          if (mounted) setState(() {});
+        }));
     // Know who "me" is from the last session at once (the profile call can be
     // slow or offline) — the partner lookup (Glow, Our Space) depends on it.
     SharedPreferences.getInstance().then((p) {
@@ -1284,18 +1285,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
     loadChatBackground();    // the chosen chat wallpaper (photo/motif/default)
     // …and reconcile it with the account copy in the background (a reinstall
     // or a new phone gets its wallpapers back; never blocks startup).
-    syncChatBackgroundWithAccount();
-    AccountPrefs.sync(); // theme, bubbles, tones, nudges — same idea
+    // (After start: these only reconcile with the account copy.)
+    AfterStart.add(syncChatBackgroundWithAccount);
+    AfterStart.add(AccountPrefs.sync); // theme, bubbles, tones, nudges
     loadBubbleTheme();       // the chosen message-bubble colour theme
     _fetchFriends();          // then refresh from network
     _loadSpaces();            // pinned "Our Space" hero(es) — one-shot, no poll
-    _loadBondRequests();      // pending "pin a bond" requests (banner + chip)
+    AfterStart.add(_loadBondRequests); // pending "pin a bond" requests
     _loadPlan();              // Together entitlement (badge + gating)
     // A plan started / ended (pushed by the server) → refresh it; and the
     // "Our Space is full / read-only" toasts can open the plans page.
     SessionEvents.instance.planChanged.addListener(_onPlanChanged);
     SessionEvents.instance.openPlans = _openPlansHook;
-    _fetchStories();          // active stories for the tray + tile rings
+    AfterStart.add(_fetchStories); // stories tray + tile rings (cache shows first)
     _loadLayoutState();
     _discoverServer();
 
@@ -1309,7 +1311,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // messages/calls wake the phone when the app is backgrounded or closed. The
     // authed home only mounts after login, so this doubles as "register on
     // login" and re-registers on every relaunch (token can rotate).
-    FcmService.instance.registerToken();
+    AfterStart.add(FcmService.instance.registerToken);
     // A system-shown push tapped while Aluta runs (e.g. "… is ready").
     FcmService.instance.pushTapped.addListener(_pushTapListener);
     // End-to-end encryption keys (public parts) on the key directory: at
@@ -1324,9 +1326,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // the Circle previews when it does.
     SealHandover.instance.arrived.addListener(_onSealHandover);
     // What this install runs on (admin panel's device split). Once per run.
-    DeviceReport.send();
+    AfterStart.add(DeviceReport.send);
     // Pick up any file downloads left unfinished (app killed / slept).
-    DownloadManager.instance.init();
+    AfterStart.add(DownloadManager.instance.init);
     // Android outside the Play Store: is a newer Aluta published? (quietly,
     // at most every 6 h; a few seconds in so it never competes with start-up)
     // Updates are server-first (the socket's app_versions starts a prompt);
@@ -1358,17 +1360,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // left friends' listening status never appearing.
     NowPlayingPresence.instance.startReceiving(poll: kIsWeb);
     // "Tell me when they're online" watches I'm still waiting on.
-    OnlineWatchList.instance.load();
-    HeartbeatLog.instance.load();
+    AfterStart.add(OnlineWatchList.instance.load);
+    AfterStart.add(HeartbeatLog.instance.load);
     _minuteTimer = Timer.periodic(
         const Duration(seconds: 5), (_) => _minuteTick.value++);
-    GalleryAutoSave.instance.load();
+    AfterStart.add(GalleryAutoSave.instance.load);
     // Quick statuses ("Free to talk" …): mine + my circle's.
     QuickStatus.instance.addListener(_onPresenceChanged);
-    QuickStatus.instance.load();
+    AfterStart.add(QuickStatus.instance.load);
     // Seed any live "Listening Rooms" a friend is already hosting (events keep
     // this current afterwards).
-    LiveRoomsRegistry.instance.loadSnapshot();
+    AfterStart.add(LiveRoomsRegistry.instance.loadSnapshot);
 
     // Foreground heartbeat: keep the server-side presence alive while the app
     // is open, so idling no longer silently drops the user offline.
@@ -1397,10 +1399,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
       }
     });
 
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _fetchFriends(quiet: true),
-    );
+    // Safety-net refresh. While the live socket is up it already delivers
+    // messages, unread counts and presence, so the full list is re-read only
+    // once a minute then; without it, every 15 s as before.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      final live = _notifyWs?.isConnected ?? false;
+      final last = _lastFriendsFetch;
+      if (live &&
+          last != null &&
+          DateTime.now().difference(last) < const Duration(seconds: 60)) {
+        return;
+      }
+      _fetchFriends(quiet: true, poll: true);
+    });
 
     // Nudge users who have no phone number saved to add one (so friends can
     // discover them via contacts). Shown after the first frame; dismissible.
@@ -3892,11 +3903,48 @@ class HomePageState extends rp.ConsumerState<HomePage>
     } catch (_) {}
   }
 
-  Future<void> _fetchFriends({bool quiet = false}) async {
+  /// When the friend list was last read in full (the 15 s safety net).
+  DateTime? _lastFriendsFetch;
+
+  /// The last list as drawn, so an unchanged quiet refresh skips the save,
+  /// the full repaint and the group re-read.
+  String? _friendsPrint;
+  String? _groupsPrint;
+  List<dynamic>? _friendsDrawn; // the list that print belongs to
+  List<dynamic>? _groupsDrawn;
+
+  static String? _printOf(List<dynamic> list) {
+    try {
+      return jsonEncode(list);
+    } catch (_) {
+      return null; // something not encodable: always treat as changed
+    }
+  }
+
+  /// [poll]: the timed safety net — it alone may stop early when the server's
+  /// answer is the same as the list already drawn. Every other caller (a chat
+  /// closed, keys arrived, back online…) always redraws.
+  Future<void> _fetchFriends({bool quiet = false, bool poll = false}) async {
     appBusy.begin();
     try {
       final friends = await ApiService().getFriends();
       if (!mounted) return;
+      _lastFriendsFetch = DateTime.now();
+      // The server's answer as sent: if it matches the one already drawn,
+      // a quiet refresh stops here (no unlocking, no save, no repaint).
+      final fp = _printOf(friends);
+      if (poll &&
+          fp != null &&
+          fp == _friendsPrint &&
+          identical(_allFriends, _friendsDrawn) &&
+          _serverReachable &&
+          _isCurrentUserOnline &&
+          !_isLoadingFriends &&
+          !_welcomeDue) {
+        ConnectionStatus.instance.set(true);
+        _fetchGroups(poll: true); // groups have their own unchanged check
+        return;
+      }
       // While a chat is open you're actively reading it, so never let a refresh
       // resurrect that friend's unread badge — the read PATCH may not have
       // round-tripped to the server yet. This kills the stale-badge flicker on
@@ -3915,6 +3963,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // phone's own unlocked copy.
       await SealIngress.previews(friends, (f) => int.tryParse('${f['id']}'));
       await _hydratePreviewsFromCache(friends, group: false);
+      _friendsPrint = fp;
+      _friendsDrawn = friends;
       // Save fresh data to cache
       await _saveFriendsCache(friends);
       ContactNames.instance.rememberAll(friends);
@@ -3978,7 +4028,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Fetch the group conversations the user belongs to and keep them in
   /// `_groups` (they render at the top of the friend list). Silent on failure —
   /// a group fetch error must never disturb the DM list.
-  Future<void> _fetchGroups() async {
+  Future<void> _fetchGroups({bool poll = false}) async {
     appBusy.begin();
     try {
       final convs = await ApiService().listConversations();
@@ -3986,6 +4036,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final groups = convs
           .where((c) => c['is_group'] == true)
           .toList();
+      final fp = _printOf(groups); // as the server sent it
+      if (poll &&
+          fp != null &&
+          fp == _groupsPrint &&
+          identical(_groups, _groupsDrawn)) {
+        return; // unchanged since it was drawn
+      }
+      _groupsPrint = fp;
+      _groupsDrawn = groups;
       _preservePreviews(groups, _groups);
       await _hydratePreviewsFromCache(groups, group: true);
       // Persist so the group list survives offline / a cold restart.

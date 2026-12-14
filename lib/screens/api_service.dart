@@ -39,6 +39,51 @@ class KeyMovedOn implements Exception {}
 class ApiService {
   Future<String> get _baseUrl => AppConfig.baseUrl;
 
+  // ── One read, shared ────────────────────────────────────────────────────
+  // At start-up the opening screen and Home both ask for the friend list,
+  // groups, spaces and stories within a second or two. During the first
+  // 15 s of a run only, a list read that is still on its way, or began under
+  // 3 s ago, is shared instead of asked again (no second download, no second
+  // unlock of sealed names). Each caller gets its own copy, so changing one
+  // never touches another's. After start-up every read goes to the server,
+  // so a change you just made is never hidden by an older answer.
+  static final DateTime _runStarted = DateTime.now();
+  static final Map<String, (DateTime, Future<List<Map<String, dynamic>>>)>
+      _shared = {};
+
+  static Future<List<Map<String, dynamic>>> _shareList(
+      String key, Future<List<Map<String, dynamic>>> Function() read) async {
+    final now = DateTime.now();
+    if (now.difference(_runStarted) > const Duration(seconds: 15)) {
+      _shared.clear();
+      return read();
+    }
+    final hit = _shared[key];
+    final Future<List<Map<String, dynamic>>> f;
+    if (hit != null && now.difference(hit.$1) < const Duration(seconds: 3)) {
+      f = hit.$2;
+    } else {
+      f = read();
+      _shared[key] = (now, f);
+      // A failed read is never handed to the next caller.
+      f.then((_) {}, onError: (_) {
+        if (identical(_shared[key]?.$2, f)) _shared.remove(key);
+      });
+    }
+    final rows = await f;
+    return [for (final r in rows) _copyMap(r)];
+  }
+
+  static Map<String, dynamic> _copyMap(Map<String, dynamic> m) =>
+      {for (final e in m.entries) e.key: _copyValue(e.value)};
+
+  static dynamic _copyValue(dynamic v) {
+    if (v is Map<String, dynamic>) return _copyMap(v);
+    if (v is Map) return {for (final e in v.entries) e.key: _copyValue(e.value)};
+    if (v is List) return [for (final x in v) _copyValue(x)];
+    return v;
+  }
+
   Map<String, String> _authHeaders(String token) => {
     'Authorization': 'Bearer $token',
     'Content-Type': 'application/json',
@@ -1567,7 +1612,10 @@ class ApiService {
   // FETCH USERS / FRIENDS WITH UNREAD COUNTS
   // NOTE: throws on any error so callers can distinguish "API error"
   // from a genuinely empty friends list and preserve cached data.
-  Future<List<Map<String, dynamic>>> fetchUsers() async {
+  Future<List<Map<String, dynamic>>> fetchUsers() =>
+      _shareList('users', _fetchUsersNow);
+
+  Future<List<Map<String, dynamic>>> _fetchUsersNow() async {
     final token = await _getToken();
     if (token == null) throw Exception('No access token');
 
@@ -2690,7 +2738,10 @@ class ApiService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> listSpaces() async {
+  Future<List<Map<String, dynamic>>> listSpaces() =>
+      _shareList('spaces', _listSpacesNow);
+
+  Future<List<Map<String, dynamic>>> _listSpacesNow() async {
     try {
       final token = await _getToken();
       if (token == null) return [];
@@ -4208,7 +4259,10 @@ class ApiService {
 
   /// All my conversations (groups + DMs) with last-message + unread, newest
   /// first. Returns raw maps (see ConversationOut on the server).
-  Future<List<Map<String, dynamic>>> listConversations() async {
+  Future<List<Map<String, dynamic>>> listConversations() =>
+      _shareList('conversations', _listConversationsNow);
+
+  Future<List<Map<String, dynamic>>> _listConversationsNow() async {
     try {
       final token = await _getToken();
       if (token == null) return [];
@@ -5562,7 +5616,10 @@ class ApiService {
 
   /// My + friends' active stories, grouped by author. Returns the raw group
   /// maps ([] on failure); the UI parses them into StoryGroup models.
-  Future<List<Map<String, dynamic>>> fetchStoriesFeed() async {
+  Future<List<Map<String, dynamic>>> fetchStoriesFeed() =>
+      _shareList('stories', _fetchStoriesFeedNow);
+
+  Future<List<Map<String, dynamic>>> _fetchStoriesFeedNow() async {
     try {
       final token = await _getToken();
       if (token == null) return [];

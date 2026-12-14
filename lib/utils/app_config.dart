@@ -8,7 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Release and profile builds (profile: a release build that can be
 /// measured with Flutter's tools) both talk to the real server; only debug
 /// builds look for one on the local network.
-const bool _toProd = kReleaseMode || kProfileMode;
+// A debug build can talk to the real server too, for chasing a problem
+// with full logs: flutter run -d windows --dart-define=LIVE=true
+const bool _toProd =
+    kReleaseMode || kProfileMode || bool.fromEnvironment('LIVE');
 
 /// Smart server-IP discovery.
 ///

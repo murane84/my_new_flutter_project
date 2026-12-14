@@ -187,6 +187,9 @@ class LocalBackupService {
         continue; // newer here
       }
       final v = e.value;
+      // A quiet save waiting for this key (or remembering its last text)
+      // must not undo or skip what's put back here.
+      QuietSave.forget(e.key);
       if (e.key.startsWith('aluta_group_sealed_')) {
         await prefs.setBool(e.key, v == true || v == 'true');
       } else if (v is bool) {

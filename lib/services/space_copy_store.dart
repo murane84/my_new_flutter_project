@@ -198,6 +198,7 @@ class SpaceCopyStore {
     try {
       final m = (jsonDecode(raw) as Map).cast<String, dynamic>();
       if (!_files || _dir == null) {
+        QuietSave.forget(key);
         await (await SharedPreferences.getInstance()).setString(key, raw);
         return;
       }

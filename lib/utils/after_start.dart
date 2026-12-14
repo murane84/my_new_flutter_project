@@ -38,6 +38,19 @@ class AfterStart {
   static DateTime _lastJobEnd = DateTime.now();
   static Timer? _wake;
 
+  /// Home is (re)opening — a fresh start or signing in again: nothing
+  /// queued runs until it has drawn, and the quiet spell counts from then.
+  static void homeOpening() {
+    _watch();
+    _homeDrawn = false;
+    _wake?.cancel();
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _homeDrawn = true;
+      _lastActivity = DateTime.now();
+      _schedule();
+    });
+  }
+
   /// Queue a start-up job. [soon]: visible on Home — see the class notes.
   static void add(FutureOr<void> Function() job, {bool soon = false}) {
     (soon ? _soon : _later).add(_Job(job, DateTime.now()));

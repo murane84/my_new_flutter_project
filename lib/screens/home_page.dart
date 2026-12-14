@@ -1096,6 +1096,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   @override
   void initState() {
     super.initState();
+    AfterStart.homeOpening(); // start-up jobs wait for this Home to settle
     // Ozily opens in the section last used.
     final savedLayer = prefsNow?.getString(_kHomeLayer);
     if (savedLayer != null &&

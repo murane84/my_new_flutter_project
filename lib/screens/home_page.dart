@@ -1291,13 +1291,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
     loadBubbleTheme();       // the chosen message-bubble colour theme
     _fetchFriends();          // then refresh from network
     _loadSpaces();            // pinned "Our Space" hero(es) — one-shot, no poll
-    AfterStart.add(_loadBondRequests); // pending "pin a bond" requests
+    AfterStart.add(_loadBondRequests, soon: true); // pending "pin a bond" requests
     _loadPlan();              // Together entitlement (badge + gating)
     // A plan started / ended (pushed by the server) → refresh it; and the
     // "Our Space is full / read-only" toasts can open the plans page.
     SessionEvents.instance.planChanged.addListener(_onPlanChanged);
     SessionEvents.instance.openPlans = _openPlansHook;
-    AfterStart.add(_fetchStories); // stories tray + tile rings (cache shows first)
+    AfterStart.add(_fetchStories, soon: true); // stories tray + tile rings (cache shows first)
     _loadLayoutState();
     _discoverServer();
 
@@ -1311,7 +1311,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // messages/calls wake the phone when the app is backgrounded or closed. The
     // authed home only mounts after login, so this doubles as "register on
     // login" and re-registers on every relaunch (token can rotate).
-    AfterStart.add(FcmService.instance.registerToken);
+    AfterStart.add(FcmService.instance.registerToken, soon: true);
     // A system-shown push tapped while Aluta runs (e.g. "… is ready").
     FcmService.instance.pushTapped.addListener(_pushTapListener);
     // End-to-end encryption keys (public parts) on the key directory: at
@@ -1360,17 +1360,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // left friends' listening status never appearing.
     NowPlayingPresence.instance.startReceiving(poll: kIsWeb);
     // "Tell me when they're online" watches I'm still waiting on.
-    AfterStart.add(OnlineWatchList.instance.load);
+    AfterStart.add(OnlineWatchList.instance.load, soon: true);
     AfterStart.add(HeartbeatLog.instance.load);
     _minuteTimer = Timer.periodic(
         const Duration(seconds: 5), (_) => _minuteTick.value++);
-    AfterStart.add(GalleryAutoSave.instance.load);
+    AfterStart.add(GalleryAutoSave.instance.load, soon: true);
     // Quick statuses ("Free to talk" …): mine + my circle's.
     QuickStatus.instance.addListener(_onPresenceChanged);
-    AfterStart.add(QuickStatus.instance.load);
+    AfterStart.add(QuickStatus.instance.load, soon: true);
     // Seed any live "Listening Rooms" a friend is already hosting (events keep
     // this current afterwards).
-    AfterStart.add(LiveRoomsRegistry.instance.loadSnapshot);
+    AfterStart.add(LiveRoomsRegistry.instance.loadSnapshot, soon: true);
 
     // Foreground heartbeat: keep the server-side presence alive while the app
     // is open, so idling no longer silently drops the user offline.

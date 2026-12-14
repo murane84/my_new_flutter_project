@@ -1,57 +1,117 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 /// Start-up work the first Home frames don't need (account syncs, snapshots,
-/// reports, little local loads). Instead of all of it starting in the same
-/// frame as Home — which is what made the first seconds after opening stutter
-/// — it waits until Home has drawn and settled, then runs ONE job at a time,
-/// each in an idle moment between frames.
+/// reports, small local loads). It never competes with what you tap:
 ///
-/// Jobs added after the queue has opened simply run at the next idle moment.
+/// * Nothing runs until Home has drawn.
+/// * A job starts only after a quiet spell — no touch, scroll or key for a
+///   while — and only one runs at a time, in an idle moment between frames.
+/// * If you tap while a job is running, the job simply finishes alongside
+///   what you asked for; it is never stopped half-way.
+/// * After each job the quiet spell starts again before the next one.
+///
+/// Two kinds of jobs:
+/// * [soon] — things you can see on Home (status rings, live rooms, push
+///   sign-up, a few settings): a short quiet spell of 3 s, and they run
+///   within 20 s even if you keep tapping.
+/// * later (the default) — background reconciling (account copies, reports,
+///   unfinished downloads): a quiet minute, and within 5 minutes at most.
 class AfterStart {
   AfterStart._();
 
-  /// How long after the first frame the queue opens.
-  static const Duration settle = Duration(milliseconds: 1500);
+  static const Duration _soonQuiet = Duration(seconds: 3);
+  static const Duration _soonMax = Duration(seconds: 20);
+  static const Duration _laterQuiet = Duration(minutes: 1);
+  static const Duration _laterMax = Duration(minutes: 5);
 
-  static final Queue<FutureOr<void> Function()> _jobs = Queue();
-  static bool _armed = false;
-  static bool _open = false;
+  static final Queue<_Job> _soon = Queue();
+  static final Queue<_Job> _later = Queue();
+  static bool _watching = false;
+  static bool _homeDrawn = false;
   static bool _running = false;
+  static DateTime _lastActivity = DateTime.now();
+  static DateTime _lastJobEnd = DateTime.now();
+  static Timer? _wake;
 
-  static void add(FutureOr<void> Function() job) {
-    _jobs.add(job);
-    if (_open) {
-      _pump();
-      return;
-    }
-    if (_armed) return;
-    _armed = true;
+  /// Queue a start-up job. [soon]: visible on Home — see the class notes.
+  static void add(FutureOr<void> Function() job, {bool soon = false}) {
+    (soon ? _soon : _later).add(_Job(job, DateTime.now()));
+    _watch();
+    _schedule();
+  }
+
+  static void _watch() {
+    if (_watching) return;
+    _watching = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    HardwareKeyboard.instance.addHandler(_onKey);
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      Timer(settle, () {
-        _open = true;
-        _pump();
-      });
+      _homeDrawn = true;
+      _lastActivity = DateTime.now(); // the quiet spell counts from here
+      _schedule();
     });
   }
 
-  static void _pump() {
-    if (_running || _jobs.isEmpty) return;
+  static void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent ||
+        e is PointerMoveEvent ||
+        e is PointerScrollEvent ||
+        e is PointerPanZoomUpdateEvent) {
+      _lastActivity = DateTime.now();
+    }
+  }
+
+  static bool _onKey(KeyEvent e) {
+    _lastActivity = DateTime.now();
+    return false; // never swallow the key
+  }
+
+  static void _schedule() {
+    _wake?.cancel();
+    if (!_homeDrawn || _running) return;
+    final soon = _soon.isNotEmpty;
+    final head = soon ? _soon.first : (_later.isEmpty ? null : _later.first);
+    if (head == null) return;
+    final quiet = soon ? _soonQuiet : _laterQuiet;
+    final maxWait = soon ? _soonMax : _laterMax;
+    final calmFrom =
+        _lastActivity.isAfter(_lastJobEnd) ? _lastActivity : _lastJobEnd;
+    final readyAt = calmFrom.add(quiet);
+    final deadline = head.added.add(maxWait);
+    final now = DateTime.now();
+    if (!now.isBefore(readyAt) || !now.isBefore(deadline)) {
+      _run(soon ? _soon.removeFirst() : _later.removeFirst());
+      return;
+    }
+    // Look again when the quiet spell could be over (a touch in between
+    // just moves it on) or the job's deadline arrives, whichever is first.
+    final at = readyAt.isBefore(deadline) ? readyAt : deadline;
+    _wake = Timer(at.difference(now), _schedule);
+  }
+
+  static void _run(_Job job) {
     _running = true;
-    final job = _jobs.removeFirst();
-    // Wait for an idle moment between frames, then start the job; the next
-    // one waits until this one is done.
     SchedulerBinding.instance
-        .scheduleTask<void>(() {}, Priority.idle)
-        .then((_) => Future.sync(job))
+        .scheduleTask<void>(() {}, Priority.idle) // between frames
+        .then((_) => Future.sync(job.run))
         // A slow network job never holds the rest of the queue for long.
-        .timeout(const Duration(seconds: 3), onTimeout: () {})
+        .timeout(const Duration(seconds: 10), onTimeout: () {})
         .catchError((_) {/* each job fails on its own */})
         .whenComplete(() {
       _running = false;
-      _pump();
+      _lastJobEnd = DateTime.now();
+      _schedule();
     });
   }
+}
+
+class _Job {
+  _Job(this.run, this.added);
+  final FutureOr<void> Function() run;
+  final DateTime added;
 }

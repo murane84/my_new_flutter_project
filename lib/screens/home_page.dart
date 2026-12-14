@@ -4972,7 +4972,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// the header is the same height with or without a ring.
   bool get _phoneHeader => MediaQuery.sizeOf(context).width < 640;
 
-  /// The phone header speaks for the open Wallet Diary (its 🔍 ⋮).
+  /// The phone header speaks for the open Wallet Diary's ⋮ (its 🔍 stays
+  /// on the diary's own title row).
   /// (Under 600 px: where the diary's own bar is the narrow one.)
   bool get _walletBar =>
       _friendLayer == 'pochi' && MediaQuery.sizeOf(context).width < 600;
@@ -5098,25 +5099,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
       BuildContext context, ThemeProvider themeProvider, ColorScheme scheme) {
     _syncWalletBar();
     return [
-      // (Follows the Wallet Diary: its search only while the diary itself
-      // is in front — not on its Summary / Wallets / a page over it.)
-      ValueListenableBuilder<bool>(
-        valueListenable: myWalletBarHook.diaryInFront,
-        builder: (context, _, _) {
-          final wallet = _walletBar && myWalletBarHook.ready;
-          // Phones: "Search everything" lives at the top of the hub, and
-          // each section has its own 🔍; this one stays only to search
-          // the open Wallet Diary.
-          if (!wallet) return const SizedBox.shrink();
-          return IconButton(
-            tooltip: wallet ? 'Search my Wallet Diary' : 'Search messages',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => wallet && myWalletBarHook.ready
-                ? myWalletBarHook.search()
-                : _openDeepSearch(),
-          );
-        },
-      ),
+      // No 🔍 here: phones search everything from the top of the hub, each
+      // section has its own 🔍, and the Wallet Diary's sits at the far right
+      // of its own title row (Coin Diary) — one search button per place.
       // Single overflow menu with GROUPED submenus, so adding new actions
       // nests them under a parent instead of making the menu grow taller.
       _buildOverflowMenu(context, themeProvider, scheme),

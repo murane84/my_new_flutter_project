@@ -27,11 +27,13 @@ class HeartbeatLog extends ChangeNotifier {
       await p.reload();
       final m = jsonDecode(p.getString(_key) ?? '{}');
       if (m is Map) {
-        _at.clear();
+        // Merge: a heartbeat noted since start-up (newer) is kept.
         m.forEach((k, v) {
           final id = int.tryParse('$k');
-          final t = DateTime.tryParse('$v');
-          if (id != null && t != null) _at[id] = t.toLocal();
+          final t = DateTime.tryParse('$v')?.toLocal();
+          if (id == null || t == null) return;
+          final have = _at[id];
+          if (have == null || t.isAfter(have)) _at[id] = t;
         });
         notifyListeners();
       }

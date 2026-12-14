@@ -1257,9 +1257,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Restore the user's backed-up song-detail edits (custom titles/artists) for
     // this account, so they survive a reinstall/update or a new device. Merges
     // into local storage (local edits win), then repaint so titles show at once.
-    AfterStart.add(() => metadataStore.pullFromServer().then((_) {
-          if (mounted) setState(() {});
-        }));
+    AfterStart.add(
+        () => metadataStore.pullFromServer().then((_) {
+              if (mounted) setState(() {});
+            }),
+        soon: true);
     // Know who "me" is from the last session at once (the profile call can be
     // slow or offline) — the partner lookup (Glow, Our Space) depends on it.
     SharedPreferences.getInstance().then((p) {
@@ -1287,8 +1289,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // …and reconcile it with the account copy in the background (a reinstall
     // or a new phone gets its wallpapers back; never blocks startup).
     // (After start: these only reconcile with the account copy.)
-    AfterStart.add(syncChatBackgroundWithAccount);
-    AfterStart.add(AccountPrefs.sync); // theme, bubbles, tones, nudges
+    // (Soon, not a minute: on a new phone this is how pins, theme and
+    // wallpapers come back.)
+    AfterStart.add(syncChatBackgroundWithAccount, soon: true);
+    AfterStart.add(AccountPrefs.sync, soon: true); // theme, bubbles, tones
     loadBubbleTheme();       // the chosen message-bubble colour theme
     _fetchFriends();          // then refresh from network
     _loadSpaces();            // pinned "Our Space" hero(es) — one-shot, no poll
@@ -1375,7 +1379,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     NowPlayingPresence.instance.startReceiving(poll: kIsWeb);
     // "Tell me when they're online" watches I'm still waiting on.
     _preparedOr('onlineWatch', OnlineWatchList.instance.load);
-    AfterStart.add(HeartbeatLog.instance.load);
+    AfterStart.add(HeartbeatLog.instance.load, soon: true);
     _minuteTimer = Timer.periodic(
         const Duration(seconds: 5), (_) => _minuteTick.value++);
     _preparedOr('galleryAutoSave', GalleryAutoSave.instance.load);

@@ -19,6 +19,7 @@ import '../services/quick_status.dart';
 import '../services/live_rooms_registry.dart';
 import '../services/online_watch.dart';
 import '../services/fcm_service.dart';
+import '../utils/after_start.dart';
 import '../utils/prepared.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
@@ -148,22 +149,21 @@ class _PreloadScreenState extends State<PreloadScreen>
       // Warm the heavy device scans AFTER Home is interactive, not during the
       // relaunch. Contacts/music queries do real work on the UI isolate, so
       // firing them the instant Home appears janked the first taps (ANRs).
-      // A few seconds' grace keeps reopen smooth; the services self-throttle
-      // repeat scans, so this still pre-warms them.
-      Future.delayed(const Duration(seconds: 5), () {
-        unawaited(appBusy
-            .runMajor(() => ConnectedContactsService.instance.refresh(),
-                label: 'Finding your people…',
-                done: (_) => 'Your people are up to date')
-            .then((_) {}).catchError((_) {}));
-        unawaited(appBusy
-            .runMajor(() => SongLibrary.songs(),
-                label: 'Tuning up your music…',
-                done: (songs) => songs.isEmpty
-                    ? null
-                    : '${songs.length} songs ready')
-            .then((_) {}).catchError((_) {}));
-      });
+      // The services self-throttle repeat scans, so this still pre-warms them.
+      // They wait for a quiet minute after Home appears (see AfterStart):
+      // a tap always comes first, and opening Music or contacts still
+      // reads them at once on demand.
+      AfterStart.add(() => appBusy
+          .runMajor(() => ConnectedContactsService.instance.refresh(),
+              label: 'Finding your people…',
+              done: (_) => 'Your people are up to date')
+          .then((_) {}));
+      AfterStart.add(() => appBusy
+          .runMajor(() => SongLibrary.songs(),
+              label: 'Tuning up your music…',
+              done: (songs) =>
+                  songs.isEmpty ? null : '${songs.length} songs ready')
+          .then((_) {}));
     }
 
     if (firstRun) {

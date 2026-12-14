@@ -1547,7 +1547,12 @@ class _ChatPageState extends State<ChatPage>
     } catch (_) {}
   }
 
-  int _lastCachedAck = 0;
+  // How far this chat is confirmed kept on the phone — remembered for the
+  // whole run (not just while the chat is open), so reopening a chat
+  // doesn't re-check every photo in it from the start.
+  static final Map<String, int> _ackedUpTo = {};
+  int get _lastCachedAck => _ackedUpTo[_cacheKey] ?? 0;
+  set _lastCachedAck(int v) => _ackedUpTo[_cacheKey] = v;
 
   /// Fold in messages the home socket caught while this chat was closed.
   void _mergeLiveInbox() {

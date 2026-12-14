@@ -559,7 +559,12 @@ class _MemoryDetailSheetState extends State<_MemoryDetailSheet> {
     super.dispose();
   }
 
-  Future<void> _onBus() async {
+  // A burst of live events shares one re-read of this memory.
+  final OneAtATime _busOne = OneAtATime();
+
+  Future<void> _onBus() => _busOne(_onBusOnce);
+
+  Future<void> _onBusOnce() async {
     final id = (_e['id'] as num?)?.toInt();
     if (id == null) return;
     final full = await ApiService().getSpace(widget.spaceId);

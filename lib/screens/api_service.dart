@@ -2999,7 +2999,20 @@ class ApiService {
   }
 
   /// Full detail for one Space: members, stats, moments.
+  // A space read already on its way is joined, not repeated: one live event
+  // reloads the open Our Space page AND an open memory, each asking for the
+  // same full space at the same moment. Each caller gets its own copy.
+  static final Map<int, Future<Map<String, dynamic>?>> _spaceReads = {};
+
   Future<Map<String, dynamic>?> getSpace(int id) async {
+    final f = _spaceReads[id] ??= _getSpaceNow(id).whenComplete(() {
+      _spaceReads.remove(id);
+    });
+    final m = await f;
+    return m == null ? null : _copyMap(m);
+  }
+
+  Future<Map<String, dynamic>?> _getSpaceNow(int id) async {
     try {
       final token = await _getToken();
       if (token == null) return null;

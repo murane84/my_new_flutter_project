@@ -29,6 +29,7 @@ import '../services/chat_cache_store.dart';
 import '../services/steady_listening.dart';
 import '../services/personal_days.dart';
 import 'spinning_vinyl_ring.dart';
+import '../utils/one_at_a_time.dart';
 import '../utils/toast_helper.dart';
 import '../utils/text_draft.dart';
 import '../utils/voice_rec.dart';
@@ -896,8 +897,11 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     if (mounted) setState(() {});
   }
 
+  // A burst of live events (diary, comments, reactions…) shares one reload.
+  final OneAtATime _eventLoad = OneAtATime();
+
   void _onSpaceEvent() {
-    if (mounted) _load();
+    if (mounted) _eventLoad(_load);
   }
 
   // Love letters shelf (space/space_love_letters.dart) — loaded once per visit.

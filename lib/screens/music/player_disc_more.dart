@@ -532,7 +532,9 @@ class _BoomboxDiscState extends State<BoomboxDisc>
     final a = widget.accent;
     final bw = side * 0.94;
     final bh = side * 0.56;
-    final spk = bh * 0.68;
+    // Two speakers + the tape window must fit the body's width (at 0.68 the
+    // row ran ~8% wider than the boombox and overflowed).
+    final spk = bh * 0.58;
     final win = bh * 0.46;
     final body = widget.isDark ? const Color(0xFF241D20) : const Color(0xFF2B2326);
     return SizedBox(

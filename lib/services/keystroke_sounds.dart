@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account_prefs.dart';
+import 'desktop_sound.dart';
 
 /// In-app sound effects, with two INDEPENDENT switches:
 ///
@@ -30,6 +31,10 @@ class KeystrokeSounds {
   static const MethodChannel _ch = MethodChannel('aluta/keystroke');
 
   bool get _useNative => !kIsWeb && Platform.isAndroid;
+  // Computers: just_audio (see DesktopSound); audioplayers only on the web.
+  bool get _useDesktop =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  final Map<String, List<DesktopSound>> _desk = {};
 
   bool keystrokesEnabled = false;
   bool messagesEnabled = true;
@@ -85,6 +90,15 @@ class KeystrokeSounds {
       if (_useNative) {
         final ok = await _ch.invokeMethod<bool>('load');
         _loaded = ok ?? false;
+      } else if (_useDesktop) {
+        Future<List<DesktopSound>> voices(String a, int n) async => [
+              for (var i = 0; i < n; i++) ?await DesktopSound.load(a),
+            ];
+        _desk['type'] = await voices('sounds/type.wav', 2);
+        _desk['delete'] = await voices('sounds/delete.wav', 2);
+        _desk['sent'] = await voices('sounds/sent.wav', 1);
+        _desk['received'] = await voices('sounds/received.wav', 1);
+        _loaded = _desk.values.any((l) => l.isNotEmpty);
       } else {
         await _buildFallbackPools();
         _loaded = _pools.isNotEmpty;
@@ -132,6 +146,12 @@ class KeystrokeSounds {
     if (!_loaded) return;
     if (_useNative) {
       _ch.invokeMethod('play', {'which': which}).catchError((_) {});
+    } else if (_useDesktop) {
+      final pool = _desk[which];
+      if (pool == null || pool.isEmpty) return;
+      final i = (_rr[which] ?? 0);
+      _rr[which] = i + 1;
+      pool[i % pool.length].play();
     } else {
       final pool = _pools[which];
       if (pool == null || pool.isEmpty) return;

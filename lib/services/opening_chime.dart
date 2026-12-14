@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
 import '../utils/prefs_now.dart';
+import 'desktop_sound.dart';
 
 /// Ozily's sound logo: three warm notes — up, up, and settling home with a
 /// soft low note beneath — as the red dot lands on the splash. Only on the
@@ -16,6 +17,12 @@ class OpeningChime {
 
   static AudioPlayer? _player;
   static bool _ready = false;
+  // Computers play it through just_audio (see DesktopSound).
+  static DesktopSound? _desk;
+  static bool get _onDesktop =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.linux;
 
   static bool get allowed =>
       !kIsWeb &&
@@ -24,7 +31,16 @@ class OpeningChime {
 
   /// Load the sound ahead of the moment, so it lands on time.
   static Future<void> prepare() async {
-    if (!allowed || _player != null) return;
+    if (!allowed || _player != null || _desk != null) return;
+    if (_onDesktop) {
+      final d = await DesktopSound.load('sounds/chime.wav', volume: 0.55);
+      if (_desk != null) {
+        await d?.dispose();
+      } else {
+        _desk = d;
+      }
+      return;
+    }
     final p = AudioPlayer();
     _player = p;
     // The quiet-system-sound part only exists on phones; elsewhere it's
@@ -50,6 +66,10 @@ class OpeningChime {
   }
 
   static void play() {
+    if (_desk != null) {
+      if (allowed) _desk!.play();
+      return;
+    }
     final p = _player;
     if (!_ready || p == null || !allowed) return;
     p.resume().catchError((_) {});
@@ -57,6 +77,11 @@ class OpeningChime {
 
   /// Let the player go once the splash is done with it.
   static void release() {
+    final d = _desk;
+    _desk = null;
+    if (d != null) {
+      Future.delayed(const Duration(seconds: 2), d.dispose);
+    }
     final p = _player;
     _player = null;
     _ready = false;

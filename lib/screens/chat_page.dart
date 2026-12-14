@@ -8657,8 +8657,33 @@ class _ChatPageState extends State<ChatPage>
 
   // ── Main build ────────────────────────────────────────────────────────────
 
+  /// One row per message id. Each bubble carries a GlobalKey by its id (so
+  /// a quote / pin can jump to it); the same id twice in the list — a copy
+  /// from the cache meeting the server's, a resend arriving — made Flutter
+  /// throw "Duplicate GlobalKey" and the chat stop drawing. The later copy
+  /// (the fresher one) stays, in the earlier one's place.
+  void _dedupeMessages() {
+    final seen = <String, int>{};
+    List<int>? drop;
+    for (var i = 0; i < _messages.length; i++) {
+      final id = '${_messages[i]['id']}';
+      final at = seen[id];
+      if (at != null) {
+        _messages[at] = _messages[i];
+        (drop ??= []).add(i);
+      } else {
+        seen[id] = i;
+      }
+    }
+    if (drop == null) return;
+    for (final i in drop.reversed) {
+      _messages.removeAt(i);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    _dedupeMessages();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
     // Returning from a pushed screen makes this the current route again — keep

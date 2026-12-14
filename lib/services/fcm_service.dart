@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -770,6 +771,9 @@ class FcmService {
   final ValueNotifier<Map<String, dynamic>?> pushTapped =
       ValueNotifier<Map<String, dynamic>?>(null);
 
+  /// Completed by main once Firebase is set up, or has failed to be.
+  final Completer<void> firebaseSettled = Completer<void>();
+
   /// Request permission + wire the foreground / tap / token-refresh handlers.
   /// Safe to call more than once. Firebase must already be initialised (main).
   Future<void> init() async {
@@ -807,6 +811,9 @@ class FcmService {
   Future<void> registerToken() async {
     if (!fcmSupported) return;
     try {
+      // Called as early as the opening screen: wait until main has set up
+      // Firebase (or given up on it), so init never runs too soon.
+      await firebaseSettled.future.timeout(const Duration(seconds: 20));
       await init();
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null && token.isNotEmpty) {

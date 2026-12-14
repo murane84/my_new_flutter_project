@@ -14,6 +14,12 @@ import '../services/connected_contacts_service.dart';
 import '../services/contact_names.dart';
 import '../services/aluta_mood.dart';
 import '../services/song_insights.dart';
+import '../services/gallery_autosave.dart';
+import '../services/quick_status.dart';
+import '../services/live_rooms_registry.dart';
+import '../services/online_watch.dart';
+import '../services/fcm_service.dart';
+import '../utils/prepared.dart';
 import '../utils/motion.dart';
 import '../utils/radii.dart';
 import '../utils/depth.dart';
@@ -133,6 +139,7 @@ class _PreloadScreenState extends State<PreloadScreen>
         ));
     final online = await _isOnline();
     final api = ApiService();
+    _prepareHome(online);
 
     // Heavy DEVICE scans run in the BACKGROUND now — they are not needed to
     // paint Home, so they never hold the user behind a long music/contacts
@@ -215,6 +222,21 @@ class _PreloadScreenState extends State<PreloadScreen>
     if (mounted) setState(() => _shown = 1.0);
     await Future.delayed(const Duration(milliseconds: 260));
     _finish();
+  }
+
+  /// What Home shows besides the lists — statuses and stories, live rooms,
+  /// bond requests, "tell me when they're online", the gallery auto-save
+  /// setting and the push sign-up — starts here, under the opening screen,
+  /// so Home joins it ready instead of doing it in its first frames.
+  void _prepareHome(bool online) {
+    Prepared.start('galleryAutoSave', GalleryAutoSave.instance.load);
+    if (!online) return;
+    Prepared.start('stories', () => ApiService().fetchStoriesFeed());
+    Prepared.start('bondRequests', () => ApiService().listBondRequests());
+    Prepared.start('quickStatus', QuickStatus.instance.load);
+    Prepared.start('liveRooms', LiveRoomsRegistry.instance.loadSnapshot);
+    Prepared.start('onlineWatch', OnlineWatchList.instance.load);
+    Prepared.start('fcmToken', FcmService.instance.registerToken);
   }
 
   void _finish() {

@@ -276,6 +276,8 @@ Future<void> _bootstrapServices() {
         await FcmService.instance.init();
       } catch (_) {/* Firebase not configured yet — non-fatal */}
     }
+    final fcmSettled = FcmService.instance.firebaseSettled;
+    if (!fcmSettled.isCompleted) fcmSettled.complete();
     // Restore backed-up song-detail edits so custom titles/artists show at once.
     try {
       await metadataStore.load();

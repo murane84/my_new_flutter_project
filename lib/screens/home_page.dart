@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:marquee/marquee.dart';
+import '../utils/prepared.dart';
 import '../utils/after_start.dart';
 import '../utils/toast_helper.dart';
 import '../utils/smooth_wheel.dart';
@@ -1291,13 +1292,26 @@ class HomePageState extends rp.ConsumerState<HomePage>
     loadBubbleTheme();       // the chosen message-bubble colour theme
     _fetchFriends();          // then refresh from network
     _loadSpaces();            // pinned "Our Space" hero(es) — one-shot, no poll
-    AfterStart.add(_loadBondRequests, soon: true); // pending "pin a bond" requests
+    // Prepared under the opening screen; joined here, or (if the opening
+    // screen didn't run) done at the first quiet moment.
+    final bondEarly = Prepared.take<Map<String, dynamic>>('bondRequests');
+    if (bondEarly != null) {
+      _loadBondRequests(early: bondEarly);
+    } else {
+      AfterStart.add(_loadBondRequests, soon: true);
+    }
     _loadPlan();              // Together entitlement (badge + gating)
     // A plan started / ended (pushed by the server) → refresh it; and the
     // "Our Space is full / read-only" toasts can open the plans page.
     SessionEvents.instance.planChanged.addListener(_onPlanChanged);
     SessionEvents.instance.openPlans = _openPlansHook;
-    AfterStart.add(_fetchStories, soon: true); // stories tray + tile rings (cache shows first)
+    final storiesEarly =
+        Prepared.take<List<Map<String, dynamic>>>('stories');
+    if (storiesEarly != null) {
+      _fetchStories(early: storiesEarly); // stories tray + tile rings
+    } else {
+      AfterStart.add(_fetchStories, soon: true); // (cache shows first)
+    }
     _loadLayoutState();
     _discoverServer();
 
@@ -1311,7 +1325,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // messages/calls wake the phone when the app is backgrounded or closed. The
     // authed home only mounts after login, so this doubles as "register on
     // login" and re-registers on every relaunch (token can rotate).
-    AfterStart.add(FcmService.instance.registerToken, soon: true);
+    _preparedOr('fcmToken', FcmService.instance.registerToken);
     // A system-shown push tapped while Aluta runs (e.g. "… is ready").
     FcmService.instance.pushTapped.addListener(_pushTapListener);
     // End-to-end encryption keys (public parts) on the key directory: at
@@ -1360,17 +1374,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // left friends' listening status never appearing.
     NowPlayingPresence.instance.startReceiving(poll: kIsWeb);
     // "Tell me when they're online" watches I'm still waiting on.
-    AfterStart.add(OnlineWatchList.instance.load, soon: true);
+    _preparedOr('onlineWatch', OnlineWatchList.instance.load);
     AfterStart.add(HeartbeatLog.instance.load);
     _minuteTimer = Timer.periodic(
         const Duration(seconds: 5), (_) => _minuteTick.value++);
-    AfterStart.add(GalleryAutoSave.instance.load, soon: true);
+    _preparedOr('galleryAutoSave', GalleryAutoSave.instance.load);
     // Quick statuses ("Free to talk" …): mine + my circle's.
     QuickStatus.instance.addListener(_onPresenceChanged);
-    AfterStart.add(QuickStatus.instance.load, soon: true);
+    _preparedOr('quickStatus', QuickStatus.instance.load);
     // Seed any live "Listening Rooms" a friend is already hosting (events keep
     // this current afterwards).
-    AfterStart.add(LiveRoomsRegistry.instance.loadSnapshot, soon: true);
+    _preparedOr('liveRooms', LiveRoomsRegistry.instance.loadSnapshot);
 
     // Foreground heartbeat: keep the server-side presence alive while the app
     // is open, so idling no longer silently drops the user offline.
@@ -1419,6 +1433,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // After the first frame, nudge users who haven't linked a recovery key.
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _maybePromptRecoverySetup());
+  }
+
+  /// A start-up job the opening screen already ran is simply joined (its
+  /// service is loaded); otherwise it waits for Home's first quiet moment.
+  void _preparedOr(String key, Future<void> Function() job) {
+    final early = Prepared.take<void>(key);
+    if (early == null) {
+      AfterStart.add(job, soon: true);
+      return;
+    }
+    // It failed under the opening screen (a shaky link): try again at
+    // Home's first quiet moment.
+    early.catchError((_) => AfterStart.add(job, soon: true));
   }
 
   void _onSealHandover() {
@@ -4508,9 +4535,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     } catch (_) {}
   }
 
-  Future<void> _fetchStories() async {
+  /// [early]: the read the opening screen already started.
+  Future<void> _fetchStories(
+      {Future<List<Map<String, dynamic>>>? early}) async {
     try {
-      final raw = await ApiService().fetchStoriesFeed();
+      final raw = await (early ?? ApiService().fetchStoriesFeed());
       if (!mounted) return;
       // Persist the feed for offline; the 24h filter is applied on read so a
       // cached status still clears on time even with no connection.
@@ -7525,8 +7554,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   /// Load pending bond requests (best-effort). Runs on init, on refresh, and
   /// whenever a bond_request* socket event lands.
-  Future<void> _loadBondRequests() async {
-    final data = await ApiService().listBondRequests();
+  Future<void> _loadBondRequests(
+      {Future<Map<String, dynamic>>? early}) async {
+    final data = await (early ?? ApiService().listBondRequests());
     if (!mounted) return;
     setState(() {
       _incomingBondRequests = ((data['incoming'] as List?) ?? const [])

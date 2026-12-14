@@ -96,8 +96,14 @@ class AfterStart {
 
   static void _run(_Job job) {
     _running = true;
-    SchedulerBinding.instance
-        .scheduleTask<void>(() {}, Priority.idle) // between frames
+    // An idle moment between frames — but Flutter holds idle tasks back
+    // while anything animates (a spinning record, music playing), so after
+    // half a second the job starts right after the next frame instead.
+    Future.any<void>([
+      SchedulerBinding.instance.scheduleTask<void>(() {}, Priority.idle),
+      Future<void>.delayed(const Duration(milliseconds: 500))
+          .then((_) => SchedulerBinding.instance.endOfFrame),
+    ])
         .then((_) => Future.sync(job.run))
         // A slow network job never holds the rest of the queue for long.
         .timeout(const Duration(seconds: 10), onTimeout: () {})

@@ -1367,7 +1367,34 @@ class _StableImage extends StatefulWidget {
   final Widget Function() loader;
   final Widget Function() broken;
 
-  static final Map<String, double> _aspects = {};
+  static final Map<String, double> _aspects = _loadAspects();
+
+  // Remembered across launches too: a photo / GIF seen before opens in its
+  // own size straight away instead of the loader's, so the thread never
+  // jumps when it arrives. Kept small (newest 200).
+  static const _kAspects = 'chat_img_aspects_v1';
+  static Map<String, double> _loadAspects() {
+    final out = <String, double>{};
+    try {
+      final raw = prefsNow?.getString(_kAspects);
+      if (raw != null) {
+        (jsonDecode(raw) as Map).forEach((k, v) {
+          if (v is num && v > 0) out['$k'] = v.toDouble();
+        });
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  static void _remember(String key, double aspect) {
+    _aspects.remove(key);
+    _aspects[key] = aspect; // newest last
+    while (_aspects.length > 200) {
+      _aspects.remove(_aspects.keys.first);
+    }
+    QuietSave.put(_kAspects, () => jsonEncode(_aspects),
+        wait: const Duration(seconds: 3));
+  }
 
   @override
   State<_StableImage> createState() => _StableImageState();
@@ -1402,7 +1429,7 @@ class _StableImageState extends State<_StableImage> {
     _unlisten();
     _listener = ImageStreamListener((info, _) {
       final w = info.image.width, h = info.image.height;
-      if (w > 0 && h > 0) _StableImage._aspects[widget.sizeKey] = w / h;
+      if (w > 0 && h > 0) _StableImage._remember(widget.sizeKey, w / h);
       _unlisten();
       if (mounted) setState(() {});
     }, onError: (_, _) {

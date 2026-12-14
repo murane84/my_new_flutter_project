@@ -51,6 +51,7 @@ import '../utils/time_utils.dart';
 import '../utils/file_bytes.dart';
 import '../utils/marquee_text.dart';
 import '../utils/prefs_now.dart';
+import '../utils/quiet_save.dart';
 import 'live_session_screen.dart';
 import '../services/live_session_service.dart'
     show activeLiveSession, LiveTrack, LiveSessionController;
@@ -746,6 +747,9 @@ class _ChatPageState extends State<ChatPage>
   // 🔒 Moments this chat's safety code changed (a friend — or I —
   // reinstalled Aluta or changed devices), shown in the thread.
   List<SealCodeChange> _codeChanges = const [];
+  // The last known changes per friend, so a chat reopened in this run paints
+  // its notes in the first frame instead of pushing the thread up later.
+  static final Map<int, List<SealCodeChange>> _codeMem = {};
   // The message field has focus → the composer pill shows its brand ring.
   bool _composerFocused = false;
   // ── Unread divider (chat/chat_unread.dart) ─────────────────────────────────
@@ -879,6 +883,7 @@ class _ChatPageState extends State<ChatPage>
     ConnectionStatus.instance.online.addListener(_onConnStatusChanged);
     _initChat();
     if (!_isGroup) {
+      _codeChanges = _codeMem[widget.friendId] ?? const [];
       WidgetsBinding.instance.addPostFrameCallback((_) => _refreshSealCheck());
     } else {
       // 🔒 A group sharing its history: newcomers get the earlier keys this

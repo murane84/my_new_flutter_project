@@ -2599,10 +2599,22 @@ extension _ChatPageHelpers3 on _ChatPageState {
     if (_isGroup) return;
     final me = await SealIngress.myUid();
     if (me == null || !mounted) return;
+    void apply(List<SealCodeChange> c) {
+      _ChatPageState._codeMem[widget.friendId] = c;
+      String sig(List<SealCodeChange> l) =>
+          jsonEncode([for (final x in l) x.toJson()]);
+      if (sig(c) == sig(_codeChanges)) return; // nothing new: no relayout
+      setState(() => _codeChanges = c);
+    }
     try {
+      // What this phone already knows first (no network), so the notes are
+      // in place at once and the thread doesn't jump when the check returns.
+      final known = await SealVerifyStore.instance.cached(me, widget.friendId);
+      if (!mounted) return;
+      apply(known.changes);
       final st = await SealVerifyStore.instance.refresh(me, widget.friendId);
       if (!mounted) return;
-      setState(() => _codeChanges = st.changes);
+      apply(st.changes);
     } catch (_) {}
   }
 

@@ -3965,7 +3965,50 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// [poll]: the timed safety net — it alone may stop early when the server's
   /// answer is the same as the list already drawn. Every other caller (a chat
   /// closed, keys arrived, back online…) always redraws.
-  Future<void> _fetchFriends({bool quiet = false, bool poll = false}) async {
+  // One read of the list at a time. Asked again while one is on its way (a
+  // burst of incoming messages, each asking for a refresh), the asks share
+  // ONE follow-up read after it — never a pile of parallel downloads,
+  // unlocks and repaints. The timed safety net simply joins the running one.
+  Future<void>? _friendsRun;
+  Future<void>? _friendsFollow;
+  Future<void>? _groupsRun;
+  Future<void>? _groupsFollow;
+
+  Future<void> _fetchFriends({bool quiet = false, bool poll = false}) {
+    final running = _friendsRun;
+    if (running != null) {
+      if (poll) return running;
+      return _friendsFollow ??= running.catchError((_) {}).then((_) {
+        _friendsFollow = null;
+        return _fetchFriends(quiet: quiet);
+      });
+    }
+    final run = _fetchFriendsOnce(quiet: quiet, poll: poll);
+    _friendsRun = run;
+    run.whenComplete(() {
+      if (identical(_friendsRun, run)) _friendsRun = null;
+    }).ignore();
+    return run;
+  }
+
+  Future<void> _fetchGroups({bool poll = false}) {
+    final running = _groupsRun;
+    if (running != null) {
+      if (poll) return running;
+      return _groupsFollow ??= running.catchError((_) {}).then((_) {
+        _groupsFollow = null;
+        return _fetchGroups();
+      });
+    }
+    final run = _fetchGroupsOnce(poll: poll);
+    _groupsRun = run;
+    run.whenComplete(() {
+      if (identical(_groupsRun, run)) _groupsRun = null;
+    }).ignore();
+    return run;
+  }
+
+  Future<void> _fetchFriendsOnce({bool quiet = false, bool poll = false}) async {
     appBusy.begin();
     try {
       final friends = await ApiService().getFriends();
@@ -4069,7 +4112,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Fetch the group conversations the user belongs to and keep them in
   /// `_groups` (they render at the top of the friend list). Silent on failure —
   /// a group fetch error must never disturb the DM list.
-  Future<void> _fetchGroups({bool poll = false}) async {
+  Future<void> _fetchGroupsOnce({bool poll = false}) async {
     appBusy.begin();
     try {
       final convs = await ApiService().listConversations();

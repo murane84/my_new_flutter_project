@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:marquee/marquee.dart';
+import '../utils/one_at_a_time.dart';
 import '../utils/prepared.dart';
 import '../utils/after_start.dart';
 import '../utils/toast_helper.dart';
@@ -4592,8 +4593,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
     } catch (_) {}
   }
 
-  /// [early]: the read the opening screen already started.
-  Future<void> _fetchStories(
+  final OneAtATime _storiesOne = OneAtATime();
+
+  /// [early]: the read the opening screen already started. Otherwise one
+  /// read at a time; a burst of story events shares one follow-up.
+  Future<void> _fetchStories({Future<List<Map<String, dynamic>>>? early}) =>
+      early != null
+          ? _fetchStoriesOnce(early: early)
+          : _storiesOne(_fetchStoriesOnce);
+
+  Future<void> _fetchStoriesOnce(
       {Future<List<Map<String, dynamic>>>? early}) async {
     try {
       final raw = await (early ?? ApiService().fetchStoriesFeed());
@@ -7588,7 +7597,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   /// Load my pinned Spaces (best-effort, fail-soft). Runs once on init and on
   /// pull-to-refresh only — never on a timer.
-  Future<void> _loadSpaces() async {
+  final OneAtATime _spacesOne = OneAtATime();
+  String? _spacesPrint;
+  List<Map<String, dynamic>>? _spacesDrawn;
+
+  /// One read at a time; a burst of space events shares one follow-up.
+  Future<void> _loadSpaces() => _spacesOne(_loadSpacesOnce);
+
+  Future<void> _loadSpacesOnce() async {
     final spaces = await ApiService().listSpaces();
     if (!mounted) return;
     // Offline (empty result while disconnected) must NOT wipe the pinned hero —
@@ -7602,6 +7618,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
     learnSpaceBackgroundKeys(spaces);
     if (!mounted) return;
+    String? fp;
+    try {
+      fp = jsonEncode(spaces);
+    } catch (_) {}
+    // The same answer as the one drawn: no repaint, no save.
+    if (fp != null && fp == _spacesPrint && identical(_spaces, _spacesDrawn)) {
+      return;
+    }
+    _spacesPrint = fp;
+    _spacesDrawn = spaces;
     setState(() => _spaces = spaces);
     try {
       final prefs = await SharedPreferences.getInstance();

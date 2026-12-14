@@ -33,13 +33,15 @@ class DesktopSound {
         }
       }();
 
-  static Future<DesktopSound?> load(String asset, {double volume = 0.6}) async {
+  static Future<DesktopSound?> load(String asset,
+      {double volume = 0.6, bool loop = false}) async {
     final path = await _fileFor(asset);
     if (path == null) return null;
     final p = ja.AudioPlayer();
     try {
       await p.setFilePath(path);
       await p.setVolume(volume);
+      if (loop) await p.setLoopMode(ja.LoopMode.one);
       return DesktopSound._(p);
     } catch (_) {
       await p.dispose();
@@ -52,6 +54,8 @@ class DesktopSound {
   void play() {
     _p.seek(Duration.zero).then((_) => _p.play()).catchError((_) {});
   }
+
+  Future<void> stop() => _p.stop().catchError((_) {});
 
   Future<void> dispose() => _p.dispose();
 }

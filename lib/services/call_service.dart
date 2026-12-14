@@ -14,6 +14,7 @@ import 'ice_config.dart';
 import 'notif_service.dart';
 import 'call_lock.dart';
 import 'contact_names.dart';
+import 'desktop_sound.dart';
 import 'telecom_service.dart';
 import 'group_call_service.dart' show GroupCallService;
 import 'live_session_service.dart' show activeLiveSession;
@@ -101,9 +102,39 @@ class CallService {
   // desktop have no system ringtone, so they play our own.
   AudioPlayer? _tonePlayer;
   String? _tone;
+  // Computers: the tones play through just_audio / media_kit (DesktopSound)
+  // — audioplayers on Windows posts from a background thread.
+  DesktopSound? _deskTone;
+  int _deskGen = 0; // the latest tone asked for wins
 
   static bool get _androidApp =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get _desktopApp =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
+
+  Future<void> _deskPlay(String? name,
+      {bool loop = false, double volume = 0.8}) async {
+    final gen = ++_deskGen;
+    final old = _deskTone;
+    _deskTone = null;
+    if (old != null) {
+      await old.stop();
+      unawaited(old.dispose());
+    }
+    if (name == null) return;
+    final d = await DesktopSound.load('sounds/$name.wav',
+        volume: volume, loop: loop);
+    if (d == null) return;
+    if (gen != _deskGen) {
+      unawaited(d.dispose()); // a newer tone (or silence) came meanwhile
+      return;
+    }
+    _deskTone = d;
+    d.play();
+  }
 
   void _syncTone() {
     String? want;
@@ -125,6 +156,11 @@ class CallService {
       await TelecomService.instance.endTone();
       return;
     }
+    if (_desktopApp) {
+      _tone = null;
+      await _deskPlay('hangup', volume: 0.7);
+      return;
+    }
     try {
       _tone = null;
       final p = _tonePlayer ??= AudioPlayer();
@@ -140,6 +176,12 @@ class CallService {
     if (_androidApp) {
       await TelecomService.instance.ringback(want == 'ringback');
       if (want == 'ringback') return;
+    }
+    if (_desktopApp) {
+      if (want != null && _tone != want) return;
+      await _deskPlay(want,
+          loop: true, volume: want == 'ringback' ? 0.55 : 0.9);
+      return;
     }
     try {
       final p = _tonePlayer ??= AudioPlayer();

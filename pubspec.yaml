@@ -61,7 +61,10 @@ dependencies:
 
   # Audio
   just_audio: ^0.10.5
-  just_audio_windows: ^0.2.0
+  # Windows plays through media_kit (libmpv): just_audio_windows sent its
+  # events from a background thread, which can hang or crash the app.
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: ^1.0.9
   audioplayers: ^6.5.0
   on_audio_query: ^2.9.0
   audio_service: ^0.18.14

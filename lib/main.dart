@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 // (Newer Flutter keeps the iOS page transition in the cupertino library.)
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -154,6 +155,11 @@ List<String> _launchArgs = const [];
 void main(List<String> args) async {
   _launchArgs = args;
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  // Windows: every just_audio player (music, Listen Together, voice notes,
+  // tones) plays through media_kit. Phones and the web keep their own.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    JustAudioMediaKit.ensureInitialized(windows: true, linux: false);
+  }
   // A widget that fails to build in a release app shows Flutter's grey
   // error box — a whitish flash mid-transition. Draw nothing instead (the
   // error is still reported); the next frame normally builds it fine.

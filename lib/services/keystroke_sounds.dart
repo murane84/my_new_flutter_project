@@ -70,7 +70,10 @@ class KeystrokeSounds {
       await p.setBool(prefKey, value);
     } catch (_) {}
     AccountPrefs.touch();
-    if (value) await _ensureLoaded();
+    if (value) {
+      await _ensureLoaded();
+      if (_useDesktop) await _deskTyping();
+    }
   }
 
   Future<void> setMessagesEnabled(bool value) async {
@@ -91,14 +94,12 @@ class KeystrokeSounds {
         final ok = await _ch.invokeMethod<bool>('load');
         _loaded = ok ?? false;
       } else if (_useDesktop) {
-        Future<List<DesktopSound>> voices(String a, int n) async => [
-              for (var i = 0; i < n; i++) ?await DesktopSound.load(a),
-            ];
-        _desk['type'] = await voices('sounds/type.wav', 2);
-        _desk['delete'] = await voices('sounds/delete.wav', 2);
-        _desk['sent'] = await voices('sounds/sent.wav', 1);
-        _desk['received'] = await voices('sounds/received.wav', 1);
-        _loaded = _desk.values.any((l) => l.isNotEmpty);
+        // Each sound is a small player of its own: only the ones switched
+        // on are made (typing ticks are off for most people).
+        _desk['sent'] = await _voices('sounds/sent.wav', 1);
+        _desk['received'] = await _voices('sounds/received.wav', 1);
+        if (keystrokesEnabled) await _deskTyping();
+        _loaded = true;
       } else {
         await _buildFallbackPools();
         _loaded = _pools.isNotEmpty;
@@ -108,6 +109,17 @@ class KeystrokeSounds {
     } finally {
       _loading = false;
     }
+  }
+
+  Future<List<DesktopSound>> _voices(String a, int n) async => [
+        for (var i = 0; i < n; i++) ?await DesktopSound.load(a),
+      ];
+
+  Future<void> _deskTyping() async {
+    if (_desk.containsKey('type')) return;
+    _desk['type'] = const [];
+    _desk['type'] = await _voices('sounds/type.wav', 2);
+    _desk['delete'] = await _voices('sounds/delete.wav', 2);
   }
 
   Future<AudioPlayer> _voice(String asset) async {

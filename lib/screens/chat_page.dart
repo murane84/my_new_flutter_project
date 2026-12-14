@@ -759,7 +759,8 @@ class _ChatPageState extends State<ChatPage>
   List<SealCodeChange> _codeChanges = const [];
   // The last known changes per friend, so a chat reopened in this run paints
   // its notes in the first frame instead of pushing the thread up later.
-  static final Map<int, List<SealCodeChange>> _codeMem = {};
+  // (Keyed me→friend: another account on this computer never sees them.)
+  static final Map<String, List<SealCodeChange>> _codeMem = {};
   // The message field has focus → the composer pill shows its brand ring.
   bool _composerFocused = false;
   // ── Unread divider (chat/chat_unread.dart) ─────────────────────────────────
@@ -893,7 +894,9 @@ class _ChatPageState extends State<ChatPage>
     ConnectionStatus.instance.online.addListener(_onConnStatusChanged);
     _initChat();
     if (!_isGroup) {
-      _codeChanges = _codeMem[widget.friendId] ?? const [];
+      // (Same key as SealIngress.myUid: the int my_user_id.)
+      final me = int.tryParse(prefsNow?.getString('my_user_id') ?? '');
+      _codeChanges = _codeMem['$me>${widget.friendId}'] ?? const [];
       WidgetsBinding.instance.addPostFrameCallback((_) => _refreshSealCheck());
     } else {
       // 🔒 A group sharing its history: newcomers get the earlier keys this

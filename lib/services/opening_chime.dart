@@ -19,6 +19,8 @@ class OpeningChime {
   static bool _ready = false;
   // Computers play it through just_audio (see DesktopSound).
   static DesktopSound? _desk;
+  static int _deskGen = 0; // bumped by release(): a late load is let go
+  static bool _deskLoading = false;
   static bool get _onDesktop =>
       defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -31,13 +33,19 @@ class OpeningChime {
 
   /// Load the sound ahead of the moment, so it lands on time.
   static Future<void> prepare() async {
-    if (!allowed || _player != null || _desk != null) return;
+    if (!allowed || _player != null || _desk != null || _deskLoading) return;
     if (_onDesktop) {
-      final d = await DesktopSound.load('sounds/chime.wav', volume: 0.55);
-      if (_desk != null) {
-        await d?.dispose();
-      } else {
-        _desk = d;
+      _deskLoading = true;
+      final gen = _deskGen;
+      try {
+        final d = await DesktopSound.load('sounds/chime.wav', volume: 0.55);
+        if (gen != _deskGen) {
+          await d?.dispose(); // the splash already finished
+        } else {
+          _desk = d;
+        }
+      } finally {
+        _deskLoading = false;
       }
       return;
     }
@@ -77,6 +85,7 @@ class OpeningChime {
 
   /// Let the player go once the splash is done with it.
   static void release() {
+    _deskGen++;
     final d = _desk;
     _desk = null;
     if (d != null) {

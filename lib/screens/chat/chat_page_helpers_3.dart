@@ -2600,7 +2600,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
     final me = await SealIngress.myUid();
     if (me == null || !mounted) return;
     void apply(List<SealCodeChange> c) {
-      _ChatPageState._codeMem[widget.friendId] = c;
+      _ChatPageState._codeMem['$me>${widget.friendId}'] = c;
       String sig(List<SealCodeChange> l) =>
           jsonEncode([for (final x in l) x.toJson()]);
       if (sig(c) == sig(_codeChanges)) return; // nothing new: no relayout

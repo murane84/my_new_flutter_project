@@ -39,10 +39,24 @@ class _LockScreenState extends State<LockScreen> {
     await _whenInFront();
     if (!mounted) return;
     final started = DateTime.now();
-    final ok = await _unlock(quietFail: true);
+    // A prompt that really showed (and was cancelled) usually takes Ozily
+    // out of front for a moment; one that bounced never does. Only a quick,
+    // unseen failure is asked again — a quick Cancel is respected.
+    var leftFront = false;
+    final watch = AppLifecycleListener(
+        onStateChange: (st) {
+          if (st != AppLifecycleState.resumed) leftFront = true;
+        });
+    final bool ok;
+    try {
+      ok = await _unlock(quietFail: true);
+    } finally {
+      watch.dispose();
+    }
     if (ok || !mounted) return;
-    final bounced = DateTime.now().difference(started) <
-        const Duration(milliseconds: 1500);
+    final bounced = !leftFront &&
+        DateTime.now().difference(started) <
+            const Duration(milliseconds: 700);
     if (!bounced) {
       setState(() => _failed = true);
       return;

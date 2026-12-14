@@ -94,6 +94,11 @@ class WebSocketManager {
       // time (a reconnect every second, forever, while the server was down)
       // and its error went unhandled.
       await _channel!.ready.timeout(const Duration(seconds: 20));
+      if (_isClosed) {
+        // Closed (signed out, chat left) while we waited: don't come alive.
+        _channel?.sink.close();
+        return;
+      }
       _channel!.sink.add(jsonEncode({'type': 'auth', 'token': token}));
 
       _channel!.stream.listen(

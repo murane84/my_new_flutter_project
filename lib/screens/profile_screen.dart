@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
+import '../services/space_copy_store.dart';
 import '../services/wallpapers_service.dart';
 import '../services/chat_cache_store.dart';
 import '../widgets/wallpaper_gallery.dart';
@@ -650,6 +651,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } catch (_) {}
       QuietSave.dropAll();
       await ChatCacheStore.clearAll(); // this account's chats on this phone
+      await SpaceCopyStore.clearAll(); // …and its Our Space copies
       await WalletVault.putBack(others);
       await AccountVault.putBack(otherChats);
       await BiometricService.instance.disable();

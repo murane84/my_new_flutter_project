@@ -40,6 +40,7 @@ import '../utils/ribbon_text.dart';
 import '../utils/app_reload.dart';
 import '../utils/connection_status.dart';
 import '../utils/session_events.dart';
+import '../services/space_copy_store.dart';
 import '../services/plan_limits.dart';
 import '../services/chat_cache_store.dart';
 import 'auth_page.dart';
@@ -5001,6 +5002,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // The chats kept in their own files go too (a locked copy was kept).
     QuietSave.dropAll();
     await ChatCacheStore.clearAll();
+    await SpaceCopyStore.clearAll(); // …and the Our Space copies
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;
@@ -6007,6 +6009,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // The chats kept in their own files go too (a locked copy was kept).
     QuietSave.dropAll();
     await ChatCacheStore.clearAll();
+    await SpaceCopyStore.clearAll(); // …and the Our Space copies
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;

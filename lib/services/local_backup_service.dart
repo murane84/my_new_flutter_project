@@ -11,6 +11,7 @@ import '../e2ee/seal_space.dart';
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import 'space_copy_store.dart';
 import 'chat_cache_store.dart';
 
 /// Encrypted, device-held backup of the app's LOCAL data.
@@ -90,6 +91,13 @@ class LocalBackupService {
       if (!(pick ?? _isBackupKey)(k)) continue;
       final list = await ChatCacheStore.read(k);
       if (list != null) data[k] = jsonEncode(list);
+    }
+    // Our Spaces, from their own files (waiting saves written first).
+    await SpaceCopyStore.flush();
+    for (final k in await SpaceCopyStore.keys()) {
+      if (!(pick ?? _isBackupKey)(k)) continue;
+      final m = await SpaceCopyStore.read(k);
+      if (m != null) data[k] = jsonEncode(m);
     }
     // 🔒 The encrypted chats' own memory: the opened 1:1 texts (with their
     // photos' / files' keys) and the Our Space / group keys — so a reinstall
@@ -187,6 +195,11 @@ class LocalBackupService {
         await prefs.setDouble(e.key, v);
       } else if (v is List) {
         await prefs.setStringList(e.key, [for (final x in v) '$x']);
+      } else if (e.key.startsWith(SpaceCopyStore.prefix)) {
+        // Our Space: into its own file (one already here, newer, stays
+        // when putting a kept copy back).
+        await SpaceCopyStore.restore(e.key, e.value.toString(),
+            keepHere: keepHere);
       } else if (e.key.startsWith('chat_cache_')) {
         // A chat already on this phone keeps what's newer here: the backup
         // only adds what's missing (restoring never loses messages).

@@ -22,6 +22,7 @@ import 'home_page.dart'
 import 'live_session_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderSubscription;
 import '../state/playback_state.dart' show LiveSession, liveSessionProvider, providerContainer;
+import '../services/space_copy_store.dart';
 import '../services/live_session_service.dart' show LiveTrack, activeLiveSession;
 import 'token_helper.dart' show getToken, mediaAuthHeaders;
 import '../services/now_playing_presence.dart';
@@ -29,7 +30,6 @@ import '../services/chat_cache_store.dart';
 import '../services/steady_listening.dart';
 import '../services/personal_days.dart';
 import 'spinning_vinyl_ring.dart';
-import '../utils/quiet_save.dart';
 import '../utils/one_at_a_time.dart';
 import '../utils/toast_helper.dart';
 import '../utils/text_draft.dart';
@@ -552,7 +552,8 @@ SharedPreferences? get _spacePrefs => prefsNow;
 set _spacePrefs(SharedPreferences? p) => prefsNow ??= p;
 
 /// Call early (home start-up) so Our Space opens complete from its saved copy.
-Future<void> warmSpacePrefs() => warmPrefsNow();
+Future<void> warmSpacePrefs() =>
+    Future.wait([warmPrefsNow(), SpaceCopyStore.warm()]);
 
 class RelationshipSpacePage extends StatefulWidget {
   final Map<String, dynamic> space; // light map from the list (id, members…)
@@ -671,9 +672,15 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     final prefs = _spacePrefs;
     if (prefs == null) return;
     try {
-      final raw = prefs.getString(_fullCacheKey);
-      if (raw != null) {
-        _applyCached((jsonDecode(raw) as Map).cast<String, dynamic>());
+      // The Space's own file, read into memory when Home started.
+      final kept = SpaceCopyStore.peek(_fullCacheKey);
+      final raw = kept == null ? prefs.getString(_fullCacheKey) : null;
+      final c = kept ??
+          (raw == null
+              ? null
+              : (jsonDecode(raw) as Map).cast<String, dynamic>());
+      if (c != null) {
+        _applyCached(c);
         _cachePainted = true;
       }
     } catch (_) {}
@@ -929,9 +936,13 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
       try {
         final prefs = await SharedPreferences.getInstance();
         _spacePrefs ??= prefs;
-        final raw = prefs.getString(_fullCacheKey);
-        if (raw != null && mounted) {
-          final cached = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        final kept = await SpaceCopyStore.read(_fullCacheKey);
+        final raw = kept == null ? prefs.getString(_fullCacheKey) : null;
+        final cached = kept ??
+            (raw == null
+                ? null
+                : (jsonDecode(raw) as Map).cast<String, dynamic>());
+        if (cached != null && mounted) {
           setState(() => _applyCached(cached));
         }
       } catch (_) {}
@@ -970,9 +981,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
           keep['__streak'] = {...st}..remove('new_unlocks');
         }
         if (_recapReady != null) keep['__recap'] = _recapReady;
-        // Whole Space (diary, moments, playlist): written once a burst of
-        // live updates settles, and not at all when nothing changed.
-        QuietSave.put(_fullCacheKey, () => jsonEncode(keep));
+        // The Space's own file: written once a burst of live updates
+        // settles, and only the parts that changed (SpaceCopyStore).
+        SpaceCopyStore.write(_fullCacheKey, keep);
       } catch (_) {}
       // Cache any shared crate audio so Listen Together quick-starts.
       _prefetchPlaylistAudio();

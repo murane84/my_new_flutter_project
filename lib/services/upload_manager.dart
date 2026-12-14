@@ -38,12 +38,16 @@ class UploadManager {
   bool has(String convKey, String tempId) => _find(convKey, tempId) != null;
 
   /// Register an optimistic upload and start it.
-  void begin(String convKey, Map<String, dynamic> optimistic,
+  /// Returns the first attempt, for a caller that wants to pace several
+  /// uploads (an album); everyone else lets it run on its own.
+  Future<void> begin(String convKey, Map<String, dynamic> optimistic,
       Future<void> Function() attempt) {
     final up = ChatUpload(convKey, optimistic, attempt);
     (_active[convKey] ??= <ChatUpload>[]).add(up);
     _bump();
-    unawaited(attempt());
+    final run = attempt();
+    run.ignore(); // its own failures are shown on the bubble
+    return run;
   }
 
   /// Live byte-phase progress (0..1), throttled so a big file doesn't rebuild

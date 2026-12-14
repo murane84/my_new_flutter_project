@@ -844,10 +844,15 @@ extension _ChatPageHelpers2 on _ChatPageState {
         ? 'a${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
             '${math.Random().nextInt(1 << 20).toRadixString(36)}'
         : null;
-    // Upload side by side, like before; each joins the grid as it's added.
-    await Future.wait([
-      for (var i = 0; i < n; i++)
-        _sendImageOut(
+    // Three at a time, in order; each joins the grid as it's added. (All of
+    // them at once — up to 100 — locked every photo on the phone together
+    // and split the connection 100 ways: the chat stuttered and every bar
+    // crawled.)
+    var next = 0;
+    Future<void> lane() async {
+      while (mounted && next < n) {
+        final i = next++;
+        await _sendImageOut(
           bytes: r.items[i].bytes,
           filename: r.items[i].name,
           mime: r.items[i].mime,
@@ -856,8 +861,11 @@ extension _ChatPageHelpers2 on _ChatPageState {
           albumId: albumId,
           albumIndex: i,
           albumTotal: n,
-        ),
-    ]);
+        );
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < math.min(3, n); k++) lane()]);
   }
 
   /// Sends one finished photo: the file name's extension made to match what
@@ -911,6 +919,7 @@ extension _ChatPageHelpers2 on _ChatPageState {
       caption: caption,
       hd: hd,
       meta: meta,
+      waitForUpload: albumId != null, // the album sends three at a time
     );
   }
 
@@ -982,6 +991,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
     bool hd = false,
     bool ephemeral = false,
     String? meta, // e.g. a song bed under a voice note
+    // An album paces its photos: wait until this one has gone out.
+    bool waitForUpload = false,
   }) async {
     // Show the bubble immediately with a spinner in the tick slot; the upload +
     // send run in the background so the composer never blocks. The original
@@ -1156,7 +1167,8 @@ extension _ChatPageHelpers2 on _ChatPageState {
       }
     }
 
-    UploadManager.instance.begin(convKey, optimistic, attempt);
+    final run = UploadManager.instance.begin(convKey, optimistic, attempt);
+    if (waitForUpload) await run.catchError((_) {});
   }
 
   String _fmtBytes(int? n) {

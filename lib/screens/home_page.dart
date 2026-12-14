@@ -278,7 +278,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   // ── Server discovery state ────────────────────────────────────────────────
   String _serverIp = 'discovering…';
-  bool _serverReachable = false;
+  // Starts as the shared status says (online until shown otherwise): the
+  // header used to open on "Offline · tap to retry" at every start until
+  // the first answer came back.
+  bool _serverReachable = ConnectionStatus.instance.isOnline;
   // The header's connection signal (see _netSignal): online says nothing;
   // back after a real outage, a green "Online" for a moment.
   bool _everOnline = false;
@@ -1423,14 +1426,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _discoverServer(forceReset: true);
         _autoReconnect();      // go online + refresh data
       } else {
-        // Lost network — mark offline, cached data stays visible
+        // Lost network — cached data stays visible; "Offline" shows only if
+        // it lasts (ConnectionStatus.grace — a Wi-Fi ↔ data hand-over doesn't
+        // flash it). The header follows ConnectionStatus.
         ConnectionStatus.instance.set(false);
-        if (mounted) {
-          setState(() {
-            _isCurrentUserOnline = false;
-            _serverReachable = false;
-          });
-        }
       }
     });
 
@@ -2587,21 +2586,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     try {
       final ok = await ApiService().setOnlineStatus(true);
       if (!mounted) return;
-      ConnectionStatus.instance.set(ok);
-      if (_serverReachable != ok || _isCurrentUserOnline != ok) {
-        setState(() {
-          _serverReachable = ok;
-          _isCurrentUserOnline = ok;
-        });
-      }
+      ConnectionStatus.instance.set(ok); // the header follows it
     } catch (_) {
+      // One missed heartbeat isn't "offline" — ConnectionStatus decides
+      // (after its grace) and the header follows it.
       ConnectionStatus.instance.set(false);
-      if (mounted && (_serverReachable || _isCurrentUserOnline)) {
-        setState(() {
-          _serverReachable = false;
-          _isCurrentUserOnline = false;
-        });
-      }
     }
   }
 
@@ -2632,11 +2621,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // origin — there's no LAN to scan. Probe /health directly and report status.
     if (kIsWeb || kReleaseMode) {
       final ok = await AppConfig.probeServer();
-      ConnectionStatus.instance.set(ok);
+      ConnectionStatus.instance.set(ok); // the header follows it (with grace)
       if (mounted) {
         setState(() {
           _serverIp = AppConfig.displayHost;
-          _serverReachable = ok;
+          if (ok) _serverReachable = true;
           _isDiscovering = false;
         });
       }
@@ -4101,11 +4090,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
       if (mounted) {
         // Load from cache if list is empty (first launch after session expires)
         if (_allFriends.isEmpty) await _loadCachedFriends();
-        setState(() {
-          _isCurrentUserOnline = false;
-          _serverReachable = false;
-          _isLoadingFriends = false;
-        });
+        setState(() => _isLoadingFriends = false);
+        // "Offline" only if it lasts (ConnectionStatus.grace); the header
+        // follows ConnectionStatus.
         ConnectionStatus.instance.set(false);
       }
     } finally {
@@ -4160,7 +4147,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
   Future<void> _autoReconnect() async {
     if (_reconnecting || !mounted) return;
     _reconnecting = true;
-    appBusy.beginMajor(label: 'Reconnecting…');
+    // Quiet for a short drop / a network hand-over: "Reconnecting…" shows
+    // only when "Offline" is already showing (it lasted past the grace).
+    final say = !ConnectionStatus.instance.isOnline;
+    if (say) appBusy.beginMajor(label: 'Reconnecting…');
     try {
       final ok = await ApiService().setOnlineStatus(true);
       if (!mounted) return;
@@ -4186,7 +4176,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
         }
       }
     } catch (_) {}
-    appBusy.endMajor(label: 'Reconnecting…');
+    if (say) appBusy.endMajor(label: 'Reconnecting…');
     _reconnecting = false;
   }
 

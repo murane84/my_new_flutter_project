@@ -114,23 +114,43 @@ Future<h.Response> _track(Future<h.Response> Function() send) async {
   }
 }
 
+// One client for the whole app, so connections to the server are kept and
+// reused. package:http's top-level get/post open a NEW connection (a fresh
+// TCP + TLS handshake) for every request: on a phone that's several round
+// trips each, and a burst of them at once (opening a chat, Our Space, the
+// start) piled up handshakes until some timed out — which showed as
+// "Offline" for a moment while the network was fine.
+final h.Client _client = h.Client();
+
+/// A kept connection the server already closed fails at once; a read is
+/// safe to send again on a new one (writes are not resent).
+Future<h.Response> _getOnce(Uri url, Map<String, String>? headers) async {
+  try {
+    return await _client.get(url, headers: headers);
+  } on h.ClientException {
+    return _client.get(url, headers: headers);
+  }
+}
+
 Future<h.Response> get(Uri url, {Map<String, String>? headers}) =>
-    _track(() => h.get(url, headers: headers));
+    _track(() => _getOnce(url, headers));
 
 Future<h.Response> post(Uri url,
         {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
-    _track(() => h.post(url, headers: headers, body: body, encoding: encoding));
+    _track(() =>
+        _client.post(url, headers: headers, body: body, encoding: encoding));
 
 Future<h.Response> put(Uri url,
         {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
-    _track(() => h.put(url, headers: headers, body: body, encoding: encoding));
+    _track(() =>
+        _client.put(url, headers: headers, body: body, encoding: encoding));
 
 Future<h.Response> patch(Uri url,
         {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
-    _track(
-        () => h.patch(url, headers: headers, body: body, encoding: encoding));
+    _track(() =>
+        _client.patch(url, headers: headers, body: body, encoding: encoding));
 
 Future<h.Response> delete(Uri url,
         {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
-    _track(
-        () => h.delete(url, headers: headers, body: body, encoding: encoding));
+    _track(() =>
+        _client.delete(url, headers: headers, body: body, encoding: encoding));

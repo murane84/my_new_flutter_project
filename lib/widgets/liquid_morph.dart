@@ -31,7 +31,12 @@ class LiquidMorph extends StatefulWidget {
     this.wet,
     this.duration,
     this.onLanded,
+    this.instant = false,
   });
+
+  /// The choice already arrived another way (a swipe carried the whole
+  /// page over): the water is simply there — no pour from the old place.
+  final bool instant;
 
   /// Shown over [child] only where the water is (clipped to the drop) — the
   /// labels' "on the key" look, so text turns light exactly as the water
@@ -121,7 +126,8 @@ class _LiquidMorphState extends State<LiquidMorph>
     super.didUpdateWidget(old);
     final t = widget.target;
     if (t == null) return;
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduce = (MediaQuery.maybeOf(context)?.disableAnimations ?? false) ||
+        widget.instant;
     // Gathering: the next pour reads the latest choice when it starts.
     if (_gathering && !reduce) return;
     if (widget.selectedIndex != old.selectedIndex && _to != null && reduce) {

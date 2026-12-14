@@ -4,6 +4,7 @@ import '../utils/readable.dart' show readableOn;
 import '../utils/motion.dart';
 import '../utils/depth.dart';
 import 'liquid_morph.dart';
+import 'section_switch.dart';
 import '../services/haptics.dart';
 
 /// Aluta's ONE "pick one of these" control: a sunken track with a raised,
@@ -73,7 +74,12 @@ class SlideTrack extends StatelessWidget {
       for (var i = 0; i < sel; i++) {
         left += widths[i];
       }
-      const dur = Motion.emphasized;
+      // A swipe already brought the page with its key lit (SectionSwipePath):
+      // the key is simply there — replaying the water from the old choice
+      // went forward, back and forward again.
+      final skip = SectionSwitch.skipUntil;
+      final instant = skip != null && DateTime.now().isBefore(skip);
+      final dur = instant ? Duration.zero : Motion.emphasized;
       // The segments: [wet] = the look on the lit key (for every segment —
       // it only shows through the water), else the resting look, the chosen
       // one included (the water covers it).
@@ -128,6 +134,7 @@ class SlideTrack extends StatelessWidget {
           // choice (stretches, drains into it, settles: LiquidMorph).
           child: LiquidMorph(
             selectedIndex: sel,
+            instant: instant,
             onLanded: landingTick ? Haptics.tab : null,
             target: Rect.fromLTWH(left + 3, 3, widths[sel] - 6, height - 6),
             paintBehind: (canvas, drop, head) {

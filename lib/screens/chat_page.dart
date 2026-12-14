@@ -8770,6 +8770,12 @@ class _ChatPageState extends State<ChatPage>
                           child: ListView.builder(
                         controller: _scrollCtrl,
                         reverse: true,
+                        // Lazy (only what's near the screen is built; each
+                        // row on its own repaint layer — the builder's
+                        // default), with about a screen of rows ready
+                        // above and below so a fling doesn't build them
+                        // mid-scroll.
+                        cacheExtent: 900,
                         // Bottom inset = the fade band (+ a breath), so at
                         // rest the newest bubble — footer and all — sits
                         // fully ABOVE the fade; only scrolled-away bubbles

@@ -326,7 +326,11 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
   // rebuilds the bubble — it must not play again).
   static final Set<String> _autoPlayed = {};
 
-  final ja.AudioPlayer _player = ja.AudioPlayer();
+  // The player is made on the first play, not for every voice note that
+  // scrolls by: each one is a real media player on the phone, and making
+  // and dropping them while scrolling a chat made scrolling stutter.
+  ja.AudioPlayer? _p;
+  ja.AudioPlayer get _player => _p ??= _makePlayer();
   bool _prepared = false;
   bool _loading = false;
   Duration _pos = Duration.zero;
@@ -361,10 +365,27 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
     _dur = Duration(milliseconds: widget.durationMs);
     _speedN.addListener(_onSpeed);
     _loadSpeed();
-    _posSub = _player.positionStream.listen((p) {
+    if (widget.autoPlaySoft && _autoPlayed.add(widget.url)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !await _prepare() || !mounted) return;
+        final other = _active;
+        if (other != null && !identical(other, this) && other.mounted) {
+          other._p?.pause();
+        }
+        _active = this;
+        await _player.setVolume(0.55);
+        // Never await play(): its future completes when the clip ENDS.
+        _player.play();
+      });
+    }
+  }
+
+  ja.AudioPlayer _makePlayer() {
+    final player = ja.AudioPlayer();
+    _posSub = player.positionStream.listen((p) {
       if (mounted && _dragFrac == null) setState(() => _pos = p);
     });
-    _stateSub = _player.playerStateStream.listen((s) {
+    _stateSub = player.playerStateStream.listen((s) {
       if (!mounted) return;
       if (s.processingState == ja.ProcessingState.completed) {
         _player.pause();
@@ -383,19 +404,7 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
       }
       setState(() {});
     });
-    if (widget.autoPlaySoft && _autoPlayed.add(widget.url)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted || !await _prepare() || !mounted) return;
-        final other = _active;
-        if (other != null && !identical(other, this) && other.mounted) {
-          other._player.pause();
-        }
-        _active = this;
-        await _player.setVolume(0.55);
-        // Never await play(): its future completes when the clip ENDS.
-        _player.play();
-      });
-    }
+    return player;
   }
 
   @override
@@ -408,7 +417,7 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
     if (identical(_active, this)) _active = null;
     _posSub?.cancel();
     _stateSub?.cancel();
-    _player.dispose();
+    _p?.dispose();
     super.dispose();
   }
 
@@ -464,7 +473,7 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
       }
       final other = _active;
       if (other != null && !identical(other, this) && other.mounted) {
-        other._player.pause();
+        other._p?.pause();
       }
       _active = this;
       if (_player.speed != _speed) await _player.setSpeed(_speed);
@@ -509,7 +518,7 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final playing = _player.playing;
+    final playing = _p?.playing ?? false;
     final total = _totalMs;
     final frac = _dragFrac ??
         (total > 0 ? (_pos.inMilliseconds / total).clamp(0.0, 1.0) : 0.0);
@@ -727,7 +736,10 @@ class _SongBubble extends StatefulWidget {
 }
 
 class _SongBubbleState extends State<_SongBubble> {
-  final ja.AudioPlayer _player = ja.AudioPlayer();
+  // Made on the first play (see the voice note): not one media player per
+  // song card scrolling by.
+  ja.AudioPlayer? _p;
+  ja.AudioPlayer get _player => _p ??= _makePlayer();
 
   // ── The song's cover (online, by title + artist) ─────────────────────────
   bool _hasCover = false;
@@ -792,25 +804,30 @@ class _SongBubbleState extends State<_SongBubble> {
   @override
   void initState() {
     super.initState();
-    _posSub = _player.positionStream.listen((p) {
+    _prime();
+  }
+
+  ja.AudioPlayer _makePlayer() {
+    final player = ja.AudioPlayer();
+    _posSub = player.positionStream.listen((p) {
       if (mounted && !_dragging) setState(() => _pos = p);
     });
     // Duration can arrive after setFilePath/setUrl returns null (streamed or
     // some codecs), so keep the slider's total in sync as the player learns it.
-    _durSub = _player.durationStream.listen((d) {
+    _durSub = player.durationStream.listen((d) {
       if (mounted && d != null) setState(() => _dur = d);
     });
-    _stateSub = _player.playerStateStream.listen((s) {
+    _stateSub = player.playerStateStream.listen((s) {
       if (!mounted) return;
       if (s.processingState == ja.ProcessingState.completed) {
-        _player.pause();
-        _player.seek(Duration.zero);
+        player.pause();
+        player.seek(Duration.zero);
       }
       widget.onPlaying?.call(s.playing &&
           s.processingState != ja.ProcessingState.completed);
       setState(() {});
     });
-    _prime();
+    return player;
   }
 
   /// Resolve a local copy. The recipient downloads + caches + acks while the
@@ -843,7 +860,7 @@ class _SongBubbleState extends State<_SongBubble> {
     _posSub?.cancel();
     _durSub?.cancel();
     _stateSub?.cancel();
-    _player.dispose();
+    _p?.dispose();
     super.dispose();
   }
 
@@ -959,7 +976,7 @@ class _SongBubbleState extends State<_SongBubble> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final playing = _player.playing;
+    final playing = _p?.playing ?? false;
     final total = _dur.inMilliseconds;
     final liveFrac =
         total > 0 ? (_pos.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;

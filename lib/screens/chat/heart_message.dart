@@ -502,6 +502,12 @@ class _HeartBubbleState extends State<HeartBubble>
   bool _awake = false;
   Timer? _sleepTimer;
   ScrollPosition? _scrollPos;
+  // While the chat is being scrolled the heart holds still (no beat, no
+  // drifting stars): every animated frame during a scroll repainted the
+  // heart's glow and stars and made scrolling stutter. It wakes once the
+  // list comes to rest.
+  bool _scrolling = false;
+  ValueListenable<bool>? _scrollingN;
   late final AnimationController _starFade = AnimationController(
       vsync: this,
       duration: Motion.slow,
@@ -576,15 +582,23 @@ class _HeartBubbleState extends State<HeartBubble>
     // Wake on every scroll of the chat list while this heart is on screen.
     final pos = Scrollable.maybeOf(context)?.position;
     if (pos != _scrollPos) {
-      _scrollPos?.removeListener(_onScroll);
+      _scrollingN?.removeListener(_onScroll);
       _scrollPos = pos;
-      _scrollPos?.addListener(_onScroll);
+      _scrollingN = pos?.isScrollingNotifier;
+      _scrollingN?.addListener(_onScroll);
     }
     _syncBeat();
   }
 
   void _onScroll() {
-    if (_visible) _wake();
+    final now = _scrollingN?.value ?? false;
+    if (now == _scrolling || !mounted) return;
+    _scrolling = now;
+    if (now) {
+      _syncBeat(); // hold still while the list moves
+    } else if (_visible) {
+      _wake(); // the list came to rest with this heart in view
+    }
   }
 
   /// Start (or extend) the awake window.
@@ -634,7 +648,8 @@ class _HeartBubbleState extends State<HeartBubble>
   }
 
   bool get _shouldBeat =>
-      _visible && _attract && !_reduceMotion && !_revealedInHeart &&
+      _visible && !_scrolling && _attract && !_reduceMotion &&
+      !_revealedInHeart &&
       !_sealedByTime && !_awaitingNote;
 
   void _syncBeat() {
@@ -660,7 +675,8 @@ class _HeartBubbleState extends State<HeartBubble>
     }
     // The star clock keeps running while the field is (fading) visible.
     final starsOn =
-        _visible && !_reduceMotion && (_awake || _starFade.value > 0);
+        _visible && !_scrolling && !_reduceMotion &&
+        (_awake || _starFade.value > 0);
     if (starsOn) {
       if (!_stars.isAnimating) _stars.repeat();
     } else if (_stars.isAnimating) {
@@ -730,7 +746,7 @@ class _HeartBubbleState extends State<HeartBubble>
     if (_revealedInHeart) HeartLock.instance.noteClosed();
     _sleepTimer?.cancel();
     _burstTimer?.cancel();
-    _scrollPos?.removeListener(_onScroll);
+    _scrollingN?.removeListener(_onScroll);
     _starFade.dispose();
     _stars.dispose();
     _beat.dispose();
@@ -966,7 +982,7 @@ class _HeartBubbleState extends State<HeartBubble>
           if (!mounted) return;
           _setLeaning(v);
           if (v) {
-            _wake(); // scrolled into view → stars + beat
+            if (!_scrolling) _wake(); // in view and still → stars + beat
           } else {
             _sleepTimer?.cancel();
             _awake = false;
@@ -1437,8 +1453,58 @@ class _HeartPainter extends CustomPainter {
     return path;
   }
 
+  // ── The heart, drawn once ─────────────────────────────────────────────
+  // Its glow, shadow, gradients and soft highlights (four blurs) cost a lot
+  // to draw, and a chat full of hearts drew them again on every frame of a
+  // scroll or a beat. At rest (no hover tilt) the finished heart is kept as
+  // a picture per colour and size and simply placed; only a hovered heart
+  // (computers) is drawn live, to follow the light.
+  static const double _m = 28; // room around it for the glow and shadow
+  static final Map<String, ui.Image> _art = {};
+
+  static ui.Image _artFor(Color accent, Size size) {
+    final dpr = ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ??
+        2.0;
+    final key = '${accent.toARGB32()}|${size.width}x${size.height}@$dpr';
+    final hit = _art[key];
+    if (hit != null) return hit;
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    c.scale(dpr);
+    c.translate(_m, _m);
+    _paintHeart(c, size, accent, Offset.zero);
+    final pic = rec.endRecording();
+    final img = pic.toImageSync(((size.width + 2 * _m) * dpr).ceil(),
+        ((size.height + 2 * _m) * dpr).ceil());
+    pic.dispose();
+    if (_art.length >= 24) _art.remove(_art.keys.first)?.dispose();
+    return _art[key] = img;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    ui.Image? img;
+    if (light == Offset.zero) {
+      try {
+        img = _artFor(accent, size);
+      } catch (_) {
+        img = null; // a renderer without images: draw it live
+      }
+    }
+    if (img != null) {
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromLTWH(-_m, -_m, size.width + 2 * _m, size.height + 2 * _m),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      return;
+    }
+    _paintHeart(canvas, size, accent, light);
+  }
+
+  static void _paintHeart(
+      Canvas canvas, Size size, Color accent, Offset light) {
     final path = heartPath(size);
     final rect = Offset.zero & size;
     final w = size.width, h = size.height;

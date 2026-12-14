@@ -94,6 +94,7 @@ import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import 'our_wallet_screen.dart';
 import '../widgets/ozily_refresh.dart';
+import '../widgets/list_edge_fade.dart';
 
 part 'space/space_moment_composer.dart'; // moment composer + add-to-playlist sheet
 part 'space/space_edit_sheet.dart'; // edit-space sheet + wallpaper picker

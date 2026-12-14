@@ -161,8 +161,9 @@ extension _SpaceDashboardLayout on _RelationshipSpacePageState {
                       child: _settingsPanel())
                   : KeyedSubtree(
                       key: const ValueKey('space-cards'),
-                      child: ShaderMask(
-              blendMode: BlendMode.dstIn,
+                      // (soft top edge on computers; plain on phones —
+                      // the mask cost a full extra layer per scroll frame)
+                      child: ListEdgeFade(
               shaderCallback: (r) => const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,

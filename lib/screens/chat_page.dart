@@ -195,6 +195,7 @@ import '../widgets/book_tick.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/depth.dart';
 import '../utils/glass.dart';
+import '../widgets/list_edge_fade.dart';
 
 // Split out for maintainability (Dart parts — same library, shared
 // imports & privacy, zero behaviour change):
@@ -8750,24 +8751,11 @@ class _ChatPageState extends State<ChatPage>
  child: Stack(
                   children: [
                     // Bubbles fade out over the last ~10px above the
-                    // composer instead of being cut off by a hard edge.
-                    ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (r) {
-                        final f = r.height <= 0
-                            ? 0.0
-                            : (10 / r.height).clamp(0.0, 0.4);
-                        return LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: const [
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent
-                          ],
-                          stops: [0.0, 1.0 - f, 1.0],
-                        ).createShader(r);
-                      },
+                    // composer instead of being cut off by a hard edge —
+                    // on computers. On phones (see _BottomFade) the edge
+                    // stays plain: the fade re-composited the WHOLE chat
+                    // list into a separate layer on every frame of a scroll.
+                    _BottomFade(
                       child: GestureDetector(
                       // Tapping the conversation drops the text-field focus so
                       // the cursor leaves and the keyboard slides away smoothly,
@@ -11140,4 +11128,25 @@ Widget _alutaGlass(ColorScheme scheme, Widget child,
       ),
     ),
   );
+}
+
+/// The chat list's soft bottom edge (10 px fade above the composer), on
+/// computers only (see ListEdgeFade).
+class _BottomFade extends StatelessWidget {
+  const _BottomFade({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListEdgeFade(
+        shaderCallback: (r) {
+          final f = r.height <= 0 ? 0.0 : (10 / r.height).clamp(0.0, 0.4);
+          return LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const [Colors.white, Colors.white, Colors.transparent],
+            stops: [0.0, 1.0 - f, 1.0],
+          ).createShader(r);
+        },
+        child: child,
+      );
 }

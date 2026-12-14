@@ -27,17 +27,50 @@ class _LockScreenState extends State<LockScreen> {
   void initState() {
     super.initState();
     // Fire the OS prompt as soon as the first frame is up.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoUnlock());
   }
 
-  Future<void> _unlock() async {
-    if (_authenticating) return;
+  /// The prompt can only show while Ozily is in front. Opened from the
+  /// installer's "Open" (or while another window still covers it), the
+  /// first ask fails at once without ever showing — so wait until Ozily is
+  /// in front, and if the ask still bounces straight back, ask once more
+  /// instead of saying "Unlock failed" for a prompt nobody saw.
+  Future<void> _autoUnlock() async {
+    await _whenInFront();
+    if (!mounted) return;
+    final started = DateTime.now();
+    final ok = await _unlock(quietFail: true);
+    if (ok || !mounted) return;
+    final bounced = DateTime.now().difference(started) <
+        const Duration(milliseconds: 1500);
+    if (!bounced) {
+      setState(() => _failed = true);
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await _whenInFront();
+    if (mounted) await _unlock();
+  }
+
+  Future<void> _whenInFront() async {
+    for (var i = 0; i < 50; i++) {
+      if (!mounted) return;
+      if (WidgetsBinding.instance.lifecycleState ==
+          AppLifecycleState.resumed) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<bool> _unlock({bool quietFail = false}) async {
+    if (_authenticating) return false;
     setState(() {
       _authenticating = true;
       _failed = false;
     });
     final ok = await BiometricService.instance.authenticate('Unlock Ozily');
-    if (!mounted) return;
+    if (!mounted) return ok;
     if (ok) {
       // Just checked: opening a wallet or Our Space straight away (a
       // notification, a shared receipt) doesn't ask a second time.
@@ -47,9 +80,10 @@ class _LockScreenState extends State<LockScreen> {
     } else {
       setState(() {
         _authenticating = false;
-        _failed = true;
+        _failed = !quietFail;
       });
     }
+    return ok;
   }
 
   void _usePassword() {

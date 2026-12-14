@@ -953,7 +953,23 @@ extension _ChatPageHelpers1 on _ChatPageState {
         bonded: _bondedHere,
       );
 
-  Future<void> _saveMessagesCache() async {
+  /// Keep the chat on the phone. Changes come in bursts (a message, its
+  /// delivery tick, its read tick, a reaction) and each save merges the whole
+  /// kept history — up to 3000 messages — on the drawing thread; so saves
+  /// wait a moment and a burst saves ONCE. [now]: save straight away (the
+  /// app going to the background). A pending save still runs if the chat is
+  /// closed meanwhile.
+  Future<void> _saveMessagesCache({bool now = false}) {
+    _saveTimer?.cancel();
+    if (now) return _saveMessagesCacheNow();
+    _saveTimer = Timer(const Duration(milliseconds: 600), () {
+      _saveTimer = null;
+      _saveMessagesCacheNow();
+    });
+    return Future<void>.value();
+  }
+
+  Future<void> _saveMessagesCacheNow() async {
     try {
       // Keep the FULL conversation on-device (append-only): merge the current
       // window into whatever is already cached so the local copy never shrinks

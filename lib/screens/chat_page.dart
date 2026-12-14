@@ -539,6 +539,7 @@ class _ChatPageState extends State<ChatPage>
   }
 
   List<Map<String, dynamic>> _messages = [];
+  Timer? _saveTimer; // a chat save waiting to gather a burst (see _saveMessagesCache)
 
   // reply
   Map<String, dynamic>? _replyTo;
@@ -1097,6 +1098,7 @@ class _ChatPageState extends State<ChatPage>
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
       _saveDraft();
+      if (_saveTimer != null) _saveMessagesCache(now: true);
     }
     // Here together: away from the app = not here; back = here again.
     if (state == AppLifecycleState.paused ||

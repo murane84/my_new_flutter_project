@@ -2904,7 +2904,10 @@ class _PlaylistOverlayState extends State<_PlaylistOverlay>
       // Removal is an explicit action (row ⋮ → Remove, with a confirm dialog),
       // never a swipe — swiping accidentally deleted tracks and clashed with the
       // drawer's swipe-to-close.
-      return tile;
+      // Its own (clear) Material: the playing row sits inside NowGlow's
+      // coloured box, which would hide the tile's tint and ripple — Flutter
+      // flagged it on every frame of the pulse.
+      return Material(type: MaterialType.transparency, child: tile);
     }
 
     if (isFresh && !isNow) {

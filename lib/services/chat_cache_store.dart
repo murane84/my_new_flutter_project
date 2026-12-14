@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -73,6 +74,18 @@ class ChatCacheStore {
 
   /// One save per chat at a time (log lines never interleave).
   static final Map<String, Future<void>> _chain = {};
+
+  /// Each whole save of a chat gets a new stamp, written inside the chat
+  /// file and as the first line of its log. A log is only ever replayed onto
+  /// the chat file it was started for: if the phone dies between a whole
+  /// save and clearing the old log, the old log's stamp no longer matches
+  /// and it's simply ignored (it can never bring back an older tick or
+  /// reaction over the newer chat file).
+  static final Map<String, String> _stamp = {};
+  static final math.Random _rand = math.Random();
+  static String _newStamp() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+      '${_rand.nextInt(1 << 30).toRadixString(36)}';
 
   /// Each chat's newest messages (for the list's previews).
   static Map<String, List<Map<String, dynamic>>> _tails = {};
@@ -163,7 +176,15 @@ class ChatCacheStore {
         final r = (raw ?? '').length + (log ?? '').length > _bigText
             ? await compute(_loadWithLog, job)
             : _loadWithLog(job);
-        _sig[key] = r.sigs;
+        // A chat file from before stamps (or the settings): its next save
+        // is whole, which gives it one.
+        if (r.stamp != null) {
+          _sig[key] = r.sigs;
+          _stamp[key] = r.stamp!;
+        } else {
+          _sig.remove(key);
+          _stamp.remove(key);
+        }
         _logLines[key] = r.logLines;
         _remember(key, r.list);
         _tails[key] ??= _tailOf(r.list);
@@ -313,14 +334,20 @@ class ChatCacheStore {
         ok = true; // only the changes, added to the log
       } else if (f != null) {
         // Whole: the first save of a chat this run, or its log grew long.
+        final stamp = _newStamp();
         final r = list.length > 200
-            ? await compute(_encodeWithSigs, list)
-            : _encodeWithSigs(list);
+            ? await compute(_encodeWithSigs, (list, stamp))
+            : _encodeWithSigs((list, stamp));
         if (gen != _gen) throw StateError('cleared');
+        // Until the old log is gone its stamp no longer matches the new
+        // chat file, so a crash right here can't replay it.
+        _sig.remove(key);
+        _stamp.remove(key);
         await _writeText(f, r.text);
         final lf = _logFile(key);
         if (lf != null && await lf.exists()) await lf.delete();
         _sig[key] = r.sigs;
+        _stamp[key] = stamp;
         _logLines[key] = 0;
       } else {
         final text = list.length > 200
@@ -346,8 +373,9 @@ class ChatCacheStore {
   static Future<bool> _appendChanges(
       String key, List<Map<String, dynamic>> list, int gen) async {
     final sigs = _sig[key];
+    final stamp = _stamp[key];
     final lf = _logFile(key);
-    if (sigs == null || lf == null) return false;
+    if (sigs == null || stamp == null || lf == null) return false;
     if ((_logLines[key] ?? 0) >= _logMax) return false;
     final lines = <String>[];
     final fresh = <String, int>{};
@@ -371,8 +399,13 @@ class ChatCacheStore {
     }
     if (lines.isEmpty) return true; // nothing changed
     if (gen != _gen) throw StateError('cleared');
-    await lf.writeAsString('${lines.join('\n')}\n',
-        mode: FileMode.append, flush: true);
+    // A new log starts with the stamp of the chat file it belongs to — and
+    // replaces any leftover log that doesn't belong to it (nothing in such
+    // a log was counted, so nothing is lost).
+    final fresh0 = (_logLines[key] ?? 0) == 0;
+    final head = fresh0 ? '${jsonEncode({'stamp': stamp})}\n' : '';
+    await lf.writeAsString('$head${lines.join('\n')}\n',
+        mode: fresh0 ? FileMode.write : FileMode.append, flush: true);
     sigs.addAll(fresh);
     for (final id in gone) {
       sigs.remove(id);
@@ -416,6 +449,7 @@ class ChatCacheStore {
     _mem.remove(key);
     _tails.remove(key);
     _sig.remove(key);
+    _stamp.remove(key);
     _logLines.remove(key);
     try {
       final f = _file(key);
@@ -444,6 +478,7 @@ class ChatCacheStore {
     _onDisk.clear();
     _mem.clear();
     _sig.clear();
+    _stamp.clear();
     _logLines.clear();
     _tails = {};
     _tailsTimer?.cancel();
@@ -506,10 +541,7 @@ class ChatCacheStore {
   }
 }
 
-List<Map<String, dynamic>> _decodeList(String raw) => [
-      for (final m in jsonDecode(raw) as List)
-        if (m is Map) Map<String, dynamic>.from(m)
-    ];
+List<Map<String, dynamic>> _decodeList(String raw) => _decodeChat(raw).$1;
 
 Map<String, List<Map<String, dynamic>>> _decodeTails(String raw) {
   final obj = jsonDecode(raw) as Map;
@@ -544,31 +576,72 @@ int _sigOf(Object? v) {
   return v.hashCode & 0x3fffffff;
 }
 
+/// A chat written whole: `{"stamp": …, "messages": […]}`.
 ({String text, Map<String, int> sigs}) _encodeWithSigs(
-        List<Map<String, dynamic>> list) =>
-    (
-      text: jsonEncode(list),
-      sigs: {for (final m in list) '${m['id']}': _sigOf(m)},
+    (List<Map<String, dynamic>>, String) job) {
+  final (list, stamp) = job;
+  return (
+    text: jsonEncode({'stamp': stamp, 'messages': list}),
+    sigs: {for (final m in list) '${m['id']}': _sigOf(m)},
+  );
+}
+
+/// A chat file's messages and stamp. Older files (and the settings, and
+/// backups) hold the bare list, with no stamp.
+(List<Map<String, dynamic>>, String?) _decodeChat(String raw) {
+  final obj = jsonDecode(raw);
+  if (obj is Map) {
+    final ms = obj['messages'];
+    return (
+      [
+        if (ms is List)
+          for (final m in ms)
+            if (m is Map) Map<String, dynamic>.from(m)
+      ],
+      obj['stamp']?.toString(),
     );
+  }
+  return (
+    [
+      for (final m in obj as List)
+        if (m is Map) Map<String, dynamic>.from(m)
+    ],
+    null,
+  );
+}
 
 /// A chat file plus its log of changes → the chat (newest first, at most
 /// 3000), each message's fingerprint, and how many changes the log held.
-({List<Map<String, dynamic>> list, Map<String, int> sigs, int logLines})
-    _loadWithLog((String, String) job) {
+({
+  List<Map<String, dynamic>> list,
+  Map<String, int> sigs,
+  int logLines,
+  String? stamp
+}) _loadWithLog((String, String) job) {
   final (raw, log) = job;
-  final base = _decodeList(raw);
-  if (log.trim().isEmpty) {
+  final (base, stamp) = _decodeChat(raw);
+  final lines = const LineSplitter().convert(log);
+  // Only a log started for THIS chat file counts (see ChatCacheStore._stamp).
+  var fits = false;
+  if (stamp != null && lines.isNotEmpty) {
+    try {
+      final h = jsonDecode(lines.first);
+      fits = h is Map && h['stamp']?.toString() == stamp;
+    } catch (_) {}
+  }
+  if (!fits) {
     return (
       list: base,
       sigs: {for (final m in base) '${m['id']}': _sigOf(m)},
       logLines: 0,
+      stamp: stamp,
     );
   }
   final byId = <String, Map<String, dynamic>>{
     for (final m in base) '${m['id']}': m
   };
   var n = 0;
-  for (final line in const LineSplitter().convert(log)) {
+  for (final line in lines.skip(1)) {
     if (line.trim().isEmpty) continue;
     n++;
     try {
@@ -599,5 +672,6 @@ int _sigOf(Object? v) {
     list: list,
     sigs: {for (final m in list) '${m['id']}': _sigOf(m)},
     logLines: n,
+    stamp: stamp,
   );
 }

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import '../services/wallpapers_service.dart';
 import '../services/chat_cache_store.dart';
 import '../widgets/wallpaper_gallery.dart';
+import '../utils/quiet_save.dart';
 import '../utils/net_image.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
@@ -646,6 +647,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.clear();
       } catch (_) {}
+      QuietSave.dropAll();
       await ChatCacheStore.clearAll(); // this account's chats on this phone
       await WalletVault.putBack(others);
       await AccountVault.putBack(otherChats);

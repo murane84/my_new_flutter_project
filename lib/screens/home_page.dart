@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:marquee/marquee.dart';
+import '../utils/quiet_save.dart';
 import '../utils/one_at_a_time.dart';
 import '../utils/prepared.dart';
 import '../utils/after_start.dart';
@@ -3911,8 +3912,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   Future<void> _saveGroupsCache(List<Map<String, dynamic>> groups) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kGroupsCache, jsonEncode(groups));
+      QuietSave.put(_kGroupsCache, () => jsonEncode(groups));
     } catch (_) {}
   }
 
@@ -3938,8 +3938,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   Future<void> _saveFriendsCache(List<Map<String, dynamic>> friends) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kFriendsCache, jsonEncode(friends));
+      QuietSave.put(_kFriendsCache, () => jsonEncode(friends));
     } catch (_) {}
   }
 
@@ -4607,10 +4606,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       if (!mounted) return;
       // Persist the feed for offline; the 24h filter is applied on read so a
       // cached status still clears on time even with no connection.
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_kStoriesCache, jsonEncode(raw));
-      } catch (_) {}
+      QuietSave.put(_kStoriesCache, () => jsonEncode(raw));
       final groups = _activeStoryGroups(raw.map(StoryGroup.fromJson).toList());
       if (!mounted) return;
       setState(() => _storyGroups = groups);
@@ -5002,6 +4998,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
       await prefs.clear();
     } catch (_) {}
     // The chats kept in their own files go too (a locked copy was kept).
+    QuietSave.dropAll();
     await ChatCacheStore.clearAll();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
@@ -6006,6 +6003,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     // The chats kept in their own files go too (a locked copy was kept).
+    QuietSave.dropAll();
     await ChatCacheStore.clearAll();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
@@ -7632,10 +7630,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _spacesPrint = fp;
     _spacesDrawn = spaces;
     setState(() => _spaces = spaces);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kSpacesCache, jsonEncode(spaces));
-    } catch (_) {}
+    QuietSave.put(_kSpacesCache, () => jsonEncode(spaces));
   }
 
   /// Load pending bond requests (best-effort). Runs on init, on refresh, and

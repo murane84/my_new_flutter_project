@@ -29,6 +29,7 @@ import '../services/chat_cache_store.dart';
 import '../services/steady_listening.dart';
 import '../services/personal_days.dart';
 import 'spinning_vinyl_ring.dart';
+import '../utils/quiet_save.dart';
 import '../utils/one_at_a_time.dart';
 import '../utils/toast_helper.dart';
 import '../utils/text_draft.dart';
@@ -963,14 +964,15 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
         }
       });
       try {
-        final prefs = _spacePrefs ?? await SharedPreferences.getInstance();
         final keep = <String, dynamic>{...full};
         final st = _streak;
         if (st != null) {
           keep['__streak'] = {...st}..remove('new_unlocks');
         }
         if (_recapReady != null) keep['__recap'] = _recapReady;
-        await prefs.setString(_fullCacheKey, jsonEncode(keep));
+        // Whole Space (diary, moments, playlist): written once a burst of
+        // live updates settles, and not at all when nothing changed.
+        QuietSave.put(_fullCacheKey, () => jsonEncode(keep));
       } catch (_) {}
       // Cache any shared crate audio so Listen Together quick-starts.
       _prefetchPlaylistAudio();

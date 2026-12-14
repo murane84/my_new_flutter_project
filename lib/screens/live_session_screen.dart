@@ -324,6 +324,10 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
   // GROUP room: members who haven't dropped in yet (from the roster).
   final List<_Participant> _waiting = [];
   final List<_ReactionLog> _reactionFeed = [];
+  // The feed and the rising emoji repaint on their own (see their builders):
+  // a burst of hearts no longer repaints the whole session for each one.
+  final ValueNotifier<int> _feedRev = ValueNotifier<int>(0);
+  final ValueNotifier<int> _floatsRev = ValueNotifier<int>(0);
   // The group-chat composer for the reactions column, and whether the "In the
   // room" avatar strip is collapsed to give the feed more vertical room.
   final TextEditingController _commentCtrl = TextEditingController();
@@ -1113,10 +1117,9 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     if (mine) _c.sendReaction(emoji);
     final id = _floatSeq++;
     final dx = 0.12 + _rand.nextDouble() * 0.76;
-    setState(() {
-      _floats.add(_FloatReaction(id, emoji, dx));
-      _reactionCount++;
-    });
+    _floats.add(_FloatReaction(id, emoji, dx));
+    _reactionCount++;
+    _floatsRev.value++;
     _stageCheer.value++; // the crowd throws its hands up
     _logReaction(emoji, mine ? widget.myUserId : fromId, mine: mine);
   }
@@ -1173,20 +1176,18 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     final id = mine ? widget.myUserId : fromId;
     String name;
     final i = _participants.indexWhere((x) => x.id == id);
-    if (mine) {
-      name = 'You';
-      if (i != -1) _participants[i].lastReaction = emoji;
-    } else {
-      name = i == -1 ? 'Someone' : _participants[i].name;
-      if (i != -1) _participants[i].lastReaction = emoji;
+    name = mine ? 'You' : (i == -1 ? 'Someone' : _participants[i].name);
+    // Their chip shows their latest reaction: repaint the people only when
+    // it actually changes (the same heart again needs nothing).
+    if (i != -1 && _participants[i].lastReaction != emoji) {
+      setState(() => _participants[i].lastReaction = emoji);
     }
-    setState(() {
-      _reactionFeed.insert(
-          0,
-          _ReactionLog(name, emoji, DateTime.now(),
-              mine: mine, avatar: _avatarFor(id)));
-      if (_reactionFeed.length > 80) _reactionFeed.removeLast();
-    });
+    _reactionFeed.insert(
+        0,
+        _ReactionLog(name, emoji, DateTime.now(),
+            mine: mine, avatar: _avatarFor(id)));
+    if (_reactionFeed.length > 80) _reactionFeed.removeLast();
+    _feedRev.value++;
   }
 
   // A GIF/sticker reaction in the feed (shown bigger, no bubble).
@@ -1195,13 +1196,12 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     final id = mine ? widget.myUserId : fromId;
     final i = _participants.indexWhere((x) => x.id == id);
     final name = mine ? 'You' : (i == -1 ? 'Someone' : _participants[i].name);
-    setState(() {
-      _reactionFeed.insert(
-          0,
-          _ReactionLog(name, '', DateTime.now(),
-              gif: url, mine: mine, avatar: _avatarFor(id)));
-      if (_reactionFeed.length > 80) _reactionFeed.removeLast();
-    });
+    _reactionFeed.insert(
+        0,
+        _ReactionLog(name, '', DateTime.now(),
+            gif: url, mine: mine, avatar: _avatarFor(id)));
+    if (_reactionFeed.length > 80) _reactionFeed.removeLast();
+    _feedRev.value++;
   }
 
   void _sendGifReaction(String url) {
@@ -1223,13 +1223,12 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
           fromId == null ? -1 : _participants.indexWhere((x) => x.id == fromId);
       name = i == -1 ? 'Someone' : _participants[i].name;
     }
-    setState(() {
-      _reactionFeed.insert(
-          0,
-          _ReactionLog(name, '', DateTime.now(),
-              text: text, mine: mine, avatar: _avatarFor(mine ? widget.myUserId : fromId)));
-      if (_reactionFeed.length > 80) _reactionFeed.removeLast();
-    });
+    _reactionFeed.insert(
+        0,
+        _ReactionLog(name, '', DateTime.now(),
+            text: text, mine: mine, avatar: _avatarFor(mine ? widget.myUserId : fromId)));
+    if (_reactionFeed.length > 80) _reactionFeed.removeLast();
+    _feedRev.value++;
   }
 
   // Emoji button → pick one and insert it into the composer at the cursor.
@@ -1295,7 +1294,8 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
 
   void _removeFloat(int id) {
     if (!mounted) return;
-    setState(() => _floats.removeWhere((f) => f.id == id));
+    _floats.removeWhere((f) => f.id == id);
+    _floatsRev.value++;
   }
 
   // Build the warm one-line summary shown in the save prompt and on the card.
@@ -1445,7 +1445,10 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     return Positioned.fill(
       child: IgnorePointer(
         child: ClipRect(
-          child: Stack(
+          // Only the rising emoji repaint as they come and go.
+          child: ValueListenableBuilder<int>(
+            valueListenable: _floatsRev,
+            builder: (context, rev, child) => Stack(
             children: [
               for (final f in _floats)
                 Positioned.fill(
@@ -1457,6 +1460,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
                   ),
                 ),
             ],
+          ),
           ),
         ),
       ),
@@ -1695,6 +1699,8 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
 
   @override
   void dispose() {
+    _feedRev.dispose();
+    _floatsRev.dispose();
     _progSub?.cancel();
     _liveProgress.dispose();
     _queueCtrl.dispose();
@@ -2401,7 +2407,11 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
         ),
         // ── The live feed (newest at the bottom, like a group chat) ──
         Expanded(
-          child: _reactionFeed.isEmpty
+          // Only this list repaints for a new line or reaction — not the
+          // whole session (player, stage, people).
+          child: ValueListenableBuilder<int>(
+            valueListenable: _feedRev,
+            builder: (context, rev, child) => _reactionFeed.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -2433,6 +2443,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
                     return _feedRow(scheme, r, groupedWithBelow: grouped);
                   },
                 ),
+          ),
         ),
             // ── The composer: type a line to everyone in the room ──
             _commentComposer(scheme),

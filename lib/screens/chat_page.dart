@@ -526,15 +526,25 @@ class _ChatPageState extends State<ChatPage>
     }
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (t.trim().isEmpty) {
-        await prefs.remove(_draftKey);
-      } else {
-        await prefs.setString(_draftKey, t);
+      // Every save rewrites the whole settings file (on Windows, all of it)
+      // — so only what actually changed is written.
+      final newText = t.trim().isEmpty ? null : t;
+      final textChanged = prefs.getString(_draftKey) != newText;
+      final replyChanged = prefs.getString('${_draftKey}_reply') != replyJson;
+      if (!textChanged && !replyChanged) return;
+      if (textChanged) {
+        if (newText == null) {
+          await prefs.remove(_draftKey);
+        } else {
+          await prefs.setString(_draftKey, newText);
+        }
       }
-      if (replyJson == null) {
-        await prefs.remove('${_draftKey}_reply');
-      } else {
-        await prefs.setString('${_draftKey}_reply', replyJson);
+      if (replyChanged) {
+        if (replyJson == null) {
+          await prefs.remove('${_draftKey}_reply');
+        } else {
+          await prefs.setString('${_draftKey}_reply', replyJson);
+        }
       }
       Drafts.changed(); // the Circle tile shows / drops "Draft:"
     } catch (_) {}
@@ -2527,7 +2537,7 @@ class _ChatPageState extends State<ChatPage>
       _iTyping = false;
     });
     _draftTimer?.cancel();
-    _draftTimer = Timer(const Duration(milliseconds: 400), _saveDraft);
+    _draftTimer = Timer(const Duration(milliseconds: 700), _saveDraft);
     _lastComposerText = _ctrl.text;
   }
 

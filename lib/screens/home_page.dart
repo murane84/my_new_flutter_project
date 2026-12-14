@@ -1245,7 +1245,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Repaint the friend list when the phone-book name map finishes a
     // (re)read, so saved names appear the moment they load.
     ContactNames.instance.revision.addListener(_onContactsChanged);
-    Drafts.revision.addListener(_onContactsChanged);
     // Phonebook name map so saved contact names show in the friend list.
     // Deferred ~4s off the first frame (never competes with cold-start render/
     // audio), and allowPrompt so it REQUESTS contacts permission if it isn't
@@ -1518,7 +1517,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
     WalletOutbox.onProcessed = null;
     setReceiptPickerContext(null);
     ContactNames.instance.revision.removeListener(_onContactsChanged);
-    Drafts.revision.removeListener(_onContactsChanged);
     playlistDrawerBus.isOpen.removeListener(_onPlaylistDrawerToggled);
     NowPlayingPresence.instance.removeListener(_onPresenceChanged);
     SteadyListening.instance.removeListener(_onPresenceChanged);
@@ -6679,7 +6677,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // room next to the action pill; the photo slot never shrinks.
       final tight = MediaQuery.sizeOf(context).width < 360;
       final gap = tight ? 6.0 : 10.0;
-      return Row(
+      // The chat PANE's width (a computer's chat column can be narrow in a
+      // wide window): narrow → the action pill folds into ⋯ so the name
+      // keeps its room.
+      return LayoutBuilder(builder: (context, paneBox) => Row(
         children: [
           _PanelToggleBtn(
             isFullScreen: false,
@@ -7077,9 +7078,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
               ),
             ),
           ),
-          _dmHeaderCluster(scheme),
+          _dmHeaderCluster(scheme,
+              compact: paneBox.maxWidth < 640),
         ],
-      );
+      ));
     }
 
     // Header adapts to the PANE's own width (via LayoutBuilder), not the whole

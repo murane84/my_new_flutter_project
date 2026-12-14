@@ -179,7 +179,7 @@ extension _HomePageHelpers2 on HomePageState {
   /// The DM header's trailing controls (Wallpaper · Playlist · Call) folded
   /// into ONE connected 3D pill — the same segmented treatment as the Our Space
   /// header cluster — instead of three loose icon buttons.
-  Widget _dmHeaderCluster(ColorScheme scheme) {
+  Widget _dmHeaderCluster(ColorScheme scheme, {bool compact = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final name = _contactDisplayName(_activeFriendPhone, _activeFriendName ?? '');
     Widget seg(IconData icon, String tip, VoidCallback onTap,
@@ -247,7 +247,7 @@ extension _HomePageHelpers2 on HomePageState {
     // Phones: the name + last-seen need the room, so only the two most-used
     // actions stay in the pill (Playlist — the Aluta one — and Call); Search
     // and Wallpaper fold into a ⋯ genie menu. Wider screens show them all.
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    compact = compact || MediaQuery.sizeOf(context).width < 600;
     final fid = int.tryParse(_activeFriendId ?? '') ?? -1;
     final blocked = BlockList.instance.isBlocked(fid);
     // Our Wallet Diary with this friend: its state for the ⋯ menu (a bonded

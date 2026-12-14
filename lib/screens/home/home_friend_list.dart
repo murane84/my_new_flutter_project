@@ -2294,7 +2294,11 @@ extension _HomeFriendListView on HomePageState {
                       ),
                   ]),
                   const SizedBox(height: 2),
-                  _tileSubtitle(
+                  // Only this line follows the draft as I type (not all of
+                  // Home — on a computer that also rebuilt the open chat).
+                  ValueListenableBuilder<int>(
+                    valueListenable: Drafts.revision,
+                    builder: (_, _, _) => _tileSubtitle(
                       scheme, textColor, npLine, isTyping, lastMsg, hasUnread,
                       draft: Drafts.ofFriend(f['id']),
                       mine: (f['last_sender_id'] as num?)?.toInt() ==
@@ -2305,6 +2309,7 @@ extension _HomeFriendListView on HomePageState {
                               read: f['last_message_read'] == true,
                             )
                           : null),
+                  ),
                 ],
               ),
             ),
@@ -2962,7 +2967,9 @@ extension _HomeFriendListView on HomePageState {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Builder(builder: (context) {
+                  ValueListenableBuilder<int>(
+                      valueListenable: Drafts.revision,
+                      builder: (context, _, _) {
                     // Several of the group on the same song → say so (the
                     // group's header offers "Start a jam").
                     final shared =

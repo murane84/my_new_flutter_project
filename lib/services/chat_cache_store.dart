@@ -203,6 +203,17 @@ class ChatCacheStore {
     return List.of(list);
   }
 
+  /// What's already in memory for a chat, right now, without waiting: the
+  /// whole chat if it's open / recently read, else its newest messages from
+  /// the preview index (up to [_tailSize]); null if neither. For a chat's
+  /// first frame — the rest follows from [read].
+  static List<Map<String, dynamic>>? peekNewest(String key) {
+    final hot = _waiting[key] ?? _mem[key];
+    if (hot != null) return List.of(hot);
+    final t = _tails[key];
+    return t == null ? null : List.of(t);
+  }
+
   /// A chat's newest messages (up to [_tailSize]) — enough for a preview,
   /// without unpacking the whole chat when the index has it.
   static Future<List<Map<String, dynamic>>?> newest(String key) async {

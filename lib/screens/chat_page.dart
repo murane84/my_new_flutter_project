@@ -1374,6 +1374,20 @@ class _ChatPageState extends State<ChatPage>
   // ── Init ──────────────────────────────────────────────────────────────────
 
   Future<void> _initChat() async {
+    // First frame: the newest messages already in memory (the chat itself if
+    // it was open lately, else the chat list's index of each chat's newest
+    // messages) — no placeholders while the full copy is read. The full
+    // chat, then the server, fill in after.
+    _myId ??= prefsNow?.getString('my_user_id');
+    if (_myId != null && _messages.isEmpty) {
+      final first = ChatCacheStore.peekNewest(_cacheKey);
+      if (first != null && first.isNotEmpty) {
+        // (No setState: this runs inside initState / didUpdateWidget, and a
+        // build follows either way.)
+        _messages = first;
+        _isLoading = false;
+      }
+    }
     // OFFLINE-FIRST: recover my user id and the cached messages WITHOUT touching
     // the network, so a chat opened offline shows instantly and never spins
     // forever. The user id is the crux — it's part of the cache key, so without

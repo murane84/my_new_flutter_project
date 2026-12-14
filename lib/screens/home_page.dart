@@ -2902,9 +2902,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Aluta's own message banner (app open): reply in it — text or voice —
   /// without leaving the screen; tap it to open the chat.
   // A group was muted / its DJ changed → repaint the Circle list rows.
-  void _onGroupMeta() {
-    if (mounted) setState(() {});
-  }
+  void _onGroupMeta() => _repaintSoon();
 
   bool _showReplyBanner({
     required String title,
@@ -4532,9 +4530,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
         _ => 'application/octet-stream',
       };
 
-  void _onContactsChanged() {
-    if (mounted) setState(() {});
-  }
+  // Names, drafts and group names change in bursts (a contacts load, every
+  // group's name unlocking): ONE Home repaint on the next frame for all.
+  void _onContactsChanged() => _repaintSoon();
 
   void _cancelShare() {
     ShareInbox.instance.clear();
@@ -4630,6 +4628,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   void _onPresenceChanged() {
     _maybeBothListening();
+    _repaintSoon();
+  }
+
+  /// One Home repaint on the next frame, however many changes asked for it.
+  void _repaintSoon() {
     if (_presenceQueued || !mounted) return;
     _presenceQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -1335,9 +1335,19 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // once on a just-linked / new device, else a few seconds in.
     // Then the push token again, now naming this device's keys (a push
     // carries this phone's own sealed copy of a message).
-    SealDirectory.instance
-        .syncSoon()
+    // A new device syncs at once; otherwise at Home's first quiet moment
+    // (making one-time keys is real work — never mid-scroll).
+    Future<void> sealSync() => SealDirectory.instance
+        .syncSoon(settle: false)
         .then((_) => FcmService.instance.registerToken());
+    SealDirectory.instance.needsKeysNow().then((now) {
+      if (!mounted) return;
+      if (now) {
+        sealSync();
+      } else {
+        AfterStart.add(sealSync, soon: true);
+      }
+    });
     SealIngress.watchTabs(); // web: one browser tab moves keys at a time
     // A just-linked computer: the phone's 🔒 chat history arrives — refresh
     // the Circle previews when it does.
@@ -1847,8 +1857,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     Future.delayed(const Duration(seconds: 20), NetCheck.refreshInBackground);
     SongInsights.instance.load().then((_) {
       if (!mounted) return;
-      // Your listening history follows the account (merge, never lose).
-      SongInsights.instance.syncWithAccount();
+      // Your listening history follows the account (merge, never lose) —
+      // background reconciling, so it waits for a quiet minute.
+      AfterStart.add(SongInsights.instance.syncWithAccount);
       SongInsights.instance.pending.addListener(_onSongNudge);
       Future.delayed(const Duration(seconds: 6), () {
         if (!mounted) return;

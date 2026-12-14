@@ -97,12 +97,16 @@ class SealDirectory implements SealKeyDirectory {
   /// Start-up: a device that isn't on the key directory yet (just linked,
   /// new phone) registers at once — friends can't seal anything for it
   /// until it does; otherwise a few seconds in, out of start-up's way.
-  Future<void> syncSoon() async {
+  /// [settle]: wait 8 s first when keys already exist (Home passes false and
+  /// queues it for a quiet moment instead — see [needsKeysNow]).
+  Future<void> syncSoon({bool settle = true}) async {
     try {
       await keys.load();
     } catch (_) {}
     final fresh = !keys.isReady || keys.registeredSpkId == 0;
-    if (!fresh) await Future<void>.delayed(const Duration(seconds: 8));
+    if (!fresh && settle) {
+      await Future<void>.delayed(const Duration(seconds: 8));
+    }
     await sync();
     // Give member devices that joined later their Our Space keys.
     int? me;
@@ -112,6 +116,15 @@ class SealDirectory implements SealKeyDirectory {
               '');
     } catch (_) {}
     await SealSpace.instance.serveAll(me: me);
+  }
+
+  /// A just-linked / new device has no registered keys yet: it must sync at
+  /// once (friends can't seal to it until then). Otherwise the sync can wait.
+  Future<bool> needsKeysNow() async {
+    try {
+      await keys.load();
+    } catch (_) {}
+    return !keys.isReady || keys.registeredSpkId == 0;
   }
 
   /// What this app can open beyond sealed text, told to the directory so

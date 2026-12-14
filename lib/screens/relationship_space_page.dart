@@ -691,11 +691,23 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     } catch (_) {}
   }
 
+  static String _today() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
+
   void _applyCached(Map<String, dynamic> c) {
     final st = c.remove('__streak');
     final rc = c.remove('__recap');
+    // A copy saved on an earlier day: its "today" parts (the question, the
+    // days-in-tune count) are yesterday's — showing them and then swapping
+    // made the page jump. Those wait for today's answer instead.
+    final fromToday = c.remove('__day') == _today();
+    if (!fromToday) {
+      c.remove('question');
+    }
+    if (fromToday && st is Map) _streak = st.cast<String, dynamic>();
     _space = {..._space, ...c};
-    if (st is Map) _streak = st.cast<String, dynamic>();
     if (rc is Map) _recapReady = rc.cast<String, dynamic>();
   }
 
@@ -981,6 +993,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
           keep['__streak'] = {...st}..remove('new_unlocks');
         }
         if (_recapReady != null) keep['__recap'] = _recapReady;
+        keep['__day'] = _today(); // whose "today" this copy is
         // The Space's own file: written once a burst of live updates
         // settles, and only the parts that changed (SpaceCopyStore).
         SpaceCopyStore.write(_fullCacheKey, keep);

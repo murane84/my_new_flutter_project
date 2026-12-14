@@ -31,15 +31,25 @@ extension _SpaceDashboardLayout on _RelationshipSpacePageState {
       ];
 
       // Each dashboard card by its key, so the order can be the couple's own.
-      Widget card(String k) => switch (k) {
-            'listen' => isPair ? _presenceHero(scheme) : const SizedBox.shrink(),
-            'question' =>
-              isPair ? _dailyQuestionCard(scheme) : const SizedBox.shrink(),
-            'streak' => isPair ? _streakCard(scheme) : const SizedBox.shrink(),
-            'recap' => isPair ? _recapCard(scheme) : const SizedBox.shrink(),
-            'plan' => _upcomingPlanBanner(scheme),
-            _ => const SizedBox.shrink(),
-          };
+      // A card whose size changes as fresh data lands (today's question,
+      // the streak, the recap) grows or folds smoothly in place instead of
+      // making everything below it jump.
+      Widget card(String k) => AnimatedSize(
+            duration: Motion.standard,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: switch (k) {
+              'listen' =>
+                isPair ? _presenceHero(scheme) : const SizedBox.shrink(),
+              'question' =>
+                isPair ? _dailyQuestionCard(scheme) : const SizedBox.shrink(),
+              'streak' =>
+                isPair ? _streakCard(scheme) : const SizedBox.shrink(),
+              'recap' => isPair ? _recapCard(scheme) : const SizedBox.shrink(),
+              'plan' => _upcomingPlanBanner(scheme),
+              _ => const SizedBox.shrink(),
+            },
+          );
 
       final Widget scroller;
       if (twoCol) {

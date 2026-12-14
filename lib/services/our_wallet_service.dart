@@ -11,6 +11,7 @@ import '../screens/token_helper.dart';
 import '../utils/quiet_save.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import '../utils/breather.dart';
 
 /// Our Wallet Diary — the shared money record of a group or an Our Space
 /// bond (server: my_aluta_api/our_wallet.py and routers/our_wallet.py).
@@ -271,6 +272,7 @@ class OurWalletService {
     final en = await _cacheGet(_cacheKey('entries', kind, ref));
     if (state['am_in'] == true && en != null && en.$2 is List) {
       final asked = <String>{};
+      final b = Breather();
       for (final e in en.$2 as List) {
         try {
           final w = WalletEntry.fromJson(Map<String, dynamic>.from(e as Map));
@@ -278,6 +280,7 @@ class OurWalletService {
               .timeout(const Duration(seconds: 4), onTimeout: () => null);
           out.add(w);
         } catch (_) {}
+        await b.breathe();
       }
     }
     return (state: state, entries: out, at: st.$1);
@@ -440,8 +443,10 @@ class OurWalletService {
     }
     _cachePut(_cacheKey('entries', kind, ref), raw);
     final asked = <String>{};
+    final b = Breather(); // hundreds of entries: the screen keeps drawing
     for (final e in out) {
       e.data = await _open(e.payload, asked);
+      await b.breathe();
     }
     return out;
   }

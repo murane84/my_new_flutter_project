@@ -13,6 +13,7 @@ import 'seal_primitives.dart';
 import 'seal_scope.dart';
 import 'seal_tab.dart';
 import 'seal_x3dh.dart';
+import '../utils/breather.dart';
 
 /// What [SealSpace] needs from the server's scope-key store (a fake in tests).
 abstract class SealScopeApi {
@@ -654,6 +655,9 @@ class SealSpace {
   /// remember the members of any Space it describes. Returns [json].
   Future<T> openJson<T>(T json) async {
     final asked = <String>{};
+    // A Space's whole diary, comments and moments open here, field by
+    // field: a breath for the screen now and then (see Breather).
+    final b = Breather();
     Future<void> walk(Object? v) async {
       if (v is Map) {
         if (v is Map<String, dynamic>) noteSpace(v);
@@ -661,6 +665,7 @@ class SealSpace {
           final x = v[key];
           if (SealScope.isSealed(x)) {
             v[key] = await _open(x as String, asked);
+            await b.breathe();
           } else {
             await walk(x);
           }
@@ -671,6 +676,7 @@ class SealSpace {
           final x = v[i];
           if (SealScope.isSealed(x)) {
             v[i] = await _open(x as String, asked);
+            await b.breathe();
           } else {
             await walk(x);
           }

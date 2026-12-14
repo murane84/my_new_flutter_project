@@ -12,6 +12,7 @@ import '../services/receipt_reader.dart';
 import '../services/wallet_forward.dart';
 import '../services/wallet_lock.dart';
 import '../services/wallet_outbox.dart';
+import '../utils/one_at_a_time.dart';
 import '../utils/adaptive_sheet.dart';
 import '../utils/popup_shell.dart';
 import '../utils/radii.dart';
@@ -282,7 +283,7 @@ class _OurWalletViewState extends State<OurWalletView> {
     if (e == null || !mounted) return;
     // Someone I invited just updated (or any change worth a fresh look).
     if (e['refresh_all'] == true) {
-      _load(quiet: true);
+      _eventLoad(() => _load(quiet: true));
       return;
     }
     // The same wallet can be open from Our Space and from the chat: match it
@@ -291,9 +292,12 @@ class _OurWalletViewState extends State<OurWalletView> {
         '${e['wallet_id']}' == '${_state?['wallet_id']}';
     if (sameWallet ||
         (e['kind'] == widget.kind && '${e['ref']}' == '${widget.ref}')) {
-      _load(quiet: true);
+      _eventLoad(() => _load(quiet: true));
     }
   }
+
+  // A burst of live updates (several entries, ✓s) shares one reload.
+  final OneAtATime _eventLoad = OneAtATime();
 
   // Several updates close together each reload; only the newest answer is
   // shown (an older, slower one never paints over it).

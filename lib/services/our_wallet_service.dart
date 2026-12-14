@@ -268,7 +268,30 @@ class OurWalletService {
     return (state: state, entries: out, at: st.$1);
   }
 
+  // A state read already on its way is joined: one live update refreshes the
+  // open wallet screen AND the chat/group menu, both asking for the same
+  // state at once. Each caller gets its own copy.
+  static final Map<String, Future<Map<String, dynamic>>> _stateReads = {};
+
   static Future<Map<String, dynamic>> state(String kind, int ref) async {
+    final key = '$kind/$ref';
+    final f = _stateReads[key] ??= _stateNow(kind, ref).whenComplete(() {
+      _stateReads.remove(key);
+    });
+    return _deepCopy(await f) as Map<String, dynamic>;
+  }
+
+  static dynamic _deepCopy(dynamic v) {
+    if (v is Map) {
+      return <String, dynamic>{
+        for (final e in v.entries) '${e.key}': _deepCopy(e.value)
+      };
+    }
+    if (v is List) return [for (final x in v) _deepCopy(x)];
+    return v;
+  }
+
+  static Future<Map<String, dynamic>> _stateNow(String kind, int ref) async {
     final s = Map<String, dynamic>.from(await _get('/$kind/$ref') as Map);
     _cachePut(_cacheKey('state', kind, ref), s);
     if (kind == 'group') {

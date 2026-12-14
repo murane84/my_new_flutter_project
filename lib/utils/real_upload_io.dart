@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -32,7 +33,9 @@ Future<h.StreamedResponse> sendWithProgress(h.BaseRequest req,
       for (var i = 0; i < bytes.length; i += piece) {
         final end = i + piece < bytes.length ? i + piece : bytes.length;
         out.add(Uint8List.sublistView(bytes, i, end));
-        await out.flush(); // waits until this piece is on its way
+        // Waits until this piece is on its way. A connection that stops
+        // moving for a whole minute is given up on (the ! retry stays).
+        await out.flush().timeout(const Duration(seconds: 60));
         sent += end - i;
         onProgress(sent, total);
       }
@@ -51,7 +54,9 @@ Future<h.StreamedResponse> sendWithProgress(h.BaseRequest req,
     );
   } catch (e) {
     client.close(force: true);
-    if (e is IOException) throw h.ClientException('$e', req.url);
+    if (e is IOException || e is TimeoutException) {
+      throw h.ClientException('$e', req.url);
+    }
     rethrow;
   } finally {
     // A graceful close keeps the open connection until its response has

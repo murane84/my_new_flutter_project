@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/prefs_now.dart';
 import '../utils/quiet_save.dart';
 
 /// The copy of each Our Space kept on this phone (its diary and comments,
@@ -135,25 +136,35 @@ class SpaceCopyStore {
     if (!_files || _dir == null) {
       // The web (or no files): the settings, if already loaded.
       try {
-        final raw = _prefsNow?.getString(key);
+        final raw = prefsNow?.getString(key);
         if (raw != null) return (jsonDecode(raw) as Map).cast<String, dynamic>();
       } catch (_) {}
     }
     return null;
   }
 
-  static SharedPreferences? _prefsNow;
-
   /// The Space's kept copy (waits for [warm]).
   static Future<Map<String, dynamic>?> read(String key) async {
     await warm();
-    _prefsNow ??= await SharedPreferences.getInstance();
+    await warmPrefsNow();
     return peek(key);
   }
 
   /// Keep [data] as the Space's copy. Held a moment so a burst of live
   /// updates writes once; only the parts that changed are written.
   static void write(String key, Map<String, dynamic> data) {
+    if (_files && _dir == null && _ready != null) {
+      // Still opening the files: save once they're open (a save going to
+      // the settings now would be dropped as older by the move to files).
+      unawaited(warm().then((_) {
+        if (_dir != null) {
+          write(key, data);
+        } else {
+          QuietSave.put(key, () => jsonEncode(data));
+        }
+      }));
+      return;
+    }
     if (!_files || _dir == null) {
       QuietSave.put(key, () => jsonEncode(data));
       return;

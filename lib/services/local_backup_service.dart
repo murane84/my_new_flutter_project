@@ -12,6 +12,7 @@ import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
 import 'space_copy_store.dart';
+import '../utils/quiet_save.dart';
 import 'chat_cache_store.dart';
 
 /// Encrypted, device-held backup of the app's LOCAL data.
@@ -69,6 +70,7 @@ class LocalBackupService {
   /// The backup's contents (before locking): the cached chats / Our Space
   /// and, 🔒, the encrypted chats' own memory and keys.
   Future<List<int>> _payload({bool Function(String)? pick}) async {
+    await QuietSave.flush(); // the newest friend / group / space lists
     final prefs = await SharedPreferences.getInstance();
     final data = <String, Object>{};
     for (final k in prefs.getKeys()) {

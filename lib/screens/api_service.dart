@@ -29,6 +29,7 @@ import '../e2ee/seal_scope.dart';
 import '../e2ee/seal_primitives.dart' show SealError;
 import 'chat/song_cache.dart';
 import '../utils/real_upload.dart';
+import '../utils/breather.dart';
 import '../services/password_check.dart';
 
 final _logger = Logger();
@@ -4304,8 +4305,10 @@ class ApiService {
           // 🔒 Sealed group names / photos, and last messages, read with
           // each group's key.
           final asked = <String>{};
+          final b = Breather(); // the screen keeps drawing meanwhile
           for (final r in rows) {
             await SealIngress.openGroupMeta(r, asked: asked);
+            await b.breathe();
           }
           await SealIngress.groupPreviews(rows);
           return rows;
@@ -4542,8 +4545,10 @@ class ApiService {
           final rows =
               body.map((e) => Map<String, dynamic>.from(e as Map)).toList();
           final asked = <String>{};
+          final b = Breather(); // the screen keeps drawing meanwhile
           for (final r in rows) {
             await SealIngress.openGroupMeta(r, asked: asked);
+            await b.breathe();
           }
           return rows;
         }

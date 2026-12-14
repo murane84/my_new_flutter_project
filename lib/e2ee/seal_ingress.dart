@@ -15,6 +15,7 @@ import 'seal_primitives.dart';
 import 'seal_scope.dart';
 import 'seal_space.dart';
 import 'seal_tab.dart';
+import '../utils/breather.dart';
 
 /// The one door for sealed 1:1 text. Every message map from the server
 /// (history fetch, socket event, push) passes [open] before the app reads
@@ -107,13 +108,18 @@ class SealIngress {
     if (gone.isNotEmpty) await forget(gone);
     final sealed = list.where(isSealed).toList()
       ..sort((a, b) => _int(a['id']).compareTo(_int(b['id'])));
+    // Still one at a time, in order — with a breath for the screen between
+    // them, so a long batch never freezes it.
+    final b = Breather();
     for (final m in sealed) {
       await open(m);
+      await b.breathe();
     }
     final asked = <String>{};
     for (final m in list) {
       if (isGroupSealed(m) || _quotesLock(m)) {
         await openGroup(m, asked: asked);
+        await b.breathe();
       }
     }
     return list;
@@ -243,7 +249,9 @@ class SealIngress {
   /// group's key for the real words.
   static Future<void> groupPreviews(List<Map<String, dynamic>> rows) async {
     final asked = <String>{};
+    final b = Breather();
     for (final r in rows) {
+      await b.breathe();
       final raw = r['last_sealed'];
       if (r['is_group'] != true || raw is! String || raw.isEmpty) continue;
       try {
@@ -444,7 +452,9 @@ class SealIngress {
   /// id for a row (null = a group row, left alone).
   static Future<void> previews(List<Map<String, dynamic>> rows,
       int? Function(Map<String, dynamic>) peerOf) async {
+    final b = Breather();
     for (final r in rows) {
+      await b.breathe();
       final label = (r['last_message'] ?? '').toString();
       final sealed = r['last_sealed'];
       // Sealed text ("🔒 Message"), or sealed media ("📷 Photo" — its name

@@ -11,6 +11,7 @@ import '../utils/session_events.dart';
 import '../e2ee/seal_ingress.dart';
 import '../e2ee/seal_scope.dart';
 import '../e2ee/seal_space.dart';
+import '../utils/breather.dart';
 
 class WebSocketManager {
   final String userId;
@@ -40,6 +41,7 @@ class WebSocketManager {
 
   Timer? _heartbeatTimer;
   Future<void> _inbox = Future<void>.value();
+  final Breather _breather = Breather();
 
   final ApiService _api = ApiService();
   final Logger _logger = Logger();
@@ -94,6 +96,10 @@ class WebSocketManager {
           // One event at a time, in order: a sealed message is unlocked
           // (🔒 end-to-end) before anyone reads it.
           _inbox = _inbox.then((_) async {
+            // A backlog (reconnecting to dozens of locked messages) is still
+            // opened one at a time, in order — with a breath for the screen
+            // between them, so it never freezes while catching up.
+            await _breather.breathe();
             try {
               final event = jsonDecode(rawMessage as String);
               if (event is Map<String, dynamic>) {

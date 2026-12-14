@@ -598,6 +598,7 @@ class _HeartBubbleState extends State<HeartBubble>
       _syncBeat(); // hold still while the list moves
     } else if (_visible) {
       _wake(); // the list came to rest with this heart in view
+      _syncBeat(); // (already awake: _wake alone wouldn't restart the clocks)
     }
   }
 

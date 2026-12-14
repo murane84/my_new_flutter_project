@@ -293,7 +293,7 @@ Future<void> _bootstrapServices() {
       step(loadChatBackground),
       notifications,
       // My Wallet Diary's folder, known before any diary opens.
-      step(() async => WalletVault.diaryDir()),
+      step(() => WalletVault.diaryDir()),
       // Backed-up song-detail edits, so custom titles/artists show at once.
       step(metadataStore.load),
       // Phone-book names in memory before the chat list paints (no

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:path_provider/path_provider.dart';
 
+import '../utils/lanes.dart';
 import '../e2ee/seal_media.dart';
 import '../screens/web_fs/blob_url.dart' show makeBlobUrl, revokeBlobUrl;
 import '../utils/net.dart' as http;
@@ -116,8 +117,8 @@ class MediaStore {
       // Streamed to disk by the app-wide DownloadManager: survives leaving
       // the screen, resumes, joins a duplicate request. Silent (no shade
       // notification) — these are photos / wallpapers / clips.
-      final res = await DownloadManager.instance
-          .fetch(url, f, headers: headers, notify: false);
+      final res = await _net.run(() => DownloadManager.instance
+          .fetch(url, f, headers: headers, notify: false));
       if (!res.ok || res.file == null) return null;
       if (res.file!.path != f.path) {
         await res.file!.copy(f.path);
@@ -126,6 +127,12 @@ class MediaStore {
     } catch (_) {}
     return null;
   }
+
+  // Photos, clips and wallpapers load a few at a time — scrolling a chat full
+  // of photos no longer starts dozens of downloads (and unlocks, each on its
+  // own background worker) at once; the newest asked loads first.
+  static final Lanes _net = Lanes(4);
+  static final Lanes _unlock = Lanes(2);
 
   // One fetch-and-open per sealed file at a time (a thumbnail and its
   // viewer asking together share it).
@@ -150,14 +157,14 @@ class MediaStore {
       final f = await _fileFor(url);
       if (f == null) return null;
       final locked = File('${f.path}.locked');
-      final res = await DownloadManager.instance.fetch(
+      final res = await _net.run(() => DownloadManager.instance.fetch(
           SealMedia.bare(url), locked,
-          headers: headers, notify: false);
+          headers: headers, notify: false));
       if (!res.ok || res.file == null) return null;
       // Opened piece by piece, file to file: a 200 MB video never sits in
       // memory twice.
       try {
-        await SealMedia.openFile(res.file!.path, f.path, key);
+        await _unlock.run(() => SealMedia.openFile(res.file!.path, f.path, key));
       } finally {
         try {
           if (await res.file!.exists()) await res.file!.delete();

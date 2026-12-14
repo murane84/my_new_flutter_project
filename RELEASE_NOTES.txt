@@ -1,12 +1,8 @@
-🚀 Opening Ozily is smoother: what Home shows is prepared while the opening screen is up, and background work waits until you pause — your taps always come first.
-💬 Chats stay smooth in busy moments: a burst of messages, ticks or reactions refreshes the list once, and a long chat saves only what changed.
-🔒 Locked messages open without freezing the screen — even dozens at once after you come back online.
-💞 Our Space opens faster: each Space is kept in its own file and saves only the part that changed, and live updates from your partner no longer reload the page again and again.
-📤 Uploads show real progress on phones and computers — the bar moves with your file instead of jumping to 90% and waiting. If a connection stalls, you get the ! to retry.
-🖼️ Albums send three photos at a time, and photos in a chat load a few at a time — newest first while you scroll.
-🎧 Listen Together: chat and reactions no longer redraw the whole session, so the music and the stage stay smooth during a storm of hearts.
-⚡ Wallet Diary opens faster and stays smooth while you type — quick edits are saved together
-🗂️ Wallet Diary on phones keeps its money in its own file (faster saves); backups and sign-out carry it as before
-🔋 Less work in the background: music, Our Wallet and saved lists write to your phone far less often.
-- 🧭 Wallet Diary's "Back where you left off" note shows only when you return to a page inside it, once, and never over other sections
-- 🧮 A balance check no longer misses an entry recorded in the same instant
+💓 Chats full of hearts scroll smoothly: hearts are drawn once and rest while you scroll, voice notes and songs only start their player when you press play, and phones skip the costly fade at the bottom of the list.
+💬 A chat opens on its newest messages straight away — no placeholders while the rest loads.
+📶 No more flickering "Offline → Reconnecting → Back online": Offline shows only if the connection is really gone for a few seconds, and Ozily keeps its connection to the server instead of opening a new one for every request.
+💞 Our Space opens without cards jumping: yesterday's question and day count wait for today's, cards that change size grow smoothly, and Playlist and Pinned moments open without a pause.
+🚀 Ozily starts faster: only what the first screen needs is prepared before it shows, everything else follows quietly.
+🧾 Wallet Diary: Mixx by Yas payment messages are read (payee, amount, fee, reference, date), and a whole month pasted at once is split into each payment.
+📅 Wallet Diary: a pasted message without a date is placed between its dated neighbours, shown as ≈ date in amber, and you can tap to set it — it's never quietly dated as now.
+⚖️ Wallet Diary: a balance gap of less than a shilling from rounding is no longer flagged as missing money.

@@ -14,6 +14,9 @@ import '../utils/net.dart' as http;
 import 'space_copy_store.dart';
 import '../utils/quiet_save.dart';
 import 'chat_cache_store.dart';
+import 'package:pochi/pochi.dart' as pochi;
+import 'wallet_vault.dart';
+import '../e2ee/seal_ingress.dart';
 
 /// Encrypted, device-held backup of the app's LOCAL data.
 ///
@@ -73,9 +76,19 @@ class LocalBackupService {
     await QuietSave.flush(); // the newest friend / group / space lists
     final prefs = await SharedPreferences.getInstance();
     final data = <String, Object>{};
+    // Accounts with a Wallet Diary here (any of its settings keys).
+    final walletPrefixes = <String>{};
+    final me = await SealIngress.myUid();
+    if (me != null) walletPrefixes.add(WalletVault.prefixOf(me));
+    for (final k in prefs.getKeys()) {
+      final m = RegExp(r'^(aluta_pochi_[^.]+)\.').firstMatch(k);
+      if (m != null) walletPrefixes.add(m.group(1)!);
+    }
     for (final k in prefs.getKeys()) {
       // (The chats live in their own files now: added just below.)
       if (k.startsWith(ChatCacheStore.prefix)) continue;
+      // (The Wallet Diary's money comes through Coin Diary: below.)
+      if (WalletVault.moneyPartOf(k) != null) continue;
       if ((pick ?? _isBackupKey)(k)) {
         final v = prefs.get(k); // text, or a flag (sealed groups), or a
         // setting (music: shuffle, repeat…)
@@ -93,6 +106,19 @@ class LocalBackupService {
       if (!(pick ?? _isBackupKey)(k)) continue;
       final list = await ChatCacheStore.read(k);
       if (list != null) data[k] = jsonEncode(list);
+    }
+    // 💰 Each account's Wallet Diary money, through Coin Diary (it may live
+    // in its own file), under the same names as always — older builds
+    // restore these backups as before.
+    final dir = await WalletVault.diaryDir();
+    for (final prefix in walletPrefixes) {
+      if (!(pick ?? _isBackupKey)('$prefix.v1')) continue;
+      try {
+        final parts = await pochi.Pochi.readStored(prefix, diaryDir: dir);
+        for (final e in parts.entries) {
+          data['$prefix.${e.key}'] = e.value;
+        }
+      } catch (_) {}
     }
     // Our Spaces, from their own files (waiting saves written first).
     await SpaceCopyStore.flush();
@@ -180,7 +206,26 @@ class LocalBackupService {
     final data = (obj['data'] as Map).cast<String, dynamic>();
     final prefs = await SharedPreferences.getInstance();
     var n = 0;
+    // 💰 Wallet Diary money (aluta_pochi_<id>.v1 / .v1.rescue, in old and
+    // new backups alike): gathered per account and put back through Coin
+    // Diary, wherever it keeps the money now.
+    final money = <String, Map<String, String>>{};
     for (final e in data.entries) {
+      final part = WalletVault.moneyPartOf(e.key);
+      if (part == null) continue;
+      (money[part.$1] ??= {})[part.$2] = e.value.toString();
+    }
+    if (money.isNotEmpty && !keepHere) {
+      final dir = await WalletVault.diaryDir();
+      for (final e in money.entries) {
+        try {
+          await pochi.Pochi.restoreStored(e.key, e.value, diaryDir: dir);
+          n += e.value.length;
+        } catch (_) {}
+      }
+    }
+    for (final e in data.entries) {
+      if (WalletVault.moneyPartOf(e.key) != null) continue; // done above
       if (keepHere &&
           !e.key.startsWith('chat_cache_') &&
           prefs.containsKey(e.key)) {

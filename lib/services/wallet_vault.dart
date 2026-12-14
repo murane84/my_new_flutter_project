@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:path_provider/path_provider.dart';
+import 'package:pochi/pochi.dart' as pochi;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../e2ee/seal_ingress.dart';
@@ -25,6 +28,51 @@ class WalletVault {
   static const _vaultPrefix = 'aluta_wallet_vault_';
   static String _mine(int uid) => 'aluta_pochi_$uid.';
   static String _vaultKey(int uid) => '$_vaultPrefix$uid';
+
+  /// The diary's storage name for an account (Coin Diary's storagePrefix).
+  static String prefixOf(int uid) => 'aluta_pochi_$uid';
+
+  // ── Where the money is kept ──────────────────────────────────────────────
+  // On phones and computers each account's diary is its own small file in
+  // this folder (PochiHost.diaryDir); the web keeps the settings. The money
+  // is only ever read / put back / removed through Coin Diary
+  // (Pochi.readStored / restoreStored / clearStored), never by its keys.
+
+  static String? _dir;
+  static bool _dirKnown = false;
+
+  /// The diary folder (null on the web). Known once [diaryDir] has run —
+  /// Home asks for it at start, before any diary opens.
+  static String? get diaryDirNow => _dir;
+  static bool get diaryDirKnown => _dirKnown || kIsWeb;
+
+  static Future<String?> diaryDir() async {
+    if (kIsWeb) return null;
+    if (_dirKnown) return _dir;
+    try {
+      _dir = (await getApplicationSupportDirectory()).path;
+    } catch (_) {
+      _dir = null; // no folder: the settings keep working
+    }
+    _dirKnown = true;
+    return _dir;
+  }
+
+  /// The account signing out (or being deleted): its stored diary is
+  /// removed by [dropLeaving] once the settings are cleared.
+  static int? _leaving;
+
+  /// After the settings were cleared at sign-out / account deletion: the
+  /// leaving account's diary goes from this device too (its locked copy, if
+  /// any, was taken by [beforeClear]). Closes that diary first.
+  static Future<void> dropLeaving() async {
+    final uid = _leaving;
+    _leaving = null;
+    if (uid == null) return;
+    try {
+      await pochi.Pochi.clearStored(prefixOf(uid), diaryDir: await diaryDir());
+    } catch (_) {}
+  }
 
   /// The account's key, held in memory once fetched so signing out works
   /// even without a connection.
@@ -65,6 +113,7 @@ class WalletVault {
     try {
       final prefs = await SharedPreferences.getInstance();
       final uid = await SealIngress.myUid();
+      _leaving = uid;
       for (final k in prefs.getKeys()) {
         if (k.startsWith(_vaultPrefix) && (lockMine || k != _vaultKey(uid ?? -1))) {
           final v = prefs.getString(k);
@@ -73,11 +122,23 @@ class WalletVault {
       }
       if (!lockMine || uid == null) return keep;
       final data = <String, String>{};
+      // Drafts, place, sync state: from the settings, as before. The money
+      // itself comes through Coin Diary (it may live in its own file), and
+      // is locked under the same names as always, so older copies still
+      // open and newer ones open on older builds.
       for (final k in prefs.getKeys()) {
-        if (k.startsWith(_mine(uid))) {
+        if (k.startsWith(_mine(uid)) &&
+            !k.endsWith('.v1') &&
+            !k.endsWith('.v1.rescue')) {
           final v = prefs.get(k);
           if (v is String) data[k] = v;
         }
+      }
+      final prefix = prefixOf(uid);
+      final stored =
+          await pochi.Pochi.readStored(prefix, diaryDir: await diaryDir());
+      for (final e in stored.entries) {
+        data['$prefix.${e.key}'] = e.value;
       }
       if (data.isEmpty) return keep;
       // An older locked copy (it couldn't be opened yet) is carried inside
@@ -148,14 +209,26 @@ class WalletVault {
   static Future<void> _write(
       SharedPreferences prefs, Map<String, dynamic> data, List<int> key) async {
     final older = data.remove('__older_vault');
+    final dir = await diaryDir();
     for (final e in data.entries) {
       final v = '${e.value}';
-      final here = prefs.getString(e.key);
-      if (here == null) {
-        await prefs.setString(e.key, v);
-      } else if (e.key.endsWith('.v1')) {
-        await prefs.setString(e.key, mergeMoney(here, v));
+      final money = _moneyPart(e.key);
+      if (money != null) {
+        // The money, through Coin Diary (its file or the settings): joined
+        // with what's here (what's here wins), or put back if none.
+        final (prefix, part) = money;
+        final here = (await pochi.Pochi.readStored(prefix, diaryDir: dir))[part];
+        if (part == 'v1') {
+          await pochi.Pochi.restoreStored(
+              prefix, {'v1': here == null ? v : mergeMoney(here, v)},
+              diaryDir: dir);
+        } else if (here == null) {
+          await pochi.Pochi.restoreStored(prefix, {part: v}, diaryDir: dir);
+        }
+        continue;
       }
+      final here = prefs.getString(e.key);
+      if (here == null) await prefs.setString(e.key, v);
       // Drafts and place: what's here is newer.
     }
     // An older locked copy carried inside: joined in last, so the newer
@@ -165,6 +238,16 @@ class WalletVault {
       if (inner != null) await _write(prefs, inner, key);
     }
   }
+
+  /// `aluta_pochi_<id>.v1` → (`aluta_pochi_<id>`, 'v1'); `….v1.rescue` →
+  /// (…, 'v1.rescue'); anything else → null.
+  static (String, String)? _moneyPart(String key) {
+    final m = RegExp(r'^(aluta_pochi_[^.]+)\.(v1|v1\.rescue)$').firstMatch(key);
+    return m == null ? null : (m.group(1)!, m.group(2)!);
+  }
+
+  /// [_moneyPart], for the backups.
+  static (String, String)? moneyPartOf(String key) => _moneyPart(key);
 
   /// Join two saved Wallet Diaries: every list of records is joined by id
   /// ([here]'s copy wins), every other field is [here]'s.

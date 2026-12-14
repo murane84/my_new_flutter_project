@@ -67,6 +67,7 @@ import 'services/opening_chime.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
+import 'services/wallet_vault.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 bool _spaceFullHooked = false;
@@ -278,6 +279,10 @@ Future<void> _bootstrapServices() {
     }
     final fcmSettled = FcmService.instance.firebaseSettled;
     if (!fcmSettled.isCompleted) fcmSettled.complete();
+    // My Wallet Diary's folder, known before any diary opens.
+    try {
+      await WalletVault.diaryDir();
+    } catch (_) {}
     // Restore backed-up song-detail edits so custom titles/artists show at once.
     try {
       await metadataStore.load();

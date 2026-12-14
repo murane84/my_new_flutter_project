@@ -1402,6 +1402,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Seed any live "Listening Rooms" a friend is already hosting (events keep
     // this current afterwards).
     _preparedOr('liveRooms', LiveRoomsRegistry.instance.loadSnapshot);
+    // My Wallet Diary's own refreshes (shared names, reminders, sync with
+    // my other devices) at Home's first quiet moment (it starts them by
+    // itself ~3 s after the diary opens if not asked).
+    AfterStart.add(pochi.Pochi.warmLater, soon: true);
 
     // Foreground heartbeat: keep the server-side presence alive while the app
     // is open, so idling no longer silently drops the user offline.
@@ -4976,7 +4980,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   Future<void> _signOutFromGate() async {
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
-    pochi.Pochi.flush(); // a look change still waiting goes in first
+    await pochi.Pochi.flush(); // a change still waiting goes in first
     await WalletLock.forgetAll();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
@@ -5004,6 +5008,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     QuietSave.dropAll();
     await ChatCacheStore.clearAll();
     await SpaceCopyStore.clearAll(); // …and the Our Space copies
+    // 👛 The leaving account's Wallet Diary (its file / settings copy)
+    // goes too; its locked copy was taken above.
+    await WalletVault.dropLeaving();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;
@@ -5984,7 +5991,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     if (confirmed != true) return;
     // 👛 Lock this account's Wallet Diary away first (while still signed in,
     // for its key); it's put back below, after everything else is cleared.
-    pochi.Pochi.flush(); // a look change still waiting goes in first
+    await pochi.Pochi.flush(); // a change still waiting goes in first
     await WalletLock.forgetAll();
     final keptWallets = await WalletVault.beforeClear();
     // 💬 …and its chats (often the only copy: delivered messages leave the
@@ -6011,6 +6018,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     QuietSave.dropAll();
     await ChatCacheStore.clearAll();
     await SpaceCopyStore.clearAll(); // …and the Our Space copies
+    // 👛 The leaving account's Wallet Diary (its file / settings copy)
+    // goes too; its locked copy was taken above.
+    await WalletVault.dropLeaving();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
     if (!mounted) return;

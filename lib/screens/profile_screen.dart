@@ -652,6 +652,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       QuietSave.dropAll();
       await ChatCacheStore.clearAll(); // this account's chats on this phone
       await SpaceCopyStore.clearAll(); // …and its Our Space copies
+      // 👛 The leaving account's Wallet Diary (its file / settings copy)
+      // goes too; its locked copy was taken above.
+      await WalletVault.dropLeaving();
       await WalletVault.putBack(others);
       await AccountVault.putBack(otherChats);
       await BiometricService.instance.disable();

@@ -34,6 +34,11 @@ pochi.PochiHost myWalletHost(int uid,
         {required int accent, VoidCallback? onExit}) =>
     pochi.PochiHost(
       storagePrefix: 'aluta_pochi_$uid',
+      // Phones and computers: the money in its own small file (no rewrite
+      // of the whole settings file per save). Signing out and backups reach
+      // it through Coin Diary (WalletVault / LocalBackupService). Null on
+      // the web (the settings), and until the folder is known.
+      diaryDir: WalletVault.diaryDirNow,
       ownLock: false,
       title: 'My Wallet Diary',
       tagline: 'Your money, privately',
@@ -144,5 +149,6 @@ Future<({List<int> bytes, String name})?> _webCamera() async {
 /// money format) without taking over a Wallet Diary layer already open.
 Future<void> ensureMyWalletLoaded(int uid, int accent) async {
   if (pochi.Pochi.isOpenFor('aluta_pochi_$uid')) return;
+  await WalletVault.diaryDir(); // the diary's folder, before it opens
   await pochi.Pochi.open(myWalletHost(uid, accent: accent));
 }

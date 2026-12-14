@@ -55,13 +55,45 @@ class UploadManager {
     if (p != null && p < 0.90 && prev != null && (p - prev).abs() < 0.01) {
       return;
     }
+    // Never backwards in the final stretch (the creep below may be ahead
+    // of a repeated 90% from the byte phase).
+    if (p != null && p >= 0.90 && prev != null && p < prev) return;
     up.optimistic['__upProgress'] = p;
     _bump();
+    final k = '$convKey/$tempId';
+    if (p != null && p >= 0.895 && p < 0.96) {
+      _startCreep(k, convKey, tempId);
+    } else {
+      _creep.remove(k)?.cancel();
+    }
+  }
+
+  // The last bytes are "sent" as soon as they're handed to the phone's
+  // network buffer: the bar reached 90% and then sat still while the file
+  // really travelled and the server stored it — then snapped to 100%. In
+  // that last stretch the bar now creeps gently on towards 95% (slowing as
+  // it gets there), so it never looks frozen; the server's answer carries it
+  // to 96% and the created message to 100%.
+  final Map<String, Timer> _creep = {};
+
+  void _startCreep(String k, String convKey, String tempId) {
+    _creep[k] ??= Timer.periodic(const Duration(milliseconds: 350), (_) {
+      final u = _find(convKey, tempId);
+      final cur = u?.optimistic['__upProgress'] as double?;
+      if (u == null || cur == null || cur >= 0.95 ||
+          u.optimistic['status'] == 'failed') {
+        _creep.remove(k)?.cancel();
+        return;
+      }
+      u.optimistic['__upProgress'] = cur + (0.954 - cur) * 0.05;
+      _bump();
+    });
   }
 
   /// Finish an upload: [sent] is the real created message, or null on failure
   /// (the optimistic is kept, marked failed, so the ! retry still works).
   void finish(String convKey, String tempId, Map<String, dynamic>? sent) {
+    _creep.remove('$convKey/$tempId')?.cancel();
     final up = _find(convKey, tempId);
     if (up == null) return;
     if (sent != null) {

@@ -1050,21 +1050,20 @@ extension _ChatPageHelpers2 on _ChatPageState {
             type: type,
             bytes: sendBytes);
         final sealKey = sealedUp.key;
-        final up = await appBusy.run(() => ApiService().uploadMedia(
-            bytes: sealedUp.bytes,
-            filePath: sealedUp.path,
-            filename: sealKey != null ? 'sealed' : sendName,
-            mime: sealKey != null ? SealMedia.uploadMime : sendMime,
-            sealedKind: sealKey != null ? type : null,
-            ephemeral: ephemeral,
-            onProgress: (sent, total) => UploadManager.instance.progress(
-                convKey,
-                tempId,
-                // Bytes handed to the socket aren't "done" — the server still
-                // has to receive + accept them, then we create the message.
-                // Map the byte phase to 0..90% and let the final steps carry
-                // it smoothly to 100%, so it never slams to ~99% then stalls.
-                total > 0 ? (sent / total * 0.90).clamp(0.0, 0.90) : null)));
+        // The bar follows the file's real travel time (this phone's learned
+        // upload speed), easing to 90% — the bytes are handed to the network
+        // in one go, so counting them made it snap to 90% and freeze.
+        final up = await UploadPace.track(
+            sealedUp.bytes.isNotEmpty ? sealedUp.bytes.length : sendBytes.length,
+            (p) => UploadManager.instance.progress(convKey, tempId, p),
+            () => appBusy.run(() => ApiService().uploadMedia(
+                  bytes: sealedUp.bytes,
+                  filePath: sealedUp.path,
+                  filename: sealKey != null ? 'sealed' : sendName,
+                  mime: sealKey != null ? SealMedia.uploadMime : sendMime,
+                  sealedKind: sealKey != null ? type : null,
+                  ephemeral: ephemeral,
+                )));
         if (up == null || up['url'] == null) {
           UploadManager.instance.finish(convKey, tempId, null);
           if (mounted) {

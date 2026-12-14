@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart' show SpringSimulation, SpringDescription;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 
+import '../services/upload_pace.dart';
 import '../services/fcm_service.dart' show ActiveChat;
 import '../services/bond_live.dart';
 import '../services/install_id.dart';

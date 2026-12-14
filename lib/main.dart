@@ -251,56 +251,62 @@ Future<void> _bootstrapServices() {
   return _bootstrapFuture ??= () async {
     // Windows: Aluta's soft emoji (downloaded once, in the background).
     unawaited(EmojiFont.init());
-    // Media session (car / Bluetooth / lock-screen controls + the foreground
-    // service that keeps the app alive & online while music plays).
-    try {
-      await initAudioService();
-    } catch (_) {/* never block launch on the media session */}
-    // Saved chat wallpapers, before any chat paints (otherwise a chat shows
-    // the built-in default for a beat, then swaps to the chosen one).
-    try {
-      await loadChatBackground();
-    } catch (_) {}
-    try {
+    // Push notifications (Android/iOS only) are NOT needed for the first
+    // screen — set up alongside, without holding the splash (Firebase and
+    // its permission ask could take seconds). The push sign-up waits for
+    // it on its own (FcmService.firebaseSettled). Firebase reads its config
+    // from android/app/google-services.json; if that isn't set up, this
+    // fails softly and the app still runs (WebSocket-only delivery).
+    Future<void> step(Future<void> Function() f) async {
+      try {
+        await f();
+      } catch (_) {/* never block launch on one of these */}
+    }
+
+    final notifications = step(() async {
       await initNotifications();
       listenForInlineRepliesHere();
-    } catch (_) {}
-    // Push notifications (Android/iOS only). Firebase reads its config from
-    // android/app/google-services.json; if that or the Firebase project isn't
-    // set up, this whole block fails softly and the app still runs (WebSocket-
-    // only delivery). The background handler is registered here (a few ms after
-    // the first frame) rather than before runApp.
-    if (fcmSupported) {
-      try {
-        await Firebase.initializeApp();
-        FirebaseMessaging.onBackgroundMessage(_fcmBackgroundHandler);
-        await FcmService.instance.init();
-      } catch (_) {/* Firebase not configured yet — non-fatal */}
-    }
-    final fcmSettled = FcmService.instance.firebaseSettled;
-    if (!fcmSettled.isCompleted) fcmSettled.complete();
-    // My Wallet Diary's folder, known before any diary opens.
-    try {
-      await WalletVault.diaryDir();
-    } catch (_) {}
-    // Restore backed-up song-detail edits so custom titles/artists show at once.
-    try {
-      await metadataStore.load();
-    } catch (_) {}
-    // Phone-book names in memory before the chat list paints (no registered
-    // name first, then a snap to "My wife"). Snapshot first, account backup on
-    // a fresh install.
-    try {
-      await ContactNames.instance
+    });
+    unawaited(() async {
+      // (Its foreground pushes are shown through the notifications set up
+      // just above.)
+      await notifications;
+      if (fcmSupported) {
+        try {
+          await Firebase.initializeApp();
+          FirebaseMessaging.onBackgroundMessage(_fcmBackgroundHandler);
+          await FcmService.instance.init();
+        } catch (_) {/* Firebase not configured yet — non-fatal */}
+      }
+      final fcmSettled = FcmService.instance.firebaseSettled;
+      if (!fcmSettled.isCompleted) fcmSettled.complete();
+    }());
+    // What the first screen needs — side by side, not one after another
+    // (the splash waited for each in turn).
+    await Future.wait([
+      // Media session (car / Bluetooth / lock-screen controls + the
+      // foreground service that keeps the app alive & online while music
+      // plays) — before the player restores the last song.
+      step(initAudioService),
+      // Saved chat wallpapers, before any chat paints (otherwise a chat
+      // shows the built-in default for a beat, then swaps to the chosen one).
+      step(loadChatBackground),
+      notifications,
+      // My Wallet Diary's folder, known before any diary opens.
+      step(() async => WalletVault.diaryDir()),
+      // Backed-up song-detail edits, so custom titles/artists show at once.
+      step(metadataStore.load),
+      // Phone-book names in memory before the chat list paints (no
+      // registered name first, then a snap to "My wife"). Snapshot first,
+      // account backup on a fresh install.
+      step(() => ContactNames.instance
           .prime()
-          .timeout(const Duration(seconds: 4), onTimeout: () {});
-    } catch (_) {}
-    // Warm the in-memory auth caches (access token + API origin) so the first
-    // protected avatar/image frame in Home can attach the auth header (otherwise
-    // a cold-start frame could 401), scoped to our host (never leaked to CDNs).
-    try {
-      await warmMediaAuth();
-    } catch (_) {}
+          .timeout(const Duration(seconds: 4), onTimeout: () {})),
+      // The in-memory auth caches (access token + API origin), so the first
+      // protected avatar/image frame in Home can attach the auth header
+      // (otherwise a cold-start frame could 401), scoped to our host.
+      step(warmMediaAuth),
+    ]);
     // Start listening for images shared into Aluta while it's running (Android/
     // iOS only; a no-op elsewhere).
     _listenForSharedMedia();

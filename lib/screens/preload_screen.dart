@@ -64,6 +64,7 @@ class _PreloadScreenState extends State<PreloadScreen>
   String _greeting = ''; // mood-of-the-moment welcome (AlutaMood)
   Timer? _ticker;
   bool _done = false;
+  bool _warm = false; // lists already here: a short moment (see _run)
 
   // Reveal (content + decor fade/rise in after the native-matching first frame)
   // and a gentle heartbeat pulse on the mark.
@@ -81,7 +82,7 @@ class _PreloadScreenState extends State<PreloadScreen>
       if (!mounted) return;
       final diff = _target - _shown;
       if (diff.abs() < 0.0015) return;
-      setState(() => _shown += diff * 0.18);
+      setState(() => _shown += diff * (_warm ? 0.4 : 0.18));
     });
     // Hold the native-identical first frame for a beat, then wake the screen.
     Future.delayed(const Duration(milliseconds: 180), () {
@@ -128,7 +129,12 @@ class _PreloadScreenState extends State<PreloadScreen>
 
     // Show the branded moment for at least this long so the hand-off + animation
     // read smoothly even when everything loads instantly (web / warm relaunch).
-    final minShow = DateTime.now().add(const Duration(milliseconds: 1300));
+    // A warm start (lists already on the phone) has little to wait for:
+    // a short moment, a quicker bar — Home is ready, so it goes first. A
+    // fresh install keeps the full moment while it really loads.
+    _warm = !firstRun;
+    final minShow = DateTime.now()
+        .add(Duration(milliseconds: firstRun ? 1300 : 450));
 
     await SongInsights.instance.load();
     _bump(
@@ -213,14 +219,15 @@ class _PreloadScreenState extends State<PreloadScreen>
     _bump(_wFinal, 'Almost there…');
     // Hold until the eased bar reaches full AND the minimum moment has shown,
     // with a safety cap so a stalled tick can never trap us.
-    final capAt = DateTime.now().add(const Duration(milliseconds: 2400));
+    final capAt = DateTime.now()
+        .add(Duration(milliseconds: _warm ? 900 : 2400));
     while (mounted &&
         (_shown < 0.995 || DateTime.now().isBefore(minShow)) &&
         DateTime.now().isBefore(capAt)) {
       await Future.delayed(const Duration(milliseconds: 40));
     }
     if (mounted) setState(() => _shown = 1.0);
-    await Future.delayed(const Duration(milliseconds: 260));
+    await Future.delayed(Duration(milliseconds: _warm ? 120 : 260));
     _finish();
   }
 

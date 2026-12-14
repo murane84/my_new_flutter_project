@@ -833,6 +833,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   // Per-moment keys so a diary entry can glide back to the exact Pinned moment
   // it grew from; _highlightMomentId briefly glows that card on arrival.
   final Map<int, GlobalKey> _momentKeys = {};
+  // The Pinned moments list (built lazily: a moment far down has no card
+  // yet, so a jump to it scrolls down until it's built — see _jumpToMoment).
+  final ScrollController _momentsScroll = ScrollController();
   int? _highlightMomentId;
   // On narrow screens the section list lives in a left drawer that slides in
   // over the content; this tracks whether it's showing.
@@ -900,6 +903,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     _liveSub?.close();
     spaceEventBus.removeListener(_onSpaceEvent);
     _diaryPageCtrl.dispose();
+    _momentsScroll.dispose();
     _qAnswerCtrl.dispose();
     _qFocus.dispose();
     // Flush the "seen" counts now rather than losing a pending save.
@@ -1853,7 +1857,21 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     // then let it breathe once (the same "here it is" as everywhere).
     Future.delayed(const Duration(milliseconds: 320), () async {
       if (!mounted) return;
-      final ctx = _momentKeys[momentId]?.currentContext;
+      var ctx = _momentKeys[momentId]?.currentContext;
+      // Not built yet (further down the lazy list): step down until it is.
+      for (var i = 0;
+          i < 40 &&
+              (ctx == null || !ctx.mounted) &&
+              _momentsScroll.hasClients &&
+              _momentsScroll.offset < _momentsScroll.position.maxScrollExtent;
+          i++) {
+        final p = _momentsScroll.position;
+        _momentsScroll.jumpTo(
+            (p.pixels + p.viewportDimension).clamp(0.0, p.maxScrollExtent));
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        ctx = _momentKeys[momentId]?.currentContext;
+      }
       if (ctx != null && ctx.mounted) {
         await Scrollable.ensureVisible(
           ctx,

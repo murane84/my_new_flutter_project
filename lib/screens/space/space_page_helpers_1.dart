@@ -1171,30 +1171,23 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           Icons.queue_music_rounded,
           'Our Playlist',
           onMenu: onMenu,
-          body: Column(
-            children: [
-              _songMilestoneCard(scheme),
-              const SizedBox(height: 16),
+          listenable: Listenable.merge([_playlistFilter, _trackAvailRev]),
+          rows: () {
+            final f = _playlistFilter.value;
+            return [
+              () => _songMilestoneCard(scheme),
+              () => const SizedBox(height: 16),
               if (tracks.isEmpty)
-                _playlistEmpty(scheme)
+                () => _playlistEmpty(scheme)
               else ...[
-                _playlistFilterBar(scheme, tracks),
-                const SizedBox(height: 10),
-                ValueListenableBuilder<String>(
-                  valueListenable: _playlistFilter,
-                  builder: (_, f, _) => ValueListenableBuilder<int>(
-                    valueListenable: _trackAvailRev,
-                    builder: (_, _, _) => Column(children: [
-                      for (final t in tracks)
-                        if (f == 'all' ||
-                            (f == 'mine') == (t['mine'] == true))
-                          _trackRow(scheme, t),
-                    ]),
-                  ),
-                ),
+                () => _playlistFilterBar(scheme, tracks),
+                () => const SizedBox(height: 10),
+                for (final t in tracks)
+                  if (f == 'all' || (f == 'mine') == (t['mine'] == true))
+                    () => _trackRow(scheme, t),
               ],
-            ],
-          ),
+            ];
+          },
           footer: Row(
             children: [
               Expanded(
@@ -1239,19 +1232,20 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           Icons.favorite_rounded,
           'Pinned moments',
           onMenu: onMenu,
-          body: feed.isEmpty
-              ? _momentsEmpty(scheme)
-              : Column(
-                  children: [
+          body: feed.isEmpty ? _momentsEmpty(scheme) : null,
+          controller: _momentsScroll,
+          rows: feed.isEmpty
+              ? null
+              : () => [
                     // "2 hearts can't be opened here — tidy up?"
-                    _brokenHeartsBanner(scheme, moments),
+                    () => _brokenHeartsBanner(scheme, moments),
                     for (final item in feed)
                       item['_t'] == 'dedication'
-                          ? _dedicationCard(
+                          ? () => _dedicationCard(
                               scheme, item['_d'] as Map<String, dynamic>)
-                          : _momentCard(
+                          : () => _momentCard(
                               scheme, item['_d'] as Map<String, dynamic>),
-                  ]),
+                  ],
           footer: _footerPrimary(
               'Send a moment', Icons.favorite_border_rounded, _sendMoment),
         );
@@ -1290,18 +1284,30 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
     }
   }
 
+  /// [rows]: a long section (playlist, moments) as rows built lazily — only
+  /// those near the screen are built and laid out (opening one used to
+  /// build every song / moment at once: a 1 s pause). [listenable] rebuilds
+  /// the rows (a filter); [body] is for short sections.
   Widget _sectionPanel(
     ColorScheme scheme,
     IconData icon,
     String title, {
-    required Widget body,
+    Widget? body,
+    List<Widget Function()> Function()? rows,
+    Listenable? listenable,
+    ScrollController? controller,
     Widget? footer,
     VoidCallback? onMenu,
   }) {
     return _solidPanel(
         scheme,
         _sectionPanelBody(scheme, icon, title,
-            body: body, footer: footer, onMenu: onMenu));
+            body: body,
+            rows: rows,
+            listenable: listenable,
+            controller: controller,
+            footer: footer,
+            onMenu: onMenu));
   }
 
   /// One solid panel under a whole section (its title and everything
@@ -1326,10 +1332,23 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
     ColorScheme scheme,
     IconData icon,
     String title, {
-    required Widget body,
+    Widget? body,
+    List<Widget Function()> Function()? rows,
+    Listenable? listenable,
+    ScrollController? controller,
     Widget? footer,
     VoidCallback? onMenu,
   }) {
+    Widget lazy() {
+      final r = rows!();
+      return ListView.builder(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+        itemCount: r.length,
+        itemBuilder: (_, i) => r[i](),
+      );
+    }
+
     return Column(
       children: [
         Padding(
@@ -1356,10 +1375,17 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
-            child: body,
-          ),
+          child: rows == null
+              ? SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+                  child: body,
+                )
+              : listenable == null
+                  ? lazy()
+                  : ListenableBuilder(
+                      listenable: listenable,
+                      builder: (_, _) => lazy(),
+                    ),
         ),
         if (footer != null) _footerBar(footer),
       ],

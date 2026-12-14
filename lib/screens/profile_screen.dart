@@ -645,6 +645,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       forgetSharedReceipts();
       try {
         final prefs = await SharedPreferences.getInstance();
+        QuietSave.dropAll(); // nothing waiting lands after the clear
         await prefs.clear();
       } catch (_) {}
       QuietSave.dropAll();

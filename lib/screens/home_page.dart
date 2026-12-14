@@ -4995,6 +4995,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await ApiService().logoutUser();
     try {
       final prefs = await SharedPreferences.getInstance();
+      QuietSave.dropAll(); // nothing waiting lands after the clear
       await prefs.clear();
     } catch (_) {}
     // The chats kept in their own files go too (a locked copy was kept).
@@ -6001,6 +6002,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await ConnectedContactsService.instance.clear();
     await ApiService().logoutUser();
     final prefs = await SharedPreferences.getInstance();
+    QuietSave.dropAll(); // nothing waiting lands after the clear
     await prefs.clear();
     // The chats kept in their own files go too (a locked copy was kept).
     QuietSave.dropAll();

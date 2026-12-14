@@ -28,6 +28,7 @@ import '../e2ee/seal_polls.dart';
 import '../e2ee/seal_scope.dart';
 import '../e2ee/seal_primitives.dart' show SealError;
 import 'chat/song_cache.dart';
+import '../utils/real_upload.dart';
 import '../services/password_check.dart';
 
 final _logger = Logger();
@@ -5068,30 +5069,14 @@ class ApiService {
       http.StreamedResponse streamed;
       if (onProgress == null) {
         streamed = await req.send();
+      } else if (realUploadProgress) {
+        // Phones and computers: progress counts the bytes as they really
+        // leave for the server (see real_upload_io.dart).
+        streamed = await sendWithProgress(req, onProgress);
       } else {
-        // Wrap the finalized multipart body so we can report how many bytes
-        // have been pushed up — drives the in-bubble upload percentage.
-        // IMPORTANT: finalize() FIRST — that's what stamps the
-        // `content-type: multipart/form-data; boundary=…` header on the
-        // request. Copy headers only AFTER, or the server gets a body it
-        // can't parse (upload reaches 100% then fails).
-        final body = req.finalize();
-        final total = req.contentLength;
-        var sent = 0;
-        final sreq = http.StreamedRequest(req.method, req.url)
-          ..headers.addAll(req.headers)
-          ..contentLength = total;
-        body.listen(
-          (chunk) {
-            sent += chunk.length;
-            onProgress(sent, total);
-            sreq.sink.add(chunk);
-          },
-          onError: sreq.sink.addError,
-          onDone: sreq.sink.close,
-          cancelOnError: true,
-        );
-        streamed = await http.Client().send(sreq);
+        // Web: the browser takes the whole body at once, so there's no real
+        // progress to report — callers show the estimated bar (UploadPace).
+        streamed = await req.send();
       }
       final resp = await http.responseFrom(streamed);
       if (resp.statusCode >= 200 && resp.statusCode < 300) {

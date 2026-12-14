@@ -1050,20 +1050,35 @@ extension _ChatPageHelpers2 on _ChatPageState {
             type: type,
             bytes: sendBytes);
         final sealKey = sealedUp.key;
-        // The bar follows the file's real travel time (this phone's learned
-        // upload speed), easing to 90% — the bytes are handed to the network
-        // in one go, so counting them made it snap to 90% and freeze.
-        final up = await UploadPace.track(
-            sealedUp.bytes.isNotEmpty ? sealedUp.bytes.length : sendBytes.length,
-            (p) => UploadManager.instance.progress(convKey, tempId, p),
-            () => appBusy.run(() => ApiService().uploadMedia(
+        // Phones and computers: the bar counts the bytes as they really leave
+        // for the server (0..90%; the server's answer and the message carry
+        // it to 100%). The web can't see that, so there it follows this
+        // device's learned upload speed instead (UploadPace).
+        Future<Map<String, dynamic>?> send({bool real = false}) =>
+            appBusy.run(() => ApiService().uploadMedia(
                   bytes: sealedUp.bytes,
                   filePath: sealedUp.path,
                   filename: sealKey != null ? 'sealed' : sendName,
                   mime: sealKey != null ? SealMedia.uploadMime : sendMime,
                   sealedKind: sealKey != null ? type : null,
                   ephemeral: ephemeral,
-                )));
+                  onProgress: real
+                      ? (sent, total) => UploadManager.instance.progress(
+                          convKey,
+                          tempId,
+                          total > 0
+                              ? (sent / total * 0.90).clamp(0.0, 0.90)
+                              : null)
+                      : null,
+                ));
+        final up = realUploadProgress
+            ? await send(real: true)
+            : await UploadPace.track(
+                sealedUp.bytes.isNotEmpty
+                    ? sealedUp.bytes.length
+                    : sendBytes.length,
+                (p) => UploadManager.instance.progress(convKey, tempId, p),
+                send);
         if (up == null || up['url'] == null) {
           UploadManager.instance.finish(convKey, tempId, null);
           if (mounted) {

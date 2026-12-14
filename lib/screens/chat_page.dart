@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart' show SpringSimulation, SpringDescription;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 
 import '../services/upload_pace.dart';
+import '../utils/real_upload.dart' show realUploadProgress;
 import '../services/fcm_service.dart' show ActiveChat;
 import '../services/bond_live.dart';
 import '../services/install_id.dart';

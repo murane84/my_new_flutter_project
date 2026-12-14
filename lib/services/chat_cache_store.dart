@@ -20,6 +20,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///    swapped in, so a crash mid-write never loses the chat);
 ///  - the newest messages of every chat are kept in a small index, so the
 ///    chat list's previews don't unpack whole chats.
+///  - like the address book, only what CHANGED is written: each save adds the
+///    new, changed or removed messages to a small log next to the chat
+///    (`<key>.log`), instead of re-packing and rewriting the whole history
+///    (up to 3000 messages) for one tick. Reading a chat replays its log;
+///    once the log grows long the chat is written whole again and the log
+///    starts over.
 /// Keys stay as before (`chat_cache_<me>_<friend>` / `…_g<conversation>`).
 /// The first time, chats still in the settings move to files by themselves.
 /// On the web (no files) the settings are kept.
@@ -57,6 +63,17 @@ class ChatCacheStore {
   /// its way then lands nowhere, so no chat comes back after a sign-out.
   static int _gen = 0;
 
+  /// What's on disk per chat: each message's fingerprint (see [_sigOf]), so
+  /// a save can tell what changed. Unknown → the next save writes it whole.
+  static final Map<String, Map<String, int>> _sig = {};
+
+  /// How many changes a chat's log holds (written whole again past [_logMax]).
+  static final Map<String, int> _logLines = {};
+  static const _logMax = 400;
+
+  /// One save per chat at a time (log lines never interleave).
+  static final Map<String, Future<void>> _chain = {};
+
   /// Each chat's newest messages (for the list's previews).
   static Map<String, List<Map<String, dynamic>>> _tails = {};
   static Timer? _tailsTimer;
@@ -90,6 +107,8 @@ class ChatCacheStore {
 
   static File? _file(String key) =>
       _dir == null ? null : File('${_dir!.path}${Platform.pathSeparator}$key.json');
+  static File? _logFile(String key) =>
+      _dir == null ? null : File('${_dir!.path}${Platform.pathSeparator}$key.log');
   static File? get _tailsFile =>
       _dir == null ? null : File('${_dir!.path}${Platform.pathSeparator}_tails.json');
 
@@ -127,11 +146,31 @@ class ChatCacheStore {
     final hot = _waiting[key] ?? _mem[key];
     if (hot != null) return List.of(hot);
     String? raw;
+    String? log;
     final f = _file(key);
     if (f != null) {
       try {
         if (await f.exists()) raw = await f.readAsString();
+        final lf = _logFile(key);
+        if (lf != null && await lf.exists()) log = await lf.readAsString();
       } catch (_) {}
+    }
+    if (raw != null || log != null) {
+      // The chat file plus its log of changes, put together (and each
+      // message's fingerprint taken) off the drawing thread when long.
+      final job = (raw ?? '[]', log ?? '');
+      try {
+        final r = (raw ?? '').length + (log ?? '').length > _bigText
+            ? await compute(_loadWithLog, job)
+            : _loadWithLog(job);
+        _sig[key] = r.sigs;
+        _logLines[key] = r.logLines;
+        _remember(key, r.list);
+        _tails[key] ??= _tailOf(r.list);
+        return List.of(r.list);
+      } catch (_) {
+        return null;
+      }
     }
     // The web, or a chat that couldn't move to a file yet.
     raw ??= (await SharedPreferences.getInstance()).getString(key);
@@ -165,6 +204,11 @@ class ChatCacheStore {
     if (hot != null) return true; // already unpacked: let the caller look
     try {
       final f = _file(key);
+      final lf = _logFile(key);
+      if (lf != null && await lf.exists() &&
+          (await lf.readAsString()).contains(needle)) {
+        return true;
+      }
       if (f != null && await f.exists()) {
         return (await f.readAsString()).contains(needle);
       }
@@ -239,7 +283,18 @@ class ChatCacheStore {
     await _saveTails();
   }
 
-  static Future<void> _put(String key) async {
+  static Future<void> _put(String key) {
+    final next = (_chain[key] ?? Future<void>.value())
+        .catchError((_) {})
+        .then((_) => _putNow(key));
+    _chain[key] = next;
+    next.whenComplete(() {
+      if (identical(_chain[key], next)) _chain.remove(key);
+    }).ignore();
+    return next;
+  }
+
+  static Future<void> _putNow(String key) async {
     final list = _waiting.remove(key);
     _timers.remove(key);
     final waiting = _onDisk.remove(key) ?? const [];
@@ -253,14 +308,25 @@ class ChatCacheStore {
     final gen = _gen;
     try {
       await ready();
-      final text = list.length > 200
-          ? await compute(jsonEncode, list)
-          : jsonEncode(list);
-      if (gen != _gen) throw StateError('cleared');
       final f = _file(key);
-      if (f != null) {
-        await _writeText(f, text);
+      if (f != null && await _appendChanges(key, list, gen)) {
+        ok = true; // only the changes, added to the log
+      } else if (f != null) {
+        // Whole: the first save of a chat this run, or its log grew long.
+        final r = list.length > 200
+            ? await compute(_encodeWithSigs, list)
+            : _encodeWithSigs(list);
+        if (gen != _gen) throw StateError('cleared');
+        await _writeText(f, r.text);
+        final lf = _logFile(key);
+        if (lf != null && await lf.exists()) await lf.delete();
+        _sig[key] = r.sigs;
+        _logLines[key] = 0;
       } else {
+        final text = list.length > 200
+            ? await compute(jsonEncode, list)
+            : jsonEncode(list);
+        if (gen != _gen) throw StateError('cleared');
         await (await SharedPreferences.getInstance()).setString(key, text);
       }
       ok = true;
@@ -272,6 +338,47 @@ class ChatCacheStore {
       ok ? c.complete() : c.completeError(StateError('not saved'));
     }
     _saveTailsSoon();
+  }
+
+  /// Add only what changed since the last save to the chat's log. False
+  /// when the chat should be written whole instead (fingerprints unknown,
+  /// the log is long, or most of the chat changed).
+  static Future<bool> _appendChanges(
+      String key, List<Map<String, dynamic>> list, int gen) async {
+    final sigs = _sig[key];
+    final lf = _logFile(key);
+    if (sigs == null || lf == null) return false;
+    if ((_logLines[key] ?? 0) >= _logMax) return false;
+    final lines = <String>[];
+    final fresh = <String, int>{};
+    final seen = <String>{};
+    for (final m in list) {
+      final id = '${m['id']}';
+      seen.add(id);
+      final h = _sigOf(m);
+      if (sigs[id] != h) {
+        lines.add(jsonEncode({'u': m}));
+        fresh[id] = h;
+        if (lines.length > list.length ~/ 2 + 20) return false;
+      }
+    }
+    final gone = [
+      for (final id in sigs.keys)
+        if (!seen.contains(id)) id
+    ];
+    for (final id in gone) {
+      lines.add(jsonEncode({'d': id}));
+    }
+    if (lines.isEmpty) return true; // nothing changed
+    if (gen != _gen) throw StateError('cleared');
+    await lf.writeAsString('${lines.join('\n')}\n',
+        mode: FileMode.append, flush: true);
+    sigs.addAll(fresh);
+    for (final id in gone) {
+      sigs.remove(id);
+    }
+    _logLines[key] = (_logLines[key] ?? 0) + lines.length;
+    return true;
   }
 
   /// A new file, then swapped in: a crash mid-write leaves the old copy.
@@ -308,9 +415,13 @@ class ChatCacheStore {
     }
     _mem.remove(key);
     _tails.remove(key);
+    _sig.remove(key);
+    _logLines.remove(key);
     try {
       final f = _file(key);
       if (f != null && await f.exists()) await f.delete();
+      final lf = _logFile(key);
+      if (lf != null && await lf.exists()) await lf.delete();
       await (await SharedPreferences.getInstance()).remove(key);
     } catch (_) {}
     _saveTailsSoon();
@@ -332,6 +443,8 @@ class ChatCacheStore {
     }
     _onDisk.clear();
     _mem.clear();
+    _sig.clear();
+    _logLines.clear();
     _tails = {};
     _tailsTimer?.cancel();
     await ready();
@@ -408,4 +521,83 @@ Map<String, List<Map<String, dynamic>>> _decodeTails(String raw) {
             if (m is Map) Map<String, dynamic>.from(m)
         ]
   };
+}
+
+/// A message's fingerprint: every field and value, in any order. Cheap — it
+/// reads the message (text keeps its own cached hash) instead of packing
+/// it — and the same on every thread of this run.
+int _sigOf(Object? v) {
+  if (v is Map) {
+    var h = 0x2545F491;
+    v.forEach((k, x) {
+      h = (h + ((k.hashCode * 31) ^ _sigOf(x))) & 0x3fffffff;
+    });
+    return h;
+  }
+  if (v is List) {
+    var h = 7;
+    for (final x in v) {
+      h = (h * 31 + _sigOf(x)) & 0x3fffffff;
+    }
+    return h;
+  }
+  return v.hashCode & 0x3fffffff;
+}
+
+({String text, Map<String, int> sigs}) _encodeWithSigs(
+        List<Map<String, dynamic>> list) =>
+    (
+      text: jsonEncode(list),
+      sigs: {for (final m in list) '${m['id']}': _sigOf(m)},
+    );
+
+/// A chat file plus its log of changes → the chat (newest first, at most
+/// 3000), each message's fingerprint, and how many changes the log held.
+({List<Map<String, dynamic>> list, Map<String, int> sigs, int logLines})
+    _loadWithLog((String, String) job) {
+  final (raw, log) = job;
+  final base = _decodeList(raw);
+  if (log.trim().isEmpty) {
+    return (
+      list: base,
+      sigs: {for (final m in base) '${m['id']}': _sigOf(m)},
+      logLines: 0,
+    );
+  }
+  final byId = <String, Map<String, dynamic>>{
+    for (final m in base) '${m['id']}': m
+  };
+  var n = 0;
+  for (final line in const LineSplitter().convert(log)) {
+    if (line.trim().isEmpty) continue;
+    n++;
+    try {
+      final op = jsonDecode(line);
+      if (op is! Map) continue;
+      final u = op['u'];
+      if (u is Map) {
+        final m = Map<String, dynamic>.from(u);
+        byId['${m['id']}'] = m;
+      } else if (op['d'] != null) {
+        byId.remove('${op['d']}');
+      }
+    } catch (_) {
+      // A line cut short by a crash: the ones before it still count.
+    }
+  }
+  final keyed = [
+    for (final m in byId.values)
+      (
+        DateTime.tryParse('${m['timestamp'] ?? ''}')?.millisecondsSinceEpoch ??
+            0,
+        m
+      )
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  var list = [for (final k in keyed) k.$2];
+  if (list.length > 3000) list = list.sublist(0, 3000);
+  return (
+    list: list,
+    sigs: {for (final m in list) '${m['id']}': _sigOf(m)},
+    logLines: n,
+  );
 }

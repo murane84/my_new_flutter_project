@@ -1008,8 +1008,15 @@ extension _ChatPageHelpers1 on _ChatPageState {
   /// it. A single old/unavailable item can't freeze the pointer (7-day grace).
   Future<void> _ackCachedToServer(List<Map<String, dynamic>> cached) async {
     final now = DateTime.now();
-    final sorted = [...cached]..sort((a, b) => _msgId(a).compareTo(_msgId(b)));
-    int safe = 0;
+    // Only what's past the last acknowledged point: everything before it
+    // was already checked (each save used to look at every photo in the
+    // chat again — hundreds of file checks for one new message).
+    final from = _lastCachedAck;
+    final sorted = [
+      for (final m in cached)
+        if (_msgId(m) > from) m
+    ]..sort((a, b) => _msgId(a).compareTo(_msgId(b)));
+    int safe = from;
     for (final m in sorted) {
       final id = _msgId(m);
       if (id <= 0) continue;
@@ -1133,14 +1140,19 @@ extension _ChatPageHelpers1 on _ChatPageState {
         map[id] = m;
       }
     }
-    return map.values.toList()
-      ..sort((a, b) {
-        final ta = DateTime.tryParse(a['timestamp'] ?? '') ??
-            DateTime.fromMillisecondsSinceEpoch(0);
-        final tb = DateTime.tryParse(b['timestamp'] ?? '') ??
-            DateTime.fromMillisecondsSinceEpoch(0);
-        return tb.compareTo(ta);
-      });
+    // Each time read ONCE, then sorted (newest first). Reading the times
+    // inside the comparison parsed two dates per comparison — some 70,000
+    // for a 3000-message chat, on the drawing thread, on every merge.
+    final keyed = [
+      for (final m in map.values)
+        (
+          DateTime.tryParse('${m['timestamp'] ?? ''}')
+                  ?.millisecondsSinceEpoch ??
+              0,
+          m
+        )
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final k in keyed) k.$2];
   }
 
   /// Union of two heart_opens JSON maps ({uid: iso}); [server] wins per key.

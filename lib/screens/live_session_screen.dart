@@ -1117,9 +1117,14 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     if (mine) _c.sendReaction(emoji);
     final id = _floatSeq++;
     final dx = 0.12 + _rand.nextDouble() * 0.76;
-    _floats.add(_FloatReaction(id, emoji, dx));
     _reactionCount++;
-    _floatsRev.value++;
+    // At most 24 rising at once: a storm of hearts still shows as a storm,
+    // without hundreds of animations at the same time (the feed and the
+    // count still take every one).
+    if (_floats.length < 24) {
+      _floats.add(_FloatReaction(id, emoji, dx));
+      _floatsRev.value++;
+    }
     _stageCheer.value++; // the crowd throws its hands up
     _logReaction(emoji, mine ? widget.myUserId : fromId, mine: mine);
   }

@@ -150,16 +150,18 @@ class _DragToClose extends StatefulWidget {
 
 class _DragToCloseState extends State<_DragToClose>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _back = AnimationController(
+  AnimationController? _backMade;
+  AnimationController get _back =>
+      _backMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 220))
-    ..addListener(() => setState(() => _dy = _from * (1 - _back.value)));
+    ..addListener(() => setState(() => _dy = _from * (1 - _back.value))));
   double _dy = 0;
   double _from = 0;
   bool _hover = false;
 
   @override
   void dispose() {
-    _back.dispose();
+    _backMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

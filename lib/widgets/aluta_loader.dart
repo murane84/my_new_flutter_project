@@ -37,8 +37,10 @@ class _AlutaLoaderState extends State<AlutaLoader>
     with TickerProviderStateMixin {
   late final AnimationController _spin;
   late final AnimationController _pulse;
-  late final AnimationController _done = AnimationController(
-      vsync: this, duration: Motion.slow);
+  AnimationController? _doneMade;
+  AnimationController get _done =>
+      _doneMade ??= (AnimationController(
+      vsync: this, duration: Motion.slow));
   final AlutaMoment _moment = AlutaMood.moment;
   bool _still = false;
 
@@ -87,7 +89,7 @@ class _AlutaLoaderState extends State<AlutaLoader>
   void dispose() {
     _spin.dispose();
     _pulse.dispose();
-    _done.dispose();
+    _doneMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

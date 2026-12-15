@@ -41,13 +41,15 @@ class _OurDay extends StatefulWidget {
 }
 
 class _OurDayState extends State<_OurDay> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
-    ..forward().whenComplete(Haptics.mediumImpact);
+    ..forward().whenComplete(Haptics.mediumImpact));
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

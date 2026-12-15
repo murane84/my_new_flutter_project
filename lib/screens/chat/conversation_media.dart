@@ -132,13 +132,14 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
   // otherwise it springs back. [_dragX] is ≤ 0.
   double _dragX = 0;
   double _width = 1;
-  late final AnimationController _settle =
-      AnimationController(vsync: this, duration: Motion.standard)
+  AnimationController? _settleMade;
+  AnimationController get _settle =>
+      _settleMade ??= (AnimationController(vsync: this, duration: Motion.standard)
         ..addListener(() {
           if (_settleTween != null) {
             setState(() => _dragX = _settleTween!.evaluate(_settle));
           }
-        });
+        }));
   Tween<double>? _settleTween;
   bool _closing = false;
 
@@ -160,7 +161,7 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
 
   @override
   void dispose() {
-    _settle.dispose();
+    _settleMade?.dispose(); // never made → nothing to stop
     _tabs.dispose();
     super.dispose();
   }

@@ -55,8 +55,10 @@ class NowGlow extends StatefulWidget {
 }
 
 class _NowGlowState extends State<NowGlow> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(
-      vsync: this, duration: kCalmBreath);
+  AnimationController? _aMade;
+  AnimationController get _a =>
+      _aMade ??= (AnimationController(
+      vsync: this, duration: kCalmBreath));
   double _strength = 1;
 
   @override
@@ -82,7 +84,7 @@ class _NowGlowState extends State<NowGlow> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     widget.controller.removeListener(_ping);
-    _a.dispose();
+    _aMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -189,7 +191,9 @@ class BreathGlow extends StatefulWidget {
 
 class _BreathGlowState extends State<BreathGlow>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(vsync: this));
 
   void _play() {
     _c.duration = kCalmBreath;
@@ -210,7 +214,7 @@ class _BreathGlowState extends State<BreathGlow>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

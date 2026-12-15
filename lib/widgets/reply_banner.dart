@@ -131,9 +131,11 @@ class _ReplyBannerView extends StatefulWidget {
 
 class _ReplyBannerViewState extends State<_ReplyBannerView>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _in = AnimationController(
+  AnimationController? _inMade;
+  AnimationController get _in =>
+      _inMade ??= (AnimationController(
       vsync: this, duration: Motion.standard)
-    ..forward();
+    ..forward());
   final _text = TextEditingController();
   final _focus = FocusNode();
   Timer? _autoHide;
@@ -162,7 +164,7 @@ class _ReplyBannerViewState extends State<_ReplyBannerView>
     _rec.dispose();
     _text.dispose();
     _focus.dispose();
-    _in.dispose();
+    _inMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

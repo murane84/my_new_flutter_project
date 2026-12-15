@@ -41,8 +41,10 @@ class JumpRings extends StatefulWidget {
 
 class _JumpRingsState extends State<JumpRings>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: kCalmBreath);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: kCalmBreath));
 
   @override
   void initState() {
@@ -60,7 +62,7 @@ class _JumpRingsState extends State<JumpRings>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -16,13 +16,15 @@ class CatchingUpRing extends StatefulWidget {
 
 class _CatchingUpRingState extends State<CatchingUpRing>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1400))
-    ..repeat();
+    ..repeat());
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -99,13 +101,15 @@ class StillHereDot extends StatefulWidget {
 
 class _StillHereDotState extends State<StillHereDot>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
-    ..repeat(reverse: true);
+    ..repeat(reverse: true));
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

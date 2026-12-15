@@ -1108,8 +1108,9 @@ class _PulseOnRise extends StatefulWidget {
 
 class _PulseOnRiseState extends State<_PulseOnRise>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _a =
-      AnimationController(vsync: this, duration: kCalmBreath);
+  AnimationController? _aMade;
+  AnimationController get _a =>
+      _aMade ??= (AnimationController(vsync: this, duration: kCalmBreath));
 
   @override
   void didUpdateWidget(_PulseOnRise old) {
@@ -1119,7 +1120,7 @@ class _PulseOnRiseState extends State<_PulseOnRise>
 
   @override
   void dispose() {
-    _a.dispose();
+    _aMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1263,8 +1264,10 @@ class _FoldLabel extends StatefulWidget {
 
 class _FoldLabelState extends State<_FoldLabel>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: _FoldLabel.duration, value: widget.shown ? 1 : 0);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: _FoldLabel.duration, value: widget.shown ? 1 : 0));
   // Coming: nothing for the first 28 % (the water is on its way), then the
   // space opens (28–78 %) and the words fade in (55–100 %). Going (played
   // backwards): the words fade first, then the space folds while the
@@ -1291,7 +1294,7 @@ class _FoldLabelState extends State<_FoldLabel>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

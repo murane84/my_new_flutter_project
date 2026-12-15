@@ -57,8 +57,10 @@ class _Light {
 
 class _ConcertStageState extends State<ConcertStage>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _clock = AnimationController(
-      vsync: this, duration: const Duration(seconds: 60));
+  AnimationController? _clockMade;
+  AnimationController get _clock =>
+      _clockMade ??= (AnimationController(
+      vsync: this, duration: const Duration(seconds: 60)));
   final ValueNotifier<int> _frame = ValueNotifier<int>(0);
   double _energy = 0; // 0 still … 1 dancing
   double _cheerAt = -100;
@@ -180,7 +182,7 @@ class _ConcertStageState extends State<ConcertStage>
   void dispose() {
     widget.playing.removeListener(_wake);
     widget.cheer.removeListener(_onCheer);
-    _clock.dispose();
+    _clockMade?.dispose(); // never made → nothing to stop
     _frame.dispose();
     super.dispose();
   }

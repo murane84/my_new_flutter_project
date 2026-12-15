@@ -380,10 +380,12 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
 
   // Drives the now-playing-style disc rotation (one slow turn), running while
   // audio plays and paused otherwise — like the main Now Playing screen.
-  late final AnimationController _discSpin = AnimationController(
+  AnimationController? _discSpinMade;
+  AnimationController get _discSpin =>
+      _discSpinMade ??= (AnimationController(
     vsync: this,
     duration: const Duration(seconds: 10),
-  );
+  ));
 
   // The concert backdrop follows the music (and cheers on reactions).
   final ValueNotifier<bool> _stagePlaying = ValueNotifier<bool>(false);
@@ -1711,7 +1713,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen>
     _queueCtrl.dispose();
     _queueGlow.dispose();
     _awayTimer?.cancel();
-    _discSpin.dispose();
+    _discSpinMade?.dispose(); // never made → nothing to stop
     _byTimer?.cancel();
     _nudgeTimer?.cancel();
     _reasonsTimer?.cancel();
@@ -3976,10 +3978,12 @@ class _RisingEmoji extends StatefulWidget {
 
 class _RisingEmojiState extends State<_RisingEmoji>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ac = AnimationController(
+  AnimationController? _acMade;
+  AnimationController get _ac =>
+      _acMade ??= (AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1700),
-  );
+  ));
 
   @override
   void initState() {
@@ -3992,7 +3996,7 @@ class _RisingEmojiState extends State<_RisingEmoji>
 
   @override
   void dispose() {
-    _ac.dispose();
+    _acMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

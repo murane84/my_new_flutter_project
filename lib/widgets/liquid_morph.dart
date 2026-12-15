@@ -63,11 +63,13 @@ class LiquidMorph extends StatefulWidget {
 
 class _LiquidMorphState extends State<LiquidMorph>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this,
       duration: widget.duration ?? const Duration(milliseconds: 640),
       value: 1)
-    ..addListener(_watchLanding);
+    ..addListener(_watchLanding));
   Rect? _from;
   Rect? _to;
   bool _landed = true;
@@ -216,7 +218,7 @@ class _LiquidMorphState extends State<LiquidMorph>
   @override
   void dispose() {
     _c.removeListener(_watchLanding);
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

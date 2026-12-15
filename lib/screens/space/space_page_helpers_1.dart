@@ -1424,13 +1424,15 @@ class _NewDot extends StatefulWidget {
 class _NewDotState extends State<_NewDot> with SingleTickerProviderStateMixin {
   // A few soft pulses to catch the eye, then it rests (still there): a dot
   // pulsing forever kept the space redrawing nonstop.
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1400))
-    ..repeat(reverse: true, count: 6);
+    ..repeat(reverse: true, count: 6));
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -124,13 +124,15 @@ class _TourPagesState extends State<_TourPages>
   final _ctrl = PageController();
   int _i = 0;
   // Slow breathing of the hero glow + rings.
-  late final AnimationController _pulse = AnimationController(
+  AnimationController? _pulseMade;
+  AnimationController get _pulse =>
+      _pulseMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 2400))
-    ..repeat(reverse: true);
+    ..repeat(reverse: true));
 
   @override
   void dispose() {
-    _pulse.dispose();
+    _pulseMade?.dispose(); // never made → nothing to stop
     _ctrl.dispose();
     super.dispose();
   }

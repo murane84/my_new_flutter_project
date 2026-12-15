@@ -27,8 +27,10 @@ class RisingReaction extends StatefulWidget {
 
 class _RisingReactionState extends State<RisingReaction>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1700));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1700)));
 
   @override
   void initState() {
@@ -40,7 +42,7 @@ class _RisingReactionState extends State<RisingReaction>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -87,14 +89,16 @@ class ConfettiBurst extends StatefulWidget {
 
 class _ConfettiBurstState extends State<ConfettiBurst>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 2200))
-    ..forward().whenComplete(widget.onDone);
+    ..forward().whenComplete(widget.onDone));
   final int _seed = DateTime.now().millisecondsSinceEpoch;
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -157,8 +161,9 @@ class SpinningDisc extends StatefulWidget {
 
 class _SpinningDiscState extends State<SpinningDisc>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 3));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(vsync: this, duration: const Duration(seconds: 3)));
 
   @override
   void initState() {
@@ -178,7 +183,7 @@ class _SpinningDiscState extends State<SpinningDisc>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

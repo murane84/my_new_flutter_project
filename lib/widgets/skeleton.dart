@@ -81,14 +81,16 @@ class _Shimmer extends StatefulWidget {
 
 class _ShimmerState extends State<_Shimmer>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1500))
-    ..repeat();
+    ..repeat());
   late final (SkeletonSweep, Offset?) _flow = SkeletonFlow.current();
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -269,9 +271,11 @@ class _SkeletonGateState extends State<SkeletonGate>
   bool _showSkeleton = false;
   DateTime? _shownAt;
   Timer? _wait, _hold;
-  late final AnimationController _reveal = AnimationController(
+  AnimationController? _revealMade;
+  AnimationController get _reveal =>
+      _revealMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 520))
-    ..value = 1;
+    ..value = 1);
   (SkeletonSweep, Offset?) _flow = (SkeletonSweep.diagonal, null);
 
   @override
@@ -320,7 +324,7 @@ class _SkeletonGateState extends State<SkeletonGate>
   void dispose() {
     _wait?.cancel();
     _hold?.cancel();
-    _reveal.dispose();
+    _revealMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

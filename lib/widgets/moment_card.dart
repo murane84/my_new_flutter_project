@@ -88,8 +88,10 @@ class _MomentCard extends StatefulWidget {
 
 class _MomentCardState extends State<_MomentCard>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _in = AnimationController(
-      vsync: this, duration: Motion.slow);
+  AnimationController? _inMade;
+  AnimationController get _in =>
+      _inMade ??= (AnimationController(
+      vsync: this, duration: Motion.slow));
   Timer? _timer;
   double _drag = 0;
   bool _leaving = false;
@@ -126,7 +128,7 @@ class _MomentCardState extends State<_MomentCard>
   @override
   void dispose() {
     _timer?.cancel();
-    _in.dispose();
+    _inMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -385,13 +387,15 @@ class _Pulse extends StatefulWidget {
 class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
   // A few pulses, then still: it sits inside the card's frosted glass, and
   // every frame it moved made the phone blur what's behind the card again.
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
-    ..repeat(count: 3);
+    ..repeat(count: 3));
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

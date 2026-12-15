@@ -45,9 +45,11 @@ class _P {
 
 class _SplashParticlesState extends State<SplashParticles>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _t = AnimationController(
+  AnimationController? _tMade;
+  AnimationController get _t =>
+      _tMade ??= (AnimationController(
       vsync: this, duration: const Duration(seconds: 44))
-    ..repeat();
+    ..repeat());
   late List<_P> _ps;
 
   @override
@@ -100,7 +102,7 @@ class _SplashParticlesState extends State<SplashParticles>
 
   @override
   void dispose() {
-    _t.dispose();
+    _tMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

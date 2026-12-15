@@ -3650,15 +3650,17 @@ class _RefreshSpinButton extends StatefulWidget {
 
 class _RefreshSpinButtonState extends State<_RefreshSpinButton>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
+  AnimationController? _ctrlMade;
+  AnimationController get _ctrl =>
+      _ctrlMade ??= (AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
-  );
+  ));
   bool _busy = false;
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _ctrlMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

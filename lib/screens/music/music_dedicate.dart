@@ -23,8 +23,10 @@ class _DiscLoadRing extends StatefulWidget {
 
 class _DiscLoadRingState extends State<_DiscLoadRing>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1400));
+  AnimationController? _spinMade;
+  AnimationController get _spin =>
+      _spinMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1400)));
 
   // Shown only once busy lasts a moment: the blip of buffering on a seek
   // (or an A-B loop jump) never flashes the ring.
@@ -63,7 +65,7 @@ class _DiscLoadRingState extends State<_DiscLoadRing>
   @override
   void dispose() {
     _wait?.cancel();
-    _spin.dispose();
+    _spinMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -426,8 +428,10 @@ class _Breathe extends StatefulWidget {
 
 class _BreatheState extends State<_Breathe>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1800));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1800)));
 
   @override
   void initState() {
@@ -448,7 +452,7 @@ class _BreatheState extends State<_Breathe>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

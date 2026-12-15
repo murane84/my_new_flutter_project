@@ -68,11 +68,15 @@ class _PreloadScreenState extends State<PreloadScreen>
 
   // Reveal (content + decor fade/rise in after the native-matching first frame)
   // and a gentle heartbeat pulse on the mark.
-  late final AnimationController _reveal = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 750));
-  late final AnimationController _beat = AnimationController(
+  AnimationController? _revealMade;
+  AnimationController get _reveal =>
+      _revealMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 750)));
+  AnimationController? _beatMade;
+  AnimationController get _beat =>
+      _beatMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1700))
-    ..repeat(reverse: true);
+    ..repeat(reverse: true));
 
   @override
   void initState() {
@@ -257,8 +261,8 @@ class _PreloadScreenState extends State<PreloadScreen>
   void dispose() {
     splashOnScreen.value = (splashOnScreen.value - 1).clamp(0, 99);
     _ticker?.cancel();
-    _reveal.dispose();
-    _beat.dispose();
+    _revealMade?.dispose(); // never made → nothing to stop
+    _beatMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -441,9 +445,11 @@ class _SplashDecor extends StatefulWidget {
 
 class _SplashDecorState extends State<_SplashDecor>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(seconds: 16))
-    ..repeat();
+    ..repeat());
   late final List<_Glyph> _glyphs;
 
   static const _icons = <IconData>[
@@ -488,7 +494,7 @@ class _SplashDecorState extends State<_SplashDecor>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

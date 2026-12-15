@@ -137,11 +137,13 @@ class _RichMarquee extends StatefulWidget {
 class _RichMarqueeState extends State<_RichMarquee>
     with SingleTickerProviderStateMixin {
   static const _gap = 46.0;
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
     vsync: this,
     duration: Duration(
         milliseconds: ((widget.width + _gap) / 26 * 1000).round()),
-  );
+  ));
   bool _alive = true;
 
   @override
@@ -167,7 +169,7 @@ class _RichMarqueeState extends State<_RichMarquee>
   @override
   void dispose() {
     _alive = false;
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -85,8 +85,10 @@ class PlayKey extends StatefulWidget {
 
 class _PlayKeyState extends State<PlayKey>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _orbit = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 5200));
+  AnimationController? _orbitMade;
+  AnimationController get _orbit =>
+      _orbitMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 5200)));
 
   @override
   void initState() {
@@ -106,7 +108,7 @@ class _PlayKeyState extends State<PlayKey>
 
   @override
   void dispose() {
-    _orbit.dispose();
+    _orbitMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

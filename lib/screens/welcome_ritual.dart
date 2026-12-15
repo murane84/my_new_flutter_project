@@ -43,9 +43,11 @@ class _WelcomeRitual extends StatefulWidget {
 
 class _WelcomeRitualState extends State<_WelcomeRitual>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 4200))
-    ..forward();
+    ..forward());
 
   // Each line arrives in its own moment.
   Animation<double> _at(double from, double to) => CurvedAnimation(
@@ -67,7 +69,7 @@ class _WelcomeRitualState extends State<_WelcomeRitual>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

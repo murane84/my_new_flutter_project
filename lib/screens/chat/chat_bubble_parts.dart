@@ -1200,16 +1200,17 @@ class _SwipeToReplyState extends State<_SwipeToReply>
 
   // Unbounded so a spring can overshoot zero a hair on release (that tiny
   // settle is what makes it feel physical, not scripted).
-  late final AnimationController _spring =
-      AnimationController.unbounded(vsync: this)
-        ..addListener(() => setState(() => _dx = _spring.value));
+  AnimationController? _springMade;
+  AnimationController get _spring =>
+      _springMade ??= (AnimationController.unbounded(vsync: this)
+        ..addListener(() => setState(() => _dx = _spring.value)));
   double _raw = 0; // finger travel
   double _dx = 0; // rendered travel (rubber-banded)
   bool _armed = false;
 
   @override
   void dispose() {
-    _spring.dispose();
+    _springMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

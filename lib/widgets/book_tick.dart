@@ -80,9 +80,11 @@ class BookTick extends StatefulWidget {
 
 class _BookTickState extends State<BookTick>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1500))
-    ..value = 1;
+    ..value = 1);
   late BookState _from = widget.state;
   late double _fromOpen = _openOf(widget);
 
@@ -118,7 +120,7 @@ class _BookTickState extends State<BookTick>
   @override
   void dispose() {
     if (identical(_timesOwner, this)) _closeTimes();
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

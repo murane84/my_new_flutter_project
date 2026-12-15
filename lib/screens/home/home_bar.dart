@@ -1060,8 +1060,10 @@ enum _Move { up, down, toNote, toPill, inPlace }
 
 class _TitleCapsuleState extends State<_TitleCapsule>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 320), value: 1);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 320), value: 1));
   Widget? _old;
   _Move _move = _Move.up;
   bool _pressed = false;
@@ -1098,7 +1100,7 @@ class _TitleCapsuleState extends State<_TitleCapsule>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

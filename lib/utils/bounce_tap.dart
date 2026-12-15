@@ -30,8 +30,10 @@ class BounceTap extends StatefulWidget {
 
 class _BounceTapState extends State<BounceTap>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: Motion.standard);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: Motion.standard));
   late final Animation<double> _scale = TweenSequence<double>([
     TweenSequenceItem(
         tween:
@@ -45,7 +47,7 @@ class _BounceTapState extends State<BounceTap>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -86,11 +88,15 @@ class Tactile extends StatefulWidget {
 
 class _TactileState extends State<Tactile> with TickerProviderStateMixin {
   // Press-in: 1.0 -> pressedScale, driven by _press (0..1).
-  late final AnimationController _press = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 90));
+  AnimationController? _pressMade;
+  AnimationController get _press =>
+      _pressMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 90)));
   // Release: pressedScale -> 1.0 with an elastic overshoot.
-  late final AnimationController _release = AnimationController(
-      vsync: this, duration: Motion.emphasized);
+  AnimationController? _releaseMade;
+  AnimationController get _release =>
+      _releaseMade ??= (AnimationController(
+      vsync: this, duration: Motion.emphasized));
   late final Animation<double> _releaseAnim =
       Tween<double>(begin: widget.pressedScale, end: 1.0)
           .chain(CurveTween(curve: Curves.elasticOut))
@@ -121,8 +127,8 @@ class _TactileState extends State<Tactile> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _press.dispose();
-    _release.dispose();
+    _pressMade?.dispose(); // never made → nothing to stop
+    _releaseMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

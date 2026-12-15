@@ -1145,11 +1145,13 @@ class _ClassicVinyl extends StatefulWidget {
 class _ClassicVinylState extends State<_ClassicVinyl>
     with SingleTickerProviderStateMixin {
   // 0 = tonearm resting on the record (playing), 1 = lifted away (paused).
-  late final AnimationController _arm = AnimationController(
+  AnimationController? _armMade;
+  AnimationController get _arm =>
+      _armMade ??= (AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 650),
     value: widget.playing ? 0.0 : 1.0,
-  );
+  ));
   late final Animation<double> _lift =
       CurvedAnimation(parent: _arm, curve: Curves.easeInOut);
 
@@ -1163,7 +1165,7 @@ class _ClassicVinylState extends State<_ClassicVinyl>
 
   @override
   void dispose() {
-    _arm.dispose();
+    _armMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1523,8 +1525,10 @@ class _PulseDisc extends StatefulWidget {
 
 class _PulseDiscState extends State<_PulseDisc>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1800));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1800)));
 
   @override
   void initState() {
@@ -1544,7 +1548,7 @@ class _PulseDiscState extends State<_PulseDisc>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1664,8 +1668,10 @@ class _HeartbeatDisc extends StatefulWidget {
 class _HeartbeatDiscState extends State<_HeartbeatDisc>
     with SingleTickerProviderStateMixin {
   // ~70 bpm — a resting heart, calm rather than frantic.
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 860));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 860)));
 
   @override
   void initState() {
@@ -1685,7 +1691,7 @@ class _HeartbeatDiscState extends State<_HeartbeatDisc>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1900,8 +1906,10 @@ class _EqualizerDisc extends StatefulWidget {
 
 class _EqualizerDiscState extends State<_EqualizerDisc>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(seconds: 4));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
+      vsync: this, duration: const Duration(seconds: 4)));
 
   @override
   void initState() {
@@ -1921,7 +1929,7 @@ class _EqualizerDiscState extends State<_EqualizerDisc>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -39,10 +39,14 @@ class _HeartToast extends StatefulWidget {
 
 class _HeartToastState extends State<_HeartToast>
     with TickerProviderStateMixin {
-  late final AnimationController _in = AnimationController(
-      vsync: this, duration: Motion.emphasized);
-  late final AnimationController _beat = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 700));
+  AnimationController? _inMade;
+  AnimationController get _in =>
+      _inMade ??= (AnimationController(
+      vsync: this, duration: Motion.emphasized));
+  AnimationController? _beatMade;
+  AnimationController get _beat =>
+      _beatMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 700)));
   // lub (big) – dub (smaller) – rest.
   late final Animation<double> _lubDub = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.2), weight: 20),
@@ -72,8 +76,8 @@ class _HeartToastState extends State<_HeartToast>
   @override
   void dispose() {
     _hold?.cancel();
-    _in.dispose();
-    _beat.dispose();
+    _inMade?.dispose(); // never made → nothing to stop
+    _beatMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -510,13 +510,15 @@ class _HoldHearts extends StatefulWidget {
 
 class _HoldHeartsState extends State<_HoldHearts>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1000))
-    ..repeat();
+    ..repeat());
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

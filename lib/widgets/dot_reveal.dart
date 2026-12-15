@@ -49,13 +49,14 @@ class _DotReveal extends StatefulWidget {
 
 class _DotRevealState extends State<_DotReveal>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: widget.duration)
-        ..forward().whenComplete(widget.onDone);
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(vsync: this, duration: widget.duration)
+        ..forward().whenComplete(widget.onDone));
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -39,8 +39,10 @@ class SectionSwipePath extends StatefulWidget {
 
 class _SectionSwipePathState extends State<SectionSwipePath>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _p = AnimationController(
-      vsync: this, duration: Motion.standard);
+  AnimationController? _pMade;
+  AnimationController get _p =>
+      _pMade ??= (AnimationController(
+      vsync: this, duration: Motion.standard));
   double _dx = 0; // raw finger travel this drag
   bool? _fwd; // which way this drag is going
   bool _hasNext = false; // a page exists the way this drag goes
@@ -60,7 +62,7 @@ class _SectionSwipePathState extends State<SectionSwipePath>
 
   @override
   void dispose() {
-    _p.dispose();
+    _pMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -1049,7 +1049,7 @@ class _ChatPageState extends State<ChatPage>
     chatSearchRequest.removeListener(_onSearchRequest);
     chatMediaRequest.removeListener(_onMediaRequest);
     chatJamRequest.removeListener(_onJamRequest);
-    _browserAnim.dispose();
+    _browserAnimMade?.dispose(); // never made → nothing to stop
     if (_mediaBrowser != null) {
       // Not mid-teardown: let the host's header button settle next frame.
       WidgetsBinding.instance
@@ -3899,10 +3899,12 @@ class _ChatPageState extends State<ChatPage>
   // One door, both ways: the panel slides in from the left (the way the
   // back arrow points) with a fade, and leaves back out through the same
   // side — the exit is the entry played in reverse, never a snap.
-  late final AnimationController _browserAnim = AnimationController(
+  AnimationController? _browserAnimMade;
+  AnimationController get _browserAnim =>
+      _browserAnimMade ??= (AnimationController(
       vsync: this,
       duration: Motion.emphasized,
-      reverseDuration: Motion.standard);
+      reverseDuration: Motion.standard));
   late final Animation<double> _browserIn = CurvedAnimation(
       parent: _browserAnim,
       curve: Curves.easeOutCubic,

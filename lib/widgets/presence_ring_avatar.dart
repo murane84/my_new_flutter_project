@@ -87,8 +87,9 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
   // music, together, call, typing — moves on the one shared, gentle clock
   // (spin_clock.dart): a list of friends listening is one clock, not one
   // full-rate animation per photo.
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(vsync: this, duration: const Duration(seconds: 6)));
 
   static const _lap = Duration(seconds: 6);
   static final Listenable _never = ValueNotifier<int>(0);
@@ -159,7 +160,7 @@ class _PresenceRingAvatarState extends State<PresenceRingAvatar>
     _scroll?.isScrollingNotifier.removeListener(_onScrolling);
     if (_onClock) SpinClock.leave();
     _onClock = false;
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

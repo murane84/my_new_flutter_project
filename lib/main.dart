@@ -687,14 +687,22 @@ class SplashScreenState extends State<SplashScreen>
   // One timeline from the tap: heartbeat → burst → logo glides up with a 3D
   // turn → wordmark flips in letter by letter → tagline → living field →
   // equalizer. Then a soft fade-out so the next screen never overlaps it.
-  late final AnimationController _entrance = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2300));
-  late final AnimationController _pulse = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2200));
-  late final AnimationController _eq = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1100));
-  late final AnimationController _exit = AnimationController(
-      vsync: this, duration: Motion.emphasized);
+  AnimationController? _entranceMade;
+  AnimationController get _entrance =>
+      _entranceMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2300)));
+  AnimationController? _pulseMade;
+  AnimationController get _pulse =>
+      _pulseMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2200)));
+  AnimationController? _eqMade;
+  AnimationController get _eq =>
+      _eqMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100)));
+  AnimationController? _exitMade;
+  AnimationController get _exit =>
+      _exitMade ??= (AnimationController(
+      vsync: this, duration: Motion.emphasized));
   late final Animation<double> _beat = CurvedAnimation(
       parent: _entrance, curve: const Interval(0.03, 0.24));
   late final Animation<double> _burst = CurvedAnimation(
@@ -1439,10 +1447,10 @@ class SplashScreenState extends State<SplashScreen>
     splashOnScreen.value = (splashOnScreen.value - 1).clamp(0, 99);
     _entrance.removeListener(_chimeWhenDotLands);
     OpeningChime.release();
-    _entrance.dispose();
-    _pulse.dispose();
-    _eq.dispose();
-    _exit.dispose();
+    _entranceMade?.dispose(); // never made → nothing to stop
+    _pulseMade?.dispose(); // never made → nothing to stop
+    _eqMade?.dispose(); // never made → nothing to stop
+    _exitMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

@@ -61,8 +61,10 @@ class _PhotoViewerState extends State<_PhotoViewer>
   late final PageController _pages = PageController(initialPage: widget.initial);
   late int _at = widget.initial;
   bool _zoomed = false;
-  late final AnimationController _back = AnimationController(
-      vsync: this, duration: Motion.quick);
+  AnimationController? _backMade;
+  AnimationController get _back =>
+      _backMade ??= (AnimationController(
+      vsync: this, duration: Motion.quick));
   Offset _drag = Offset.zero;
   Offset _dragFrom = Offset.zero;
 
@@ -79,7 +81,7 @@ class _PhotoViewerState extends State<_PhotoViewer>
   @override
   void dispose() {
     _pages.dispose();
-    _back.dispose();
+    _backMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

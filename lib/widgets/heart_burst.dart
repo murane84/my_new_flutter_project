@@ -169,16 +169,18 @@ class _Fountain extends StatefulWidget {
 
 class _FountainState extends State<_Fountain>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this,
       duration: Duration(
           milliseconds: widget.motion == _Motion.fall ? 1900 : 1600))
-    ..forward().whenComplete(widget.onDone);
+    ..forward().whenComplete(widget.onDone));
   List<_Particle>? _parts;
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

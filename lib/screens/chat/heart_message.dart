@@ -373,8 +373,10 @@ class HeartBubble extends StatefulWidget {
 
 class _HeartBubbleState extends State<HeartBubble>
     with TickerProviderStateMixin {
-  late final AnimationController _beat = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1400));
+  AnimationController? _beatMade;
+  AnimationController get _beat =>
+      _beatMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1400)));
   late final Animation<double> _scale = TweenSequence<double>([
     // lub-dub: two quick beats then rest.
     TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.07), weight: 8),
@@ -385,16 +387,21 @@ class _HeartBubbleState extends State<HeartBubble>
   ]).animate(_beat);
 
   // A slow continuous clock for the drifting star field around the heart.
-  late final AnimationController _stars = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 7200));
+  AnimationController? _starsMade;
+  AnimationController get _stars =>
+      _starsMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 7200)));
 
   // Hold-to-open progress (0..1). Drives the swelling + quickening beat.
-  late final AnimationController _hold =
-      AnimationController(vsync: this, duration: HeartBubble.holdToOpen);
+  AnimationController? _holdMade;
+  AnimationController get _hold =>
+      _holdMade ??= (AnimationController(vsync: this, duration: HeartBubble.holdToOpen));
 
   // One-shot "sealed" stamp for a freshly sent heart.
-  late final AnimationController _seal = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 900));
+  AnimationController? _sealMade;
+  AnimationController get _seal =>
+      _sealMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900)));
 
   final GlobalKey _heartKey = GlobalKey();
   bool _revealedInHeart = false;
@@ -509,10 +516,12 @@ class _HeartBubbleState extends State<HeartBubble>
   // list comes to rest.
   bool _scrolling = false;
   ValueListenable<bool>? _scrollingN;
-  late final AnimationController _starFade = AnimationController(
+  AnimationController? _starFadeMade;
+  AnimationController get _starFade =>
+      _starFadeMade ??= (AnimationController(
       vsync: this,
       duration: Motion.slow,
-      reverseDuration: const Duration(milliseconds: 1100));
+      reverseDuration: const Duration(milliseconds: 1100)));
   bool _reduceMotion = false;
   bool _opening = false; // between hold-complete and the bloom (auth etc.)
   bool _hint = false; // "hold to open" nudge after a quick tap
@@ -743,15 +752,15 @@ class _HeartBubbleState extends State<HeartBubble>
     _relock?.cancel();
     _hintTimer?.cancel();
     _tick?.cancel();
-    _hold.dispose();
-    _seal.dispose();
+    _holdMade?.dispose(); // never made → nothing to stop
+    _sealMade?.dispose(); // never made → nothing to stop
     if (_revealedInHeart) HeartLock.instance.noteClosed();
     _sleepTimer?.cancel();
     _burstTimer?.cancel();
     _scrollingN?.removeListener(_onScroll);
-    _starFade.dispose();
-    _stars.dispose();
-    _beat.dispose();
+    _starFadeMade?.dispose(); // never made → nothing to stop
+    _starsMade?.dispose(); // never made → nothing to stop
+    _beatMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1355,13 +1364,15 @@ class _CoachChip extends StatefulWidget {
 
 class _CoachChipState extends State<_CoachChip>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1500))
-    ..repeat();
+    ..repeat());
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -1775,11 +1786,14 @@ class _HeartGenie extends StatefulWidget {
 class _HeartGenieState extends State<_HeartGenie>
     with TickerProviderStateMixin {
   // Drains from full to empty over the idle window — the visible reseal.
-  late final AnimationController _drain =
-      AnimationController(vsync: this, duration: HeartLock.idleRelock);
+  AnimationController? _drainMade;
+  AnimationController get _drain =>
+      _drainMade ??= (AnimationController(vsync: this, duration: HeartLock.idleRelock));
   // The spotlight's soft lub-dub around the heart the letter came from.
-  late final AnimationController _beat = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1400));
+  AnimationController? _beatMade;
+  AnimationController get _beat =>
+      _beatMade ??= (AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1400)));
 
   @override
   void didChangeDependencies() {
@@ -1799,9 +1813,11 @@ class _HeartGenieState extends State<_HeartGenie>
     }
     return bump(0.0, 0.18) + 0.7 * bump(0.18, 0.38);
   }
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: Motion.slow)
-    ..forward();
+    ..forward());
   double _dragDy = 0;
   Timer? _idle;
   bool _closing = false;
@@ -1883,9 +1899,9 @@ class _HeartGenieState extends State<_HeartGenie>
     HeartLock.instance.relockEpoch.removeListener(_closeNow);
     heartLetterPlaying.removeListener(_onMediaPlaying);
     _idle?.cancel();
-    _drain.dispose();
-    _beat.dispose();
-    _c.dispose();
+    _drainMade?.dispose(); // never made → nothing to stop
+    _beatMade?.dispose(); // never made → nothing to stop
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 
@@ -2530,9 +2546,11 @@ class _LoveBurst extends StatefulWidget {
 
 class _LoveBurstState extends State<_LoveBurst>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+  AnimationController? _cMade;
+  AnimationController get _c =>
+      _cMade ??= (AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1100))
-    ..forward().whenComplete(widget.onDone);
+    ..forward().whenComplete(widget.onDone));
 
   // Per-heart jitter: horizontal drift, size, delay.
   static const _n = 7;
@@ -2542,7 +2560,7 @@ class _LoveBurstState extends State<_LoveBurst>
 
   @override
   void dispose() {
-    _c.dispose();
+    _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }
 

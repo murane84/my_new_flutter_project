@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../utils/secure_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/token_helper.dart';
@@ -21,7 +21,7 @@ abstract class SealStorage {
 }
 
 class _PlatformStorage implements SealStorage {
-  static final FlutterSecureStorage _secure = FlutterSecureStorage();
+  static const CachedSecureStorage _secure = CachedSecureStorage();
 
   @override
   Future<String?> read(String key) async => kIsWeb

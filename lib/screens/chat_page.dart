@@ -662,6 +662,7 @@ class _ChatPageState extends State<ChatPage>
   // (show only while scrolling) instead of sitting over the row icons.
   final _pickerScrollCtrl = ScrollController();
   bool _showEmoji = false;
+  bool _emojiBuilt = false; // the emoji panel, once first opened
   final FocusNode _emojiPanelFocus = FocusNode(skipTraversal: true);
   // Compose the next message as a secret heart (message_type 'heart').
   bool _heartMode = false;
@@ -8551,13 +8552,17 @@ class _ChatPageState extends State<ChatPage>
           ),
           // Emoji picker — themed to the brand (no stock blue), rounded top,
           // sitting flush on the input like a sheet.
+          // Built the first time it opens, then kept for a quick reopen —
+          // not built (hidden) with every chat that's opened.
           Offstage(
             offstage: !_showEmoji,
             // Keyboard ⇄ panel hand over IN PLACE: while the keyboard drops
             // (😊) or rises (⌨ / a tap on the box), the panel shows only the
             // part the keyboard doesn't cover — so the composer stays still
             // instead of jumping up by a panel and back down.
-            child: Builder(builder: (context) {
+            child: !(_emojiBuilt |= _showEmoji)
+                ? const SizedBox.shrink()
+                : Builder(builder: (context) {
               final full = _panelFull;
               // The REAL keyboard height, this frame. (The page's own
               // MediaQuery reports 0 here — the Scaffold has already lifted

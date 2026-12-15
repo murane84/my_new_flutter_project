@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../utils/secure_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_config.dart';
 
@@ -11,7 +11,9 @@ import '../utils/app_config.dart';
 /// token but reads can silently return null), which made every authenticated
 /// request fail on the web PWA. So on web we use shared_preferences (backed by
 /// localStorage — rock solid), and keep the encrypted secure storage on native.
-final FlutterSecureStorage _storage = FlutterSecureStorage();
+// (Kept in memory once read: see SecureStore — on Windows every read
+// decrypted the whole store on the window's thread.)
+const CachedSecureStorage _storage = CachedSecureStorage();
 
 Future<void> saveToken(String token) async {
   _cachedAccessToken = token; // keep the sync cache (media headers) in step

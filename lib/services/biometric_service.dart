@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../utils/secure_store.dart';
 import 'package:local_auth/local_auth.dart';
 
 /// Fingerprint / Face unlock (Android & iOS) and Windows Hello (Windows).
@@ -18,7 +18,7 @@ class BiometricService {
   static final BiometricService instance = BiometricService._();
 
   final LocalAuthentication _auth = LocalAuthentication();
-  final FlutterSecureStorage _store = FlutterSecureStorage();
+  final CachedSecureStorage _store = const CachedSecureStorage();
 
   static const String _enabledKey = 'biometric_enabled';
   static const String _accountKey = 'biometric_account';

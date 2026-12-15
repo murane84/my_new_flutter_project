@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../utils/secure_store.dart';
 
 import '../screens/api_service.dart';
 
@@ -21,7 +21,7 @@ class PasswordCheck {
   static const _key = 'lock_pw_v1';
   static const _failsKey = 'lock_pw_fails_v1';
   static const int _iterations = 120000;
-  static final FlutterSecureStorage _store = FlutterSecureStorage();
+  static const CachedSecureStorage _store = CachedSecureStorage();
 
   static Pbkdf2 get _kdf =>
       Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: _iterations, bits: 256);

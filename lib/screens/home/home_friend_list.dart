@@ -186,7 +186,7 @@ extension _HomeFriendListView on HomePageState {
                       // Section transitions), coming from the side each
                       // layer lives on — so every move inside the chat
                       // screen feels alike, none snapping, none "special".
-                      final layerKey = _panelLayer
+                      final layerKey = _panelLayer || _harmonyFull
                           ? _friendLayer
                           : (wide ? 'columns' : _friendLayer);
                       final switched = SectionSwitch(
@@ -213,7 +213,7 @@ extension _HomeFriendListView on HomePageState {
                               : wide || _friendLayer == 'harmony'
                                   ? AmbientMotif.harmony
                                   : circleMotif(_circleView),
-                          right: !_panelLayer && wide
+                          right: !_panelLayer && !_harmonyFull && wide
                               ? circleMotif(_circleView)
                               : null,
                         ),
@@ -289,6 +289,39 @@ extension _HomeFriendListView on HomePageState {
     _goCircleView(step);
   }
 
+  /// Computers: Harmony's own page across the whole chat engine — your
+  /// spaces (search, Our Space, Your Spaces) on the left, Listen Together
+  /// on the right. (A Space opens over the page, so no chat column.)
+  Widget _harmonyLanding(List<Map<String, dynamic>> entries,
+      ColorScheme scheme, Color textColor) {
+    final left = [for (final e in entries) if (e['kind'] != 'liveroom') e];
+    final right = [for (final e in entries) if (e['kind'] == 'liveroom') e];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 6,
+          child: _friendHubMobile(left, const [], scheme, textColor,
+              layer: 'harmony'),
+        ),
+        VerticalDivider(
+            width: 18,
+            thickness: 1,
+            color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        Expanded(
+          flex: 5,
+          child: ListView.builder(
+            // Level with the spaces' first card (below their search line).
+            padding: const EdgeInsets.fromLTRB(6, 50, 6, 12),
+            itemCount: right.length,
+            itemBuilder: (_, i) =>
+                _friendEntry(right, i, scheme, textColor),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _layerBody(
       List<Map<String, dynamic>> harmonyEntries,
       List<Map<String, dynamic>> circleEntries,
@@ -320,6 +353,10 @@ extension _HomeFriendListView on HomePageState {
                         );
                         // (On phones, swiping is the SectionSwipePath around it.)
                         return feed;
+                      }
+                      if (wide && layer == 'harmony' && _harmonyFull) {
+                        return _harmonyLanding(
+                            harmonyEntries, scheme, textColor);
                       }
                       if (wide) {
                         // Desktop: each column carries its OWN contextual search

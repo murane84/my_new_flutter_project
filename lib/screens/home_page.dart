@@ -661,6 +661,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
   /// Circle share it as two columns on wide screens).
   bool get _panelLayer => _friendLayer == 'glow' || _friendLayer == 'pochi';
 
+  /// Computers, Harmony with no chat open: a Space opens over the page (not
+  /// in a chat column), so Harmony takes the whole engine — its spaces on
+  /// the left, Listen Together on the right — instead of a list beside an
+  /// empty "Pick a chat" column.
+  bool get _harmonyFull =>
+      !_phoneHeader &&
+      _friendLayer == 'harmony' &&
+      _activeFriendId == null &&
+      _activeGroup == null;
+
   static const List<String> _kLayers = ['harmony', 'circle', 'glow', 'pochi'];
 
   /// Can a short toast go into the bar's title space right now? (The bar is
@@ -7229,13 +7239,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
           // side-by-side columns instead of one section beside its chat.)
           // (List ≥ 300 like before — the Our Space card needs it — and the
           // chat ≥ ~400, a phone's width.)
-          final split = box.maxWidth >= 720 && !_panelLayer;
-          _deskSplit = split;
+          final open = _activeFriendId != null || _activeGroup != null;
+          final harmonyFull = _harmonyFull && box.maxWidth >= 720;
+          final split = box.maxWidth >= 720 && !_panelLayer && !harmonyFull;
+          // (Harmony full-width is still ONE section's page: its own title
+          // and its always-on spaces search, like the two-column page.)
+          _deskSplit = split || harmonyFull;
           if (!split) {
             return _chatColumn(context, scheme, textColor, decorated: false);
           }
           final listW = (box.maxWidth * 0.36).clamp(300.0, 420.0);
-          final open = _activeFriendId != null || _activeGroup != null;
           return Column(children: [
             _engineBar(scheme),
             const SizedBox(height: 8),

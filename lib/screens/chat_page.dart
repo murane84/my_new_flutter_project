@@ -7245,6 +7245,17 @@ class _ChatPageState extends State<ChatPage>
                               ),
                             ),
                           ),
+                          // Mine: the same book as a bubble's (sent →
+                          // delivered → opened when read).
+                          if (isMe) ...[
+                            const SizedBox(width: 3),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: _buildStatusIcon(msg,
+                                  muted: scheme.onSurfaceVariant,
+                                  read: accentInk(scheme)),
+                            ),
+                          ],
                         ],
                       ),
                     ),

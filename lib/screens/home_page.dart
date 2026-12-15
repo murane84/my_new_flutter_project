@@ -1051,7 +1051,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // genie can resolve that tile's LIVE position (it survives the friend list
   // reordering — new message, presence — while the Space page is open).
   int? _spaceOpenOriginId;
-  final Map<int, GlobalKey> _spaceTileKeys = {};
+  final Map<int, BuildContext> _spaceTileCtx = {};
 
   // Drives the app-wide playlist drawer's slide/fade (hosted below the active
   // header — see _playlistDrawerHost).

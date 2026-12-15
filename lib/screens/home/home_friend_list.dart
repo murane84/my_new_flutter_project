@@ -1099,8 +1099,7 @@ extension _HomeFriendListView on HomePageState {
       if (momentCount > 0) '$momentCount moment${momentCount == 1 ? '' : 's'}',
     ].join('  ·  ');
     final spaceId = (space['id'] as num?)?.toInt();
-    return Padding(
-      key: spaceId == null ? null : _spaceTileKey(spaceId),
+    return _spaceTileMark(spaceId, Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 14),
       child: Material(
         color: Colors.transparent,
@@ -1300,7 +1299,7 @@ extension _HomeFriendListView on HomePageState {
           ),
         ),
       ),
-    );
+    ));
   }
 
   /// The hero's one always-there line (see the card): bars + the song while
@@ -1594,8 +1593,7 @@ extension _HomeFriendListView on HomePageState {
     }
 
     final chipSpaceId = (space['id'] as num?)?.toInt();
-    return GestureDetector(
-      key: chipSpaceId == null ? null : _spaceTileKey(chipSpaceId),
+    return _spaceTileMark(chipSpaceId, GestureDetector(
       onTapDown: (d) {
         _spaceOpenOrigin = d.globalPosition;
         _spaceOpenOriginId = chipSpaceId;
@@ -1669,7 +1667,7 @@ extension _HomeFriendListView on HomePageState {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _spaceMiniAvatar({

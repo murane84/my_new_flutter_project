@@ -11,8 +11,16 @@ String? _joiningLiveSession;
 DateTime? _joiningLiveAt;
 
 extension _HomePageHelpers1 on HomePageState {
-  GlobalKey _spaceTileKey(int id) =>
-      _spaceTileKeys.putIfAbsent(id, () => GlobalKey());
+  /// Remembers where a Space's tile / chip is drawn (for the open / close
+  /// genie). A plain context, not a GlobalKey: the same Space shows as the
+  /// hero and can be built in two lists at once (phone stack and wide
+  /// columns, a list shifting) — a GlobalKey in two places stops drawing.
+  Widget _spaceTileMark(int? id, Widget child) => id == null
+      ? child
+      : Builder(builder: (c) {
+          _spaceTileCtx[id] = c;
+          return child;
+        });
 
   // Build a full avatar URL from a stored relative ref (/attachments/<id>).
   String? _avatarFull(dynamic rel) {

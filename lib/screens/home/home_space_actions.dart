@@ -64,8 +64,13 @@ extension _HomeSpaceActions on HomePageState {
     final resolver = tappedId == null
         ? null
         : () {
-            final k = _spaceTileKeys[tappedId];
-            return k == null ? null : globalCenterOfKey(k);
+            final c = _spaceTileCtx[tappedId];
+            if (c == null || !c.mounted) return null;
+            final box = c.findRenderObject();
+            if (box is! RenderBox || !box.hasSize || !box.attached) {
+              return null;
+            }
+            return box.localToGlobal(box.size.center(Offset.zero));
           };
     // Open while it shows (its wallet isn't asked again), and [grace] after.
     WalletLock.space.enter();

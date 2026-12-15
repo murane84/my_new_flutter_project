@@ -137,7 +137,7 @@ class _ConversationMediaScreenState extends State<ConversationMediaScreen>
       _settleMade ??= (AnimationController(vsync: this, duration: Motion.standard)
         ..addListener(() {
           if (_settleTween != null) {
-            setState(() => _dragX = _settleTween!.evaluate(_settle));
+            setState(() => _dragX = _settleTween!.evaluate(_settleMade!));
           }
         }));
   Tween<double>? _settleTween;

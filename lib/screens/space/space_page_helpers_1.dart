@@ -1234,6 +1234,11 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
           onMenu: onMenu,
           body: feed.isEmpty ? _momentsEmpty(scheme) : null,
           controller: _momentsScroll,
+          rowIds: () => [
+                'banner',
+                for (final item in feed)
+                  '${item['_t']}:${(item['_d'] as Map)['id']}',
+              ],
           rows: feed.isEmpty
               ? null
               : () => [
@@ -1294,6 +1299,7 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
     String title, {
     Widget? body,
     List<Widget Function()> Function()? rows,
+    List<String> Function()? rowIds,
     Listenable? listenable,
     ScrollController? controller,
     Widget? footer,
@@ -1304,6 +1310,7 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
         _sectionPanelBody(scheme, icon, title,
             body: body,
             rows: rows,
+            rowIds: rowIds,
             listenable: listenable,
             controller: controller,
             footer: footer,
@@ -1334,6 +1341,7 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
     String title, {
     Widget? body,
     List<Widget Function()> Function()? rows,
+    List<String> Function()? rowIds,
     Listenable? listenable,
     ScrollController? controller,
     Widget? footer,
@@ -1341,11 +1349,24 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
   }) {
     Widget lazy() {
       final r = rows!();
+      // [rowIds]: one id per row, so a row moves with its item when the
+      // list changes (a moment arriving at the top) — a card's own key
+      // (a moment's jump-to key) never lands in two rows at once.
+      final ids = rowIds?.call();
+      final keyed = ids != null && ids.length == r.length;
+      final at = keyed
+          ? {for (var i = 0; i < ids.length; i++) ids[i]: i}
+          : const <String, int>{};
       return ListView.builder(
         controller: controller,
         padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
         itemCount: r.length,
-        itemBuilder: (_, i) => r[i](),
+        findChildIndexCallback: keyed
+            ? (k) => k is ValueKey<String> ? at[k.value] : null
+            : null,
+        itemBuilder: (_, i) => keyed
+            ? KeyedSubtree(key: ValueKey<String>(ids[i]), child: r[i]())
+            : r[i](),
       );
     }
 

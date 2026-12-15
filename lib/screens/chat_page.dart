@@ -8670,6 +8670,11 @@ class _ChatPageState extends State<ChatPage>
   /// from the cache meeting the server's, a resend arriving — made Flutter
   /// throw "Duplicate GlobalKey" and the chat stop drawing. The later copy
   /// (the fresher one) stays, in the earlier one's place.
+  // Where each message sits in the list now (rebuilt every build, after
+  // [_dedupeMessages]) — so the list moves a bubble WITH its message when
+  // new ones come in, instead of handing its row to the next message.
+  Map<String, int> _rowOfId = const {};
+
   void _dedupeMessages() {
     final seen = <String, int>{};
     List<int>? drop;
@@ -8683,10 +8688,14 @@ class _ChatPageState extends State<ChatPage>
         seen[id] = i;
       }
     }
-    if (drop == null) return;
-    for (final i in drop.reversed) {
-      _messages.removeAt(i);
+    if (drop != null) {
+      for (final i in drop.reversed) {
+        _messages.removeAt(i);
+      }
     }
+    _rowOfId = {
+      for (var i = 0; i < _messages.length; i++) '${_messages[i]['id']}': i,
+    };
   }
 
   @override
@@ -8831,6 +8840,19 @@ class _ChatPageState extends State<ChatPage>
                         // dissolve into it.
                         padding: const EdgeInsets.fromLTRB(4, 8, 4, 14),
                         itemCount: _messages.length + 1,
+                        // Each row is keyed by its message: when a message
+                        // arrives (or the list catches up at the bottom) the
+                        // rows shift, and Flutter finds each bubble's own row
+                        // instead of giving it to its neighbour — which put
+                        // one message's key in two rows at once ("Duplicate
+                        // GlobalKey") and stopped the chat drawing.
+                        findChildIndexCallback: (key) {
+                          if (key is! ValueKey<String>) return null;
+                          final v = key.value;
+                          if (!v.startsWith('row:')) return null;
+                          final at = _rowOfId[v.substring(4)];
+                          return at == null ? null : at + 1;
+                        },
                         itemBuilder: (ctx, i) {
                           // Reversed list: index 0 is the bottom. A persistent
                           // slot for the typing/recording indicator, which
@@ -8900,7 +8922,9 @@ class _ChatPageState extends State<ChatPage>
                           // Once per chat, and again only after a real
                           // break (plain text between sealed ones).
                           final sealNote = _sealNoteFor(msg);
-                          return Column(
+                          return KeyedSubtree(
+                            key: ValueKey<String>('row:${msg['id']}'),
+                            child: Column(
                             children: [
                               if (showDate)
                                 _buildDateSeparator(dateLabel,
@@ -8958,6 +8982,7 @@ class _ChatPageState extends State<ChatPage>
                               for (final c in _codeChangesAfter(msgIdx))
                                 _buildCodeChangeNote(c),
                             ],
+                          ),
                           );
                         },
                       ),

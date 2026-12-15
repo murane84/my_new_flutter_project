@@ -2455,6 +2455,9 @@ class _ChatPageState extends State<ChatPage>
         _scrollCtrl.position.minScrollExtent + 40;
     final far = _scrollCtrl.offset - _scrollCtrl.position.minScrollExtent >
         _scrollCtrl.position.viewportDimension * 0.6;
+    // Mentions already on screen are read BEFORE the controls change, so
+    // coming back down never flashes an "@" for one you can see.
+    if (_isGroup && _pendingMentions.isNotEmpty) _clearVisibleMentions();
     if (atBottom != _isAtBottom || far != _farFromBottom) {
       setState(() {
         _isAtBottom = atBottom;
@@ -2463,7 +2466,6 @@ class _ChatPageState extends State<ChatPage>
     }
     if (atBottom && _hasNewMsg) setState(() => _newMsgFlag = false);
     if (atBottom) _markSeenUpToNewest();
-    if (_isGroup && _pendingMentions.isNotEmpty) _clearVisibleMentions();
   }
 
   /// Back to the newest message. From far up, jump most of the way first
@@ -9095,7 +9097,10 @@ class _ChatPageState extends State<ChatPage>
                     // "@" stepper: unread mentions of me, stacked above ⇊.
                     // (Far up, the "back to latest" pill below carries the
                     // "@" itself — one quiet control, not two.)
-                    if (_isGroup && !_farFromBottom)
+                    // Always there (hidden when far up), so it fades and
+                    // grows in and out as the pill hands over — it used
+                    // to pop in at full size the moment you came back.
+                    if (_isGroup)
                       Positioned(
                         right: 10,
                         bottom: 10,

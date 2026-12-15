@@ -152,7 +152,8 @@ extension _ChatMentionsSeen on _ChatPageState {
 
   Widget _buildMentionChip(ColorScheme scheme) {
     final n = _pendingMentions.length;
-    final show = n > 0;
+    // Far up, the "back to latest" pill carries the "@" instead.
+    final show = n > 0 && !_farFromBottom;
     return IgnorePointer(
       ignoring: !show,
       child: AnimatedScale(

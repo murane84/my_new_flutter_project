@@ -5290,6 +5290,36 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // into the chat header). Plain contexts, not GlobalKeys: a friend can be
   // built twice (a swipe preview) without clashing.
   final Map<int, BuildContext> _tileAvatarCtx = {};
+  // The same for groups (their own ids, kept apart from friends').
+  final Map<int, BuildContext> _groupAvatarCtx = {};
+
+  /// The flight from a group's photo into the chat header.
+  void _flyGroupFor(int gid, Map<String, dynamic> conv) {
+    final c = _groupAvatarCtx[gid];
+    if (c == null || !c.mounted) return;
+    final box = c.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return;
+    final from = box.localToGlobal(Offset.zero) & box.size;
+    final face = Rect.fromCenter(
+        center: from.center,
+        width: min(from.width, 44),
+        height: min(from.height, 44));
+    final scheme = Theme.of(context).colorScheme;
+    final url = _avatarFull(conv['avatar_url']);
+    PanelFlight.fly(
+        context,
+        face,
+        url != null
+            ? InitialsAvatar(
+                name: (conv['title'] ?? 'Group').toString(),
+                radius: 22,
+                imageUrl: url)
+            : CircleAvatar(
+                radius: 22,
+                backgroundColor: scheme.primaryContainer,
+                child: Icon(Icons.groups_rounded,
+                    color: scheme.onPrimaryContainer, size: 24)));
+  }
 
   /// The flight from the tapped photo into the chat header.
   void _flyAvatarFor(int id, String name, String? avatarRel) {
@@ -5770,6 +5800,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // Opening the group clears its "@" chip; with no explicit target, land on
     // the message that mentioned me.
     final gid = int.tryParse(conv['id']?.toString() ?? '');
+    if (gid != null &&
+        _activeGroup?['id']?.toString() != conv['id']?.toString()) {
+      _flyGroupFor(gid, conv);
+    }
     final mentionMid = gid == null ? null : _groupMentions.remove(gid);
     jumpToMessageId ??=
         (mentionMid != null && mentionMid.isNotEmpty) ? mentionMid : null;

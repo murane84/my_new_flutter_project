@@ -2869,9 +2869,14 @@ extension _HomeFriendListView on HomePageState {
                           : null,
                     ),
             );
-            return mode == RingMode.none
-                ? _circlePlate(scheme, isDark, photo)
-                : photo;
+            // Remember where this photo is: opening the group flies it
+            // into the chat header, like a friend's photo.
+            return Builder(builder: (photoCtx) {
+              _groupAvatarCtx[gid] = photoCtx;
+              return mode == RingMode.none
+                  ? _circlePlate(scheme, isDark, photo)
+                  : photo;
+            });
           },
         ),
       ),

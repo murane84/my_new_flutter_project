@@ -1,8 +1,10 @@
-💓 Chats full of hearts scroll smoothly: hearts are drawn once and rest while you scroll, voice notes and songs only start their player when you press play, and phones skip the costly fade at the bottom of the list.
-💬 A chat opens on its newest messages straight away — no placeholders while the rest loads.
-📶 No more flickering "Offline → Reconnecting → Back online": Offline shows only if the connection is really gone for a few seconds, and Ozily keeps its connection to the server instead of opening a new one for every request.
-💞 Our Space opens without cards jumping: yesterday's question and day count wait for today's, cards that change size grow smoothly, and Playlist and Pinned moments open without a pause.
-🚀 Ozily starts faster: only what the first screen needs is prepared before it shows, everything else follows quietly.
-🧾 Wallet Diary: Mixx by Yas payment messages are read (payee, amount, fee, reference, date), and a whole month pasted at once is split into each payment.
-📅 Wallet Diary: a pasted message without a date is placed between its dated neighbours, shown as ≈ date in amber, and you can tap to set it — it's never quietly dated as now.
-⚖️ Wallet Diary: a balance gap of less than a shilling from rounding is no longer flagged as missing money.
+🖥️ Windows: opening a chat no longer freezes the window — Ozily's sign-in and lock keys are read once instead of on every request.
+🎵 Windows: music, message tones, the opening chime and call tones play through a new, steadier sound engine.
+💬 Going back to the latest messages after scrolling up is smooth again — no more chat that stops drawing.
+🔔 Coming back down in a group no longer flashes an "@"; a mention still waiting fades in gently.
+💞 Computers: Harmony uses the whole screen — your spaces on the left, Listen Together on the right.
+🖼️ A chat opens without jumping: photos you've seen keep their size, and security-code notes are there from the start.
+⌨️ Typing on a computer is lighter: only the draft line in the chat list updates as you type.
+😀 A message that's just an emoji or a fraction shows its own time (and your book tick); fractions are a little smaller, and a secret heart gets a little space after another message.
+🔐 Opening Ozily from the installer: the fingerprint prompt waits until Ozily is in front instead of saying "Unlock failed".
+🛠️ Smaller fixes: the player's button groove, the boombox look, the playlist's playing row, and reconnecting calmly when the server is down.

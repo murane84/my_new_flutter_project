@@ -247,6 +247,13 @@ bool _sameDay(String a, String b) {
   return da.year == db.year && da.month == db.month && da.day == db.day;
 }
 
+/// Only fraction glyphs (½ ⅓ ¾ …), e.g. "⅓" — drawn a little smaller than
+/// emoji when sent on their own.
+bool _isFractionOnly(String text) {
+  final s = text.trim().replaceAll(' ', '');
+  return s.isNotEmpty && RegExp(r'^[\u00BC-\u00BE\u2150-\u215E\u2189]+$').hasMatch(s);
+}
+
 /// Detects messages that contain only emoji characters (no letters/numbers).
 bool _isEmojiOnly(String text) {
   final s = text.trim().replaceAll(' ', '');
@@ -6577,7 +6584,10 @@ class _ChatPageState extends State<ChatPage>
     return Container(
       key: key,
       padding: EdgeInsets.only(
-          top: groupEdge ? 6 : 2, left: isMe ? 56 : 6, right: isMe ? 6 : 56),
+          // A heart right after another message of the same run gets a
+          // breath of space, so it stands on its own (not as that message's
+          // picture).
+          top: groupEdge ? 6 : 14, left: isMe ? 56 : 6, right: isMe ? 6 : 56),
       child: Column(
         crossAxisAlignment:
             isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -7209,9 +7219,33 @@ class _ChatPageState extends State<ChatPage>
                     neon: true,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        emojiMain,
-                        style: const TextStyle(fontSize: 40, height: 1.2),
+                      // Its own small time beside it — a message of its
+                      // own, not a caption for what comes next.
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            emojiMain,
+                            // A fraction is drawn a little smaller than an
+                            // emoji, so it doesn't shout.
+                            style: TextStyle(
+                                fontSize: _isFractionOnly(emojiMain) ? 30 : 40,
+                                height: 1.2),
+                          ),
+                          const SizedBox(width: 6),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              _timeOnly((msg['timestamp'] ?? '').toString()),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant
+                                    .withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   )

@@ -1445,7 +1445,7 @@ class SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     splashOnScreen.value = (splashOnScreen.value - 1).clamp(0, 99);
-    _entrance.removeListener(_chimeWhenDotLands);
+    _entranceMade?.removeListener(_chimeWhenDotLands);
     OpeningChime.release();
     _entranceMade?.dispose(); // never made → nothing to stop
     _pulseMade?.dispose(); // never made → nothing to stop

@@ -217,7 +217,7 @@ class _LiquidMorphState extends State<LiquidMorph>
 
   @override
   void dispose() {
-    _c.removeListener(_watchLanding);
+    _cMade?.removeListener(_watchLanding);
     _cMade?.dispose(); // never made → nothing to stop
     super.dispose();
   }

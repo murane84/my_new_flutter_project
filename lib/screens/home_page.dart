@@ -1135,6 +1135,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     LastSeenPrivacy.instance.load();
     LastSeenPrivacy.instance.mode.addListener(_onLastSeenPrivacy);
     spacesListStale.addListener(_loadSpaces);
+    ConnectionStatus.instance.online.addListener(_spacesBackOnline);
     // A status is a way IN to Aluta, not just a picture: the viewer asks
     // Home about bonds, live music and my songs through these.
     StoryMute.instance.load();
@@ -1495,6 +1496,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     StoryPosting.instance.removeListener(_onStoryPosting);
     LastSeenPrivacy.instance.mode.removeListener(_onLastSeenPrivacy);
     spacesListStale.removeListener(_loadSpaces);
+    ConnectionStatus.instance.online.removeListener(_spacesBackOnline);
     SessionEvents.instance.planChanged.removeListener(_onPlanChanged);
     if (SessionEvents.instance.openPlans == _openPlansHook) {
       SessionEvents.instance.openPlans = null;
@@ -7657,6 +7659,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
   String? _spacesPrint;
   List<Map<String, dynamic>>? _spacesDrawn;
   int _spacesRetries = 0;
+
+  /// Back online after a spaces read that failed: read them again (the
+  /// short retries may have run out while offline).
+  void _spacesBackOnline() {
+    if (!ConnectionStatus.instance.isOnline || !ApiService.lastSpacesFailed) {
+      return;
+    }
+    _spacesRetries = 0;
+    _loadSpaces();
+  }
 
   /// One read at a time; a burst of space events shares one follow-up.
   Future<void> _loadSpaces() => _spacesOne(_loadSpacesOnce);

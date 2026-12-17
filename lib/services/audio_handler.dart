@@ -55,6 +55,7 @@ class AlutaAudioHandler extends BaseAudioHandler {
   @override
   Future<void> stop() async {
     playbackBus.onPause?.call();
+    _sentSig = null; // the next update after a stop always goes out
     playbackState.add(playbackState.value.copyWith(
       playing: false,
       processingState: AudioProcessingState.idle,
@@ -103,13 +104,13 @@ class AlutaAudioHandler extends BaseAudioHandler {
     }
   }
 
-  /// Push the player's current state so the media notification / car display
-  /// stays accurate and its buttons keep working. Called by MusicControls.
   // The last state sent to the system (see [updateFromPlayer]).
   String? _sentSig;
   DateTime? _sentAt;
   Duration _sentPos = Duration.zero;
 
+  /// Push the player's current state so the media notification / car display
+  /// stays accurate and its buttons keep working. Called by MusicControls.
   void updateFromPlayer({
     required String id,
     required String title,

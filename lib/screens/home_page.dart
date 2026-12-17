@@ -1407,7 +1407,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _preparedOr('onlineWatch', OnlineWatchList.instance.load);
     AfterStart.add(HeartbeatLog.instance.load, soon: true);
     _minuteTimer = Timer.periodic(
-        const Duration(seconds: 5), (_) => _minuteTick.value++);
+        const Duration(seconds: 5), (_) {
+      if (_appForeground) _minuteTick.value++; // nothing to draw when away
+    });
     _preparedOr('galleryAutoSave', GalleryAutoSave.instance.load);
     // Quick statuses ("Free to talk" …): mine + my circle's.
     QuickStatus.instance.addListener(_onPresenceChanged);
@@ -1447,6 +1449,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // messages, unread counts and presence, so the full list is re-read only
     // once a minute then; without it, every 15 s as before.
     _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      // In the background (music playing for hours) nobody sees the list:
+      // no re-reads then — coming back reads it once (see resumed).
+      if (!_appForeground) return;
       final live = _notifyWs?.isConnected ?? false;
       final last = _lastFriendsFetch;
       if (live &&
@@ -1677,6 +1682,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // Back in the app on the Circle list's top → news blinks in place.
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealNewIfAtTop());
       _resumedAt = DateTime.now();
+      // The safety-net re-read rests while away: catch up once on return.
+      final lastFetch = _lastFriendsFetch;
+      if (lastFetch == null ||
+          DateTime.now().difference(lastFetch) > const Duration(seconds: 60)) {
+        _fetchFriends(quiet: true, poll: true);
+      }
       // Heartbeats that arrived by push while I was away.
       HeartbeatLog.instance.load();
       // A banner tapped in the shade clears itself but not its person header.

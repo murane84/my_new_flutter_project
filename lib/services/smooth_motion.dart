@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// at 60 Hz unless the app asks. We ask for the screen's fastest rate, then
 /// make sure the phone can actually keep up:
 ///  • weak phones (Android's low-RAM flag, < 3 GB) stay at a steady 60 Hz;
-///  • battery saver or a hot phone → 60 Hz until that passes;
+///  • battery saver or a warm phone → 60 Hz until that passes (checked
+///    every minute while Ozily is on screen — a long listen or chat warms
+///    the phone, and 120 Hz then only adds heat until it throttles);
 ///  • otherwise we watch real frame times while things move; if more than
 ///    ~12 % miss the fast deadline, this phone settles on 60 Hz (a steady 60
 ///    feels smoother than swinging 120↔60). Remembered per app build, so an
@@ -33,6 +37,8 @@ class SmoothMotion with WidgetsBindingObserver {
   /// The rate we're asking for now (60 or the screen's fastest).
   double get rate => _fastAllowed ? _max : 60;
   bool _fastAllowed = false;
+  Timer? _watch;
+  double _asked = 0;
 
   Future<void> init() async {
     if (_started || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
@@ -56,6 +62,7 @@ class SmoothMotion with WidgetsBindingObserver {
       if (s.length == 2 && s[0] == _build) _verdict = s[1];
       WidgetsBinding.instance.addObserver(this);
       await _apply(info);
+      _watchHeat(true);
       if (_fastAllowed && _verdict.isEmpty) _startProbe();
     } catch (_) {/* best-effort: the system default stays */}
   }
@@ -63,16 +70,39 @@ class SmoothMotion with WidgetsBindingObserver {
   /// Back to the front: battery saver / heat may have changed.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _watchHeat(false); // nothing drawn while away
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
+    _check();
+    _watchHeat(true);
+  }
+
+  void _check() {
     _ch.invokeMethod<Map>('info').then((m) {
       if (m != null) _apply(Map<String, dynamic>.from(m));
     }).catchError((_) => null);
   }
 
+  /// While on screen, look at battery saver / heat once a minute (one small
+  /// call; the rate is only sent again when it changes).
+  void _watchHeat(bool on) {
+    _watch?.cancel();
+    _watch = on && !_weak && _verdict != 'slow'
+        ? Timer.periodic(const Duration(minutes: 1), (_) => _check())
+        : null;
+  }
+
   Future<void> _apply(Map<String, dynamic> info) async {
+    // MODERATE and up: the phone is already warm enough to start slowing
+    // itself down — drop to 60 Hz before it does (it comes back once cool).
     final busy = info['powerSave'] == true ||
-        ((info['thermal'] as num?)?.toInt() ?? 0) >= 3; // SEVERE and up
+        ((info['thermal'] as num?)?.toInt() ?? 0) >= 2;
     _fastAllowed = !_weak && !busy && _verdict != 'slow';
+    if (rate == _asked) return;
+    _asked = rate;
     await _ch.invokeMethod('setRate', {'hz': rate});
   }
 
@@ -105,6 +135,8 @@ class SmoothMotion with WidgetsBindingObserver {
         .then((p) => p.setString(_kVerdict, '$_build|$_verdict'));
     if (_verdict == 'slow') {
       _fastAllowed = false;
+      _watchHeat(false);
+      _asked = 60;
       _ch.invokeMethod('setRate', {'hz': 60.0}).catchError((_) => null);
     }
   }

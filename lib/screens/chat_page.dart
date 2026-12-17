@@ -583,6 +583,8 @@ class _ChatPageState extends State<ChatPage>
   // Outbox for optimistic sends: tempId -> a closure that (re)attempts the
   // send. Kept until the send succeeds so a failed bubble can retry.
   final Map<String, Future<void> Function()> _outbox = {};
+  // Location cards opening the maps app right now (their pin spins).
+  final Set<String> _mapOpening = {};
 
   // Attachment keys (media_url) that have been saved to THIS device, so a file
   // bubble can show a "downloaded" icon instead of the fresh download arrow.
@@ -3157,7 +3159,15 @@ class _ChatPageState extends State<ChatPage>
         }
         return;
       }
-      if (mounted) showToast(context, 'Getting your location…');
+      // The card shows at once, spinning ("Finding where you are…"), and
+      // fills in when the place is known — no silent wait after the tap.
+      if (!mounted) return;
+      final tempId = _newTempId();
+      _insertOptimistic(_optimisticMsg(tempId, 'location', ''));
+      void drop() {
+        if (!mounted) return;
+        setState(() => _messages.removeWhere((m) => m['id'] == tempId));
+      }
 
       // A high-accuracy GPS fix can stall indoors, so try progressively: a
       // recent cached fix (instant), then a fresh high-accuracy one capped at
@@ -3187,6 +3197,7 @@ class _ChatPageState extends State<ChatPage>
       }
 
       if (pos == null) {
+        drop();
         if (mounted) {
           showToast(context,
               'Could not get your location — move to open sky and retry',
@@ -3194,6 +3205,17 @@ class _ChatPageState extends State<ChatPage>
         }
         return;
       }
+      // Where I am shows on the card while the address is looked up / sent.
+      final fix = pos;
+      void fill(String json) {
+        if (!mounted) return;
+        setState(() {
+          final i = _messages.indexWhere((m) => m['id'] == tempId);
+          if (i != -1) _messages[i]['content'] = json;
+        });
+      }
+
+      fill(jsonEncode({'lat': fix.latitude, 'lng': fix.longitude}));
 
       // Best-effort reverse geocode to a readable address. Never blocks the
       // send — coordinates alone are enough if the geocoder is unavailable.
@@ -3219,13 +3241,36 @@ class _ChatPageState extends State<ChatPage>
       } catch (_) {}
 
       final payload = jsonEncode({
-        'lat': pos.latitude,
-        'lng': pos.longitude,
+        'lat': fix.latitude,
+        'lng': fix.longitude,
         if (address.isNotEmpty) 'address': address,
       });
-      await _sendStructured('location', payload);
+      fill(payload);
+      Map<String, dynamic>? sent;
+      try {
+        sent = await ApiService().sendMessage(
+          widget.friendId,
+          payload,
+          messageType: 'location',
+          conversationId: widget.conversationId,
+        );
+      } catch (_) {}
+      if (!mounted) return;
+      if (sent != null) {
+        _replaceOptimistic(tempId, sent);
+      } else {
+        drop();
+        final why = ApiService.lastSendRefusal;
+        showToast(context, why ?? 'Could not send your location',
+            type: ToastType.error);
+      }
     } catch (_) {
       if (mounted) {
+        // A card still waiting on this share mustn't spin forever.
+        setState(() => _messages.removeWhere((m) =>
+            m['__pending'] == true &&
+            m['message_type'] == 'location' &&
+            (m['id'] ?? '').toString().startsWith('tmp-')));
         showToast(context, 'Could not get your location',
             type: ToastType.error);
       }

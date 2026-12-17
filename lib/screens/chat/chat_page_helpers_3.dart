@@ -2042,99 +2042,164 @@ extension _ChatPageHelpers3 on _ChatPageState {
       ].join('\n');
 
   // Renders a shared location (message_type 'location'); content is JSON
-  // {lat,lng}. A compact pin card that opens the coordinates in the device's
-  // maps app.
+  // {lat,lng,address}. A pin card that opens the place in the phone's maps
+  // app — with a ripple and a spinner, so a tap never looks dead:
+  //  • my own share still finding where I am → "Finding your location…";
+  //  • opening → the pin turns into a spinner ("Opening Maps…");
+  //  • a card this device can't read (🔒 not opened here) says so, and a
+  //    tap explains instead of doing nothing.
   Widget _locationContent(Map<String, dynamic> msg, bool isMe, Color textColor,
       ColorScheme scheme) {
+    const teal = Color(0xFF26A69A);
+    final id = (msg['id'] ?? '').toString();
+    final raw = (msg['content'] ?? '').toString();
+    final finding = msg['__pending'] == true && raw.isEmpty;
     double? lat, lng;
     String address = '';
     try {
-      final j = jsonDecode((msg['content'] ?? '{}').toString());
+      final j = jsonDecode(raw.isEmpty ? '{}' : raw);
       if (j is Map) {
         lat = (j['lat'] as num?)?.toDouble();
         lng = (j['lng'] as num?)?.toDouble();
         address = (j['address'] ?? '').toString();
       }
     } catch (_) {}
-    final coords = (lat != null && lng != null)
-        ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
-        : 'Shared location';
+    final known = lat != null && lng != null;
+    final opening = _mapOpening.contains(id);
+    final coords =
+        known ? '${lat!.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}' : '';
     // Lead with the address when we have it; fall back to raw coordinates.
-    final detail = address.isNotEmpty ? address : coords;
-    return InkWell(
-      borderRadius: BorderRadius.circular(Radii.md),
-      onTap: (lat != null && lng != null) ? () => _openMap(lat!, lng!) : null,
-      child: Container(
-        width: 232,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: textColor.withAlpha(18),
-          borderRadius: BorderRadius.circular(Radii.md),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFF26A69A).withAlpha(40),
-                shape: BoxShape.circle,
+    final detail = finding
+        ? 'Finding where you are…'
+        : !known
+            ? (raw.startsWith('🔒') ? raw : 'Can\'t be opened on this device')
+            : (address.isNotEmpty ? address : coords);
+    final action = finding
+        ? null
+        : opening
+            ? 'Opening Maps…'
+            : known
+                ? 'Open in Maps'
+                : 'Ask them to share it again';
+    final busy = finding || opening;
+    return Material(
+      // Its own clear surface, so the tap's ripple shows on the card (the
+      // bubble's colour would hide it).
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: finding
+            ? null
+            : known
+                ? (opening ? () {} : () => _openMap(id, lat!, lng!))
+                : () => showToast(
+                    context,
+                    'This location was locked for another device — '
+                    'ask them to share it again',
+                    type: ToastType.info),
+        child: Ink(
+          width: 232,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: textColor.withAlpha(18),
+            borderRadius: BorderRadius.circular(Radii.md),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: teal.withAlpha(40),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: AnimatedSwitcher(
+                  duration: Motion.quick,
+                  child: busy
+                      ? const SizedBox(
+                          key: ValueKey('busy'),
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.2, color: teal),
+                        )
+                      : Icon(
+                          known
+                              ? Icons.location_on_rounded
+                              : Icons.location_off_rounded,
+                          key: ValueKey(known),
+                          color: teal),
+                ),
               ),
-              child: const Icon(Icons.location_on_rounded,
-                  color: Color(0xFF26A69A)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Location',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: textColor)),
-                  const SizedBox(height: 2),
-                  Text(detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12, color: textColor.withAlpha(185))),
-                  if (address.isNotEmpty)
-                    Text(coords,
-                        maxLines: 1,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Location',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: textColor)),
+                    const SizedBox(height: 2),
+                    Text(detail,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 10.5,
-                            color: textColor.withAlpha(120))),
-                  const SizedBox(height: 4),
-                  const Text('Open in Maps',
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF26A69A))),
-                ],
+                            fontSize: 12, color: textColor.withAlpha(185))),
+                    if (known && address.isNotEmpty)
+                      Text(coords,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 10.5,
+                              color: textColor.withAlpha(120))),
+                    if (action != null) ...[
+                      const SizedBox(height: 4),
+                      Text(action,
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: known ? teal : textColor.withAlpha(150))),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _openMap(double lat, double lng) async {
+  /// Open the place in the phone's maps app (a map app straight away when
+  /// there is one, else Google Maps in the browser). The card shows a
+  /// spinner until the hand-over is done, at least a moment so it's seen.
+  Future<void> _openMap(String id, double lat, double lng) async {
+    if (_mapOpening.contains(id)) return;
+    rebuildWith(() => _mapOpening.add(id));
+    final shown = Future<void>.delayed(const Duration(milliseconds: 600));
     final geo = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
     final web = Uri.parse(
         'https://www.google.com/maps/search/?api=1&query=$lat,$lng');
-    try {
-      if (await canLaunchUrl(geo)) {
-        await launchUrl(geo, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(web, mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {
-      if (mounted) {
-        showToast(context, 'Could not open maps', type: ToastType.error);
-      }
+    var ok = false;
+    // (No canLaunchUrl: on newer Android it answers "no" for apps it isn't
+    // allowed to see, even when a maps app is there — just try.)
+    if (!kIsWeb) {
+      try {
+        ok = await launchUrl(geo, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+    }
+    if (!ok) {
+      try {
+        ok = await launchUrl(web, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+    }
+    await shown;
+    rebuildWith(() => _mapOpening.remove(id));
+    if (!ok && mounted) {
+      showToast(context, 'Could not open maps', type: ToastType.error);
     }
   }
 

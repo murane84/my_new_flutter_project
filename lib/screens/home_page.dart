@@ -7656,6 +7656,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   final OneAtATime _spacesOne = OneAtATime();
   String? _spacesPrint;
   List<Map<String, dynamic>>? _spacesDrawn;
+  int _spacesRetries = 0;
 
   /// One read at a time; a burst of space events shares one follow-up.
   Future<void> _loadSpaces() => _spacesOne(_loadSpacesOnce);
@@ -7663,12 +7664,22 @@ class HomePageState extends rp.ConsumerState<HomePage>
   Future<void> _loadSpacesOnce() async {
     final spaces = await ApiService().listSpaces();
     if (!mounted) return;
-    // Offline (empty result while disconnected) must NOT wipe the pinned hero —
-    // keep showing the cached list; a real fetch replaces + re-caches it.
-    if (spaces.isEmpty && !ConnectionStatus.instance.isOnline) {
+    // Offline, or a read that failed (busy start, a timeout): an empty
+    // answer means "don't know", so it must NOT wipe the Spaces — keep the
+    // kept list and ask again shortly (it used to show "No spaces yet"
+    // until a manual refresh).
+    if (spaces.isEmpty &&
+        (!ConnectionStatus.instance.isOnline || ApiService.lastSpacesFailed)) {
       await _loadCachedSpaces();
+      if (ConnectionStatus.instance.isOnline && _spacesRetries < 4) {
+        _spacesRetries++;
+        Future.delayed(Duration(seconds: 2 * _spacesRetries), () {
+          if (mounted) _loadSpaces();
+        });
+      }
       return;
     }
+    _spacesRetries = 0;
     for (final s in spaces) {
       ContactNames.instance.rememberAll(s['members'] as List?);
     }

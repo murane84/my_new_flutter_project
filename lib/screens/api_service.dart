@@ -2756,7 +2756,12 @@ class ApiService {
   Future<List<Map<String, dynamic>>> listSpaces() =>
       _shareList('spaces', _listSpacesNow);
 
+  /// The last spaces read failed (no answer, an error, a locked reply) —
+  /// so an empty list then means "don't know", not "no spaces".
+  static bool lastSpacesFailed = false;
+
   Future<List<Map<String, dynamic>>> _listSpacesNow() async {
+    lastSpacesFailed = true;
     try {
       final token = await _getToken();
       if (token == null) return [];
@@ -2767,6 +2772,7 @@ class ApiService {
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = await SealSpace.instance.decode(resp.body);
         if (data is Map && data['spaces'] is List) {
+          lastSpacesFailed = false;
           return (data['spaces'] as List)
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))

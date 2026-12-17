@@ -105,6 +105,11 @@ class AlutaAudioHandler extends BaseAudioHandler {
 
   /// Push the player's current state so the media notification / car display
   /// stays accurate and its buttons keep working. Called by MusicControls.
+  // The last state sent to the system (see [updateFromPlayer]).
+  String? _sentSig;
+  DateTime? _sentAt;
+  Duration _sentPos = Duration.zero;
+
   void updateFromPlayer({
     required String id,
     required String title,
@@ -118,6 +123,7 @@ class AlutaAudioHandler extends BaseAudioHandler {
   }) {
     if (id != _lastId) {
       _lastId = id;
+      _sentSig = null; // a new song: its state always goes out
       mediaItem.add(MediaItem(
         id: id,
         title: title.isEmpty ? 'Ozily' : title,
@@ -145,6 +151,26 @@ class AlutaAudioHandler extends BaseAudioHandler {
       }
     }
 
+    // The system works the lock-screen position out by itself from the last
+    // one sent (position + time + speed), so a playing song needs no update
+    // while it simply plays on. Sending one on every position tick (5 a
+    // second) rebuilt the media notification each time on Android's main
+    // thread — over a long listen the app stuttered and Android stopped it.
+    // Only a real change goes through: play / pause, buffering, the ❤, or
+    // the position jumping (a seek, a new song) away from where it should be.
+    final sig = '$playing|$buffering|$liked';
+    final now = DateTime.now();
+    final last = _sentAt;
+    if (sig == _sentSig && last != null) {
+      final expected = playing
+          ? _sentPos + now.difference(last) * playbackState.value.speed
+          : _sentPos;
+      final drift = (position - expected).inMilliseconds.abs();
+      if (drift < (playing ? 1500 : 400)) return;
+    }
+    _sentSig = sig;
+    _sentAt = now;
+    _sentPos = position;
     playbackState.add(playbackState.value.copyWith(
       controls: [
         MediaControl.skipToPrevious,

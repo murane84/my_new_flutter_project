@@ -2067,7 +2067,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
     final known = lat != null && lng != null;
     final opening = _mapOpening.contains(id);
     final coords =
-        known ? '${lat!.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}' : '';
+        known ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}' : '';
     // Lead with the address when we have it; fall back to raw coordinates.
     final detail = finding
         ? 'Finding where you are…'

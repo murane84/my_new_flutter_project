@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Encrypted storage (sign-in tokens, the 🔒 keys, the quick-unlock and
@@ -10,14 +12,22 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// store reads it too — so opening a chat meant dozens of full decrypts in
 /// a row, and the window stopped answering clicks, the X and the taskbar.
 /// Only this app writes these values, so the copy in memory stays right.
+///
+/// Windows only. On phones a push or a notification's quick reply runs in a
+/// separate background copy of the app that can renew the sign-in tokens or
+/// move a 🔒 session on — a copy kept in this one's memory would go stale
+/// (and be written back). Phones read the store itself, as before.
 class SecureStore {
   SecureStore._();
 
   static const FlutterSecureStorage _s = FlutterSecureStorage();
   static final Map<String, String?> _mem = {};
   static final Map<String, Future<String?>> _reading = {};
+  static final bool _keep =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   static Future<String?> read(String key) {
+    if (!_keep) return _s.read(key: key);
     if (_mem.containsKey(key)) return Future.value(_mem[key]);
     return _reading[key] ??= () async {
       try {
@@ -32,12 +42,12 @@ class SecureStore {
   }
 
   static Future<void> write(String key, String value) async {
-    _mem[key] = value;
+    if (_keep) _mem[key] = value;
     await _s.write(key: key, value: value);
   }
 
   static Future<void> delete(String key) async {
-    _mem[key] = null;
+    if (_keep) _mem[key] = null;
     await _s.delete(key: key);
   }
 }

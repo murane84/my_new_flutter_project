@@ -28,6 +28,7 @@ import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:video_player/video_player.dart';
+import '../widgets/quick_double_tap.dart';
 import '../widgets/glimpse_video.dart';
 import '../widgets/spin_clock.dart';
 import '../widgets/animated_reaction.dart';
@@ -7145,13 +7146,16 @@ class _ChatPageState extends State<ChatPage>
                       setState(() => _replyTo = msg);
                       _composerFocus.requestFocus();
                     },
-              child: GestureDetector(
-              // Double-tap a text message → ❤️ (again → take it back).
+              // Double-tap a text message → ❤️ (again → take it back) —
+              // watched without holding back the taps inside (links, the
+              // quoted reply, Read more fire at once).
+              child: QuickDoubleTap(
               onDoubleTap: ((msg['message_type'] ?? 'text') == 'text' &&
                       !tomb &&
                       !pending)
                   ? () => _quickHeart(msg)
                   : null,
+              child: GestureDetector(
               // Press → the menu opens with the emoji strip; keep the finger
               // down and SLIDE onto an emoji, let go → reacted. Let go
               // elsewhere → the menu simply stays open.
@@ -7707,7 +7711,7 @@ class _ChatPageState extends State<ChatPage>
                 ],
               ],
             ),
-            )),
+            ))),
           ),
           // Reactions sit ON the bubble's bottom edge (half over it), not on
           // a row of their own — and the "seen" photo rides beside them —

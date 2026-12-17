@@ -7839,7 +7839,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
               openPanel();
             }
           },
-          onDoubleTap: openPanel,
+          // (No double-tap: it held every tap back ~300 ms; hold opens the
+          // full player, as before.)
           onLongPress: openPanel,
           child: Container(
             width: 46,

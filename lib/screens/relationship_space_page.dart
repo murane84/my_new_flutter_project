@@ -42,6 +42,7 @@ import '../utils/avatar_widget.dart';
 import '../utils/popup_shell.dart';
 import '../utils/chat_background.dart';
 import '../utils/net_image.dart';
+import '../widgets/quick_double_tap.dart';
 import '../widgets/calm_gif.dart';
 import '../widgets/glimpse_video.dart';
 import '../utils/app_config.dart';

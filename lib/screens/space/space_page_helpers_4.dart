@@ -780,10 +780,12 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
     final toWallet = _momentToWallet(kind, m, caption);
     final toOurWallet = _momentToOurWallet(kind, m, caption);
 
-    return GestureDetector(
-      key: _momentKeys.putIfAbsent(id, () => GlobalKey()),
-      // Double-tap → ❤️ (again → take it back).
+    // Double-tap → ❤️ (again → take it back) — watched without holding
+    // back the taps inside the card (photo, comments, reactions).
+    return QuickDoubleTap(
       onDoubleTap: () => _doubleTapHeart(m, () => _reactMoment(id, '❤️')),
+      child: GestureDetector(
+      key: _momentKeys.putIfAbsent(id, () => GlobalKey()),
       onLongPress: mine ? () => _confirmDeleteMoment(id) : null,
       // Right-click on desktop opens the same delete, matching comments.
       onSecondaryTap: mine ? () => _confirmDeleteMoment(id) : null,
@@ -1074,7 +1076,7 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
       ),
         ),
       ),
-    );
+    ));
   }
 
   /// Parse a song moment's `ref` (JSON {title, artist}); null if it isn't a song.
@@ -1590,7 +1592,8 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
     final when = d != null
         ? '${DateFormat('EEE, MMM d').format(d)} · ${_relDay(DateTime(d.year, d.month, d.day))}'
         : 'No date yet';
-    return GestureDetector(
+    // (Watched without holding back the taps inside the card.)
+    return QuickDoubleTap(
       onDoubleTap: () => _doubleTapHeart(e, () => _reactDiary(e, '❤️')),
       child: Container(
       margin: const EdgeInsets.only(bottom: 10),

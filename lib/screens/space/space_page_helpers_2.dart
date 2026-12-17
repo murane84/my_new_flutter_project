@@ -255,8 +255,9 @@ extension _SpacePageHelpers2 on _RelationshipSpacePageState {
           curve: Curves.easeOutCubic);
     }
 
-    return GestureDetector(
-      // Double-tap the page → ❤️ (again → take it back).
+    return QuickDoubleTap(
+      // Double-tap the page → ❤️ (again → take it back) — without holding
+      // back the taps on the page.
       onDoubleTap: () => _doubleTapHeart(e, () => _reactDiary(e, '❤️')),
       child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

@@ -336,6 +336,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // Whether the app is currently in the foreground (drives whether an incoming
   // message pops a local notification).
   bool _appForeground = true;
+  // Off the screen (hidden / paused) — unlike [_appForeground], a computer
+  // window that merely lost focus (inactive) still counts as on screen.
+  bool _offScreen = false;
   // Welcome-back moments: when the app went to the background, and when we
   // last greeted (so it stays special, not nagging).
   DateTime? _bgSince;
@@ -1408,7 +1411,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     AfterStart.add(HeartbeatLog.instance.load, soon: true);
     _minuteTimer = Timer.periodic(
         const Duration(seconds: 5), (_) {
-      if (_appForeground) _minuteTick.value++; // nothing to draw when away
+      if (!_offScreen) _minuteTick.value++; // nothing to draw when away
     });
     _preparedOr('galleryAutoSave', GalleryAutoSave.instance.load);
     // Quick statuses ("Free to talk" …): mine + my circle's.
@@ -1451,7 +1454,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       // In the background (music playing for hours) nobody sees the list:
       // no re-reads then — coming back reads it once (see resumed).
-      if (!_appForeground) return;
+      if (_offScreen) return;
       final live = _notifyWs?.isConnected ?? false;
       final last = _lastFriendsFetch;
       if (live &&
@@ -1662,6 +1665,24 @@ class HomePageState extends rp.ConsumerState<HomePage>
     _appForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      _offScreen = true;
+    } else if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive) {
+      final wasOff = _offScreen;
+      _offScreen = false;
+      if (wasOff) {
+        _minuteTick.value++; // "x min ago" right away, not up to 5 s late
+        // The safety-net re-read rested while away: catch up once.
+        final lastFetch = _lastFriendsFetch;
+        if (lastFetch == null ||
+            DateTime.now().difference(lastFetch) >
+                const Duration(seconds: 60)) {
+          _fetchFriends(quiet: true, poll: true);
+        }
+      }
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       // My Wallet Diary: a look change waiting to be saved is written now.
       pochi.Pochi.flush();
       // Remember where I am, to come back here on the next start.
@@ -1682,12 +1703,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
       // Back in the app on the Circle list's top → news blinks in place.
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealNewIfAtTop());
       _resumedAt = DateTime.now();
-      // The safety-net re-read rests while away: catch up once on return.
-      final lastFetch = _lastFriendsFetch;
-      if (lastFetch == null ||
-          DateTime.now().difference(lastFetch) > const Duration(seconds: 60)) {
-        _fetchFriends(quiet: true, poll: true);
-      }
       // Heartbeats that arrived by push while I was away.
       HeartbeatLog.instance.load();
       // A banner tapped in the shade clears itself but not its person header.

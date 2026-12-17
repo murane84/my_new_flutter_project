@@ -286,6 +286,7 @@ extension _ChatHeartComposer on _ChatPageState {
       final paths = mine.isNotEmpty ? mine : durOf.keys.toList();
       final songs = [
         for (final p in paths)
+          if (!TrackMemory.instance.isBroken(p)) // the player skips these too
           (
             path: p,
             title: displayTitleForPath(p),

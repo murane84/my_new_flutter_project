@@ -265,27 +265,47 @@ extension _ChatHeartComposer on _ChatPageState {
         _ => 'audio/mpeg',
       };
 
-  /// A song from my music library (phones) or any audio file.
+  /// A song from my playlist (named the way the player names it) or any
+  /// audio file.
   Future<void> _pickHeartSong() async {
-    // Phones: the same library the music player uses, searchable.
-    if (!kIsWeb && _isMobile) {
+    if (!kIsWeb) {
+      // My playlist as the player shows it — tidy titles and artists, my
+      // own renames — not the phone's raw library tags / file names.
       List<dynamic> lib = const [];
-      try {
-        lib = await SongLibrary.songs();
-      } catch (_) {}
-      if (!mounted) return;
-      if (lib.isNotEmpty) {
-        final picked = await _heartSongSheet(lib);
+      if (_isMobile) {
+        try {
+          lib = await SongLibrary.songs();
+        } catch (_) {}
+        if (!mounted) return;
+      }
+      final durOf = <String, int?>{
+        for (final s in lib)
+          if (s.data is String) s.data as String: s.duration as int?,
+      };
+      final mine = playlistNotifier.value;
+      final paths = mine.isNotEmpty ? mine : durOf.keys.toList();
+      final songs = [
+        for (final p in paths)
+          (
+            path: p,
+            title: displayTitleForPath(p),
+            artist: displayArtistForPath(p),
+            ms: durOf[p],
+          ),
+      ];
+      if (songs.isNotEmpty) {
+        final picked = await _heartSongSheet(songs);
         if (!mounted || picked == null) return;
         if (picked == 'files') {
           await _heartSongFromFiles();
           return;
         }
+        final s = picked as _HeartSong;
         await _heartUseSong(
-          path: picked.data as String,
-          title: (picked.title as String?) ?? 'Song',
-          artist: picked.artist as String?,
-          durationMs: picked.duration as int?,
+          path: s.path,
+          title: s.title,
+          artist: s.artist.isEmpty ? null : s.artist,
+          durationMs: s.ms,
         );
         return;
       }
@@ -293,11 +313,11 @@ extension _ChatHeartComposer on _ChatPageState {
     await _heartSongFromFiles();
   }
 
-  Future<dynamic> _heartSongSheet(List<dynamic> lib) {
+  Future<Object?> _heartSongSheet(List<_HeartSong> lib) {
     final scheme = Theme.of(context).colorScheme;
     final tint = HeartMood.of(_heartMood).color;
     var q = '';
-    return showAdaptiveSheet<dynamic>(
+    return showAdaptiveSheet<Object>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -307,8 +327,8 @@ extension _ChatHeartComposer on _ChatPageState {
             ? lib
             : lib
                 .where((s) =>
-                    ((s.title as String?) ?? '').toLowerCase().contains(ql) ||
-                    ((s.artist as String?) ?? '').toLowerCase().contains(ql))
+                    s.title.toLowerCase().contains(ql) ||
+                    s.artist.toLowerCase().contains(ql))
                 .toList();
         return SafeArea(
           child: SizedBox(
@@ -349,9 +369,9 @@ extension _ChatHeartComposer on _ChatPageState {
                     itemCount: shown.length,
                     itemBuilder: (_, i) {
                       final s = shown[i];
-                      final artist = (s.artist as String?) ?? '';
+                      final artist = s.artist;
                       final now = (playbackBus.isPlaying?.call() ?? false) &&
-                          playbackBus.currentPath?.call() == (s.data as String?);
+                          playbackBus.currentPath?.call() == s.path;
                       return ListTile(
                         dense: true,
                         leading: SizedBox(
@@ -360,7 +380,7 @@ extension _ChatHeartComposer on _ChatPageState {
                               ? PlayingBars(color: tint, scale: 0.65)
                               : Icon(Icons.music_note_rounded, color: tint),
                         ),
-                        title: Text((s.title as String?) ?? 'Song',
+                        title: Text(s.title,
                             maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: artist.isEmpty || artist == '<unknown>'
                             ? null
@@ -1652,3 +1672,6 @@ class _HeartFitMediaState extends State<_HeartFitMedia> {
     );
   }
 }
+
+/// A song in the heart's song picker, named as the playlist names it.
+typedef _HeartSong = ({String path, String title, String artist, int? ms});

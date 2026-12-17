@@ -543,7 +543,8 @@ extension _ChatSongMemories on _ChatPageState {
       final from = msg['sender_id']?.toString() == _myId
           ? 'Your'
           : '${_livePeerLabel.trim().split(RegExp(r'\s+')).first}’s';
-      showToast(context, '🎶 $from lullaby — “${bed['title']}”',
+      final title = sharedTrackNames(bed, playlistNotifier.value).$1;
+      showToast(context, '🎶 $from lullaby — “$title”',
           type: ToastType.info);
     }));
   }

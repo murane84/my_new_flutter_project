@@ -59,7 +59,7 @@ METERS = [
     # only once it's live; the admin panel always shows it.
     dict(key="backup_mb", label="Memory backup space", unit="MB",
          when="backup_media"),
-    dict(key="backup_all", label="Back up videos, songs and files too "
+    dict(key="backup_all", label="Back up photos, videos, songs and files too "
          "(voice notes are for everyone)", unit="on/off", when="backup_media"),
 ]
 LEVELS = ["free", "together", "together_plus"]
@@ -77,18 +77,26 @@ DEFAULT_LIMITS = {
 }
 
 
-def backup_media_live() -> bool:
-    """Memory backup is offered to people: the bucket is set up AND the owner
-    switched it on (BACKUP_MEDIA_LIVE=1)."""
+def backup_media_live(user: Optional[User] = None) -> bool:
+    """Memory backup is offered to this person: the bucket is set up AND the
+    owner switched it on — BACKUP_MEDIA_LIVE=1 for everyone, or a list of
+    usernames (a,b) to try it with first."""
     import bucket_store
-    return os.getenv("BACKUP_MEDIA_LIVE") == "1" and bucket_store.on()
+    v = (os.getenv("BACKUP_MEDIA_LIVE") or "").strip()
+    if not v or v == "0" or not bucket_store.on():
+        return False
+    if v == "1":
+        return True
+    who = {x.strip().lower() for x in v.split(",") if x.strip()}
+    return user is not None and (user.username or "").lower() in who
 
 
-def public_meters() -> list:
-    """The limits people see on the plans page."""
-    live = backup_media_live()
+def public_meters(user: Optional[User] = None) -> list:
+    """The limits this person sees on the plans page."""
+    live = backup_media_live(user)
     return [{k: v for k, v in m.items() if k != "when"} for m in METERS
             if live or m.get("when") != "backup_media"]
+
 
 LEGACY_DAYS = 30  # testers flipped to Together by the old toggle keep it this long
 TXN_RE = re.compile(r"^[A-Z0-9]{6,20}$")

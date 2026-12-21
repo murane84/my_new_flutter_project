@@ -58,6 +58,7 @@ def world(monkeypatch):
         monkeypatch.setattr(bm.bucket_store, name, getattr(bucket, name))
     monkeypatch.setattr(database, "SessionLocal", make)
     monkeypatch.setattr(billing, "_seeded", False)
+    monkeypatch.setenv("BACKUP_MEDIA_LIVE", "1")
     tries._tries.clear()
     yield db, db.get(User, 1), bucket
     db.close()
@@ -126,8 +127,41 @@ def test_nobody_reaches_anothers_files(world):
     send(db, me, b, 1)
     other = db.get(User, 2)
     assert bm.fetch(bm.FetchIn(fids=[fid(1)]), db, other)["urls"] == {}
-    bm.delete_one(fid(1), db, other)
+    bm.forget(bm.FetchIn(fids=[fid(1)]), db, other)
     assert len(bm.listing(0, 10, db, me)["files"]) == 1
+
+
+def test_a_deleted_message_takes_its_copy(world):
+    db, me, b = world
+    send(db, me, b, 1)
+    send(db, me, b, 2)
+    bm.forget(bm.FetchIn(fids=[fid(1), fid(9)]), db, me)
+    assert [f["fid"] for f in bm.listing(0, 10, db, me)["files"]] == [fid(2)]
+    assert bm.housekeeping_once() == 1 and len(b.has) == 1
+
+
+def test_the_offer_names_the_next_plan(world):
+    db, me, b = world
+    o = bm.space(db, me)["offer"]
+    assert (o["code"], o["mb"], o["all"], o["price_tzs"]) == ("together", 5120, True, 3000)
+    plan(db, "together")
+    assert bm.space(db, me)["offer"]["code"] == "together_plus"
+    plan(db, "together_plus")
+    assert bm.space(db, me)["offer"] is None
+
+
+def test_switched_off_takes_nothing_new_but_gives_back(world, monkeypatch):
+    db, me, b = world
+    send(db, me, b, 1)
+    monkeypatch.setenv("BACKUP_MEDIA_LIVE", "")
+    assert bm.space(db, me)["on"] is False
+    with pytest.raises(HTTPException):
+        send(db, me, b, 2)
+    assert bm.fetch(bm.FetchIn(fids=[fid(1)]), db, me)["urls"]
+    # Tried with a few people first.
+    monkeypatch.setenv("BACKUP_MEDIA_LIVE", "Someone, U1")
+    assert bm.space(db, me)["on"] is True
+    assert bm.space(db, db.get(User, 2))["on"] is False
 
 
 def test_deleted_files_leave_the_bucket(world):

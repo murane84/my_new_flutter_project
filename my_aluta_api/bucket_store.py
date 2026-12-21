@@ -42,7 +42,8 @@ def _s3():
                     signature_version="s3v4",
                     # "path" only for a bucket whose Credentials tab says so.
                     s3={"addressing_style": _env("BUCKET_STYLE") or "virtual"},
-                    connect_timeout=5, read_timeout=15,
+                    connect_timeout=5, read_timeout=60,
+                    max_pool_connections=40,
                     retries={"max_attempts": 2},
                     # (AWS's own extra checksums: other stores may refuse them,
                     # and a phone couldn't add them to a signed upload.)
@@ -77,6 +78,31 @@ def size_of(key: str):
         if str(e.response.get("Error", {}).get("Code")) in ("404", "NoSuchKey", "NotFound"):
             return None
         raise
+
+
+def put(key: str, body, size: int) -> None:
+    """Keep [size] bytes of [body] (bytes or an open file) under [key]."""
+    _s3().put_object(Bucket=_env("BUCKET"), Key=key, Body=body,
+                     ContentLength=int(size))
+
+
+def read(key: str, start: int, end: int):
+    """Bytes [start]..[end] of [key], piece by piece."""
+    body = _s3().get_object(Bucket=_env("BUCKET"), Key=key,
+                            Range=f"bytes={start}-{end}")["Body"]
+    try:
+        yield from body.iter_chunks(256 * 1024)
+    finally:
+        body.close()
+
+
+def listing(prefix: str):
+    """(name, last changed) of everything under [prefix]."""
+    pages = _s3().get_paginator("list_objects_v2").paginate(
+        Bucket=_env("BUCKET"), Prefix=prefix)
+    for page in pages:
+        for o in page.get("Contents", []):
+            yield o["Key"], o["LastModified"]
 
 
 def delete(key: str) -> None:

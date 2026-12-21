@@ -418,6 +418,7 @@ def purge_cached_conversation(db: Session, conversation_id: int) -> int:
                     continue
                 if asset is not None:
                     asset.data = None
+                    asset.obj = None  # (its bucket copy: chat_media's sweep)
             # Keep `content` (a caption) — only the media goes.
             m.media_url = None
             m.media_name = None

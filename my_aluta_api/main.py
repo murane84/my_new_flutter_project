@@ -33,6 +33,7 @@ from routers import releases as releases_router
 import admin_panel
 import static_web
 import backup_media
+import chat_media
 
 # 🔒 Never write a login token into the logs. Addresses can still carry one
 # (apps not yet updated open /ws/…?token=, and web images must use ?token=
@@ -139,6 +140,7 @@ async def lifespan(app: FastAPI):
             # Memory backup: unfinished uploads, and what was deleted.
             try:
                 await asyncio.to_thread(backup_media.housekeeping_once)
+                await asyncio.to_thread(chat_media.housekeeping_once)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -315,6 +317,7 @@ def ensure_media_schema():
         "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS cached_at TIMESTAMPTZ",
         "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ",
         "ALTER TABLE media_assets ALTER COLUMN data DROP NOT NULL",
+        "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS obj VARCHAR(80)",
         # QR device-linking: the desktop's platform/label carried on the pending
         # link (added here too in case login_links was created before these).
         "ALTER TABLE login_links ADD COLUMN IF NOT EXISTS device_label VARCHAR",

@@ -1257,7 +1257,7 @@ def metrics_devices(days: int = 30, ctx: AdminCtx = Depends(admin_ctx),
 def metrics_storage(ctx: AdminCtx = Depends(admin_ctx),
                     db: Session = Depends(get_db)):
     out: dict = {}
-    live = ("data IS NOT NULL AND purged_at IS NULL")
+    live = ("(data IS NOT NULL OR obj IS NOT NULL) AND purged_at IS NULL")
     cat = ("CASE WHEN mime LIKE 'image/%' THEN 'photos' "
            "WHEN mime LIKE 'video/%' THEN 'videos' "
            "WHEN mime LIKE 'audio/%' THEN 'audio' ELSE 'files' END")
@@ -1269,8 +1269,8 @@ def metrics_storage(ctx: AdminCtx = Depends(admin_ctx),
     out["media_live_bytes"] = sum(x["bytes"] for x in out["media_by_kind"])
     out["media_live_files"] = sum(x["files"] for x in out["media_by_kind"])
     out["media_purged_rows"] = int(db.execute(text(
-        "SELECT COUNT(*) FROM media_assets WHERE data IS NULL "
-        "OR purged_at IS NOT NULL")).scalar() or 0)
+        "SELECT COUNT(*) FROM media_assets WHERE (data IS NULL "
+        "AND obj IS NULL) OR purged_at IS NOT NULL")).scalar() or 0)
     top = db.execute(text(
         f"SELECT uploader_id, COUNT(*), COALESCE(SUM(size),0) FROM media_assets "
         f"WHERE {live} AND uploader_id IS NOT NULL GROUP BY uploader_id "
@@ -2157,7 +2157,7 @@ def admin_user(user_id: int, ctx: AdminCtx = Depends(admin_ctx),
     inst = db.get(AppInstall, u.id)
     out["app"] = ({"version": inst.version, "slot": inst.slot,
                    "seen": _iso(_aware(inst.updated_at))} if inst else None)
-    live = "data IS NOT NULL AND purged_at IS NULL"
+    live = "(data IS NOT NULL OR obj IS NOT NULL) AND purged_at IS NULL"
     row = db.execute(text(
         f"SELECT COUNT(*), COALESCE(SUM(size),0) FROM media_assets "
         f"WHERE {live} AND uploader_id = :u"), {"u": u.id}).fetchone()
@@ -2408,7 +2408,7 @@ def admin_tools_health(ctx: AdminCtx = Depends(admin_ctx),
         out["live_connections"] = sum(1 for v in connected_users.values() if v)
     except Exception:
         out["live_connections"] = None
-    live = "data IS NOT NULL AND purged_at IS NULL"
+    live = "(data IS NOT NULL OR obj IS NOT NULL) AND purged_at IS NULL"
     row = db.execute(text(
         f"SELECT COUNT(*), COALESCE(SUM(size),0) FROM media_assets WHERE {live}"
     )).fetchone()
@@ -2483,7 +2483,7 @@ def _referenced_ids(db: Session) -> set:
     pg = _is_pg(db)
     refs: set = set()
     for tname, cname, is_json in _text_columns(db):
-        if tname == "media_assets":
+        if tname in ("media_assets", "backup_files", "bucket_trash"):
             continue
         col = f'"{cname}"'
         expr = f"{col}::text" if is_json and pg else col
@@ -2504,7 +2504,7 @@ def _orphans(db: Session) -> list:
     cutoff = _now() - ORPHAN_MIN_AGE
     rows = db.execute(text(
         "SELECT id, COALESCE(size, 0) FROM media_assets "
-        "WHERE data IS NOT NULL AND purged_at IS NULL "
+        "WHERE (data IS NOT NULL OR obj IS NOT NULL) AND purged_at IS NULL "
         "AND created_at < :cut"), {"cut": cutoff}).fetchall()
     if not rows:
         return []
@@ -2526,8 +2526,9 @@ def admin_tool_orphans(payload: ToolIn, ctx: AdminCtx = Depends(admin_ctx),
     for k in range(0, len(ids), 500):
         chunk = ids[k:k + 500]
         res = db.execute(
-            text("UPDATE media_assets SET data = NULL, purged_at = :now "
-                 "WHERE id IN :ids AND data IS NOT NULL").bindparams(
+            text("UPDATE media_assets SET data = NULL, obj = NULL, "
+                 "purged_at = :now WHERE id IN :ids "
+                 "AND (data IS NOT NULL OR obj IS NOT NULL)").bindparams(
                 bindparam("ids", expanding=True)),
             {"now": _now(), "ids": chunk})
         n += res.rowcount or 0

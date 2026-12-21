@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 import schemas
 from database import get_db
+import chat_media
 from models import User, MediaAsset, Story, StoryView, StoryReaction
 import privacy
 from crud import _get_friend_ids
@@ -469,11 +470,11 @@ def get_story_media(
     asset = db.query(MediaAsset).filter(MediaAsset.id == asset_id).first()
     if not asset:
         raise HTTPException(status_code=404, detail="Media not found")
-    if asset.data is None:
+    if not chat_media.is_live(asset):
         raise HTTPException(status_code=410, detail="Media no longer on server")
 
     return Response(
-        content=asset.data,
+        content=chat_media.body(asset),
         media_type=asset.mime or "application/octet-stream",
         headers={**upload_headers(asset.name or asset_id, asset.mime),
                  "Cache-Control": "private, max-age=86400, immutable"},

@@ -12,7 +12,7 @@ import os
 import re
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from models import (
@@ -56,7 +56,8 @@ def _bytes_of(db: Session, ids: set) -> int:
         return 0
     total = (
         db.query(func.coalesce(func.sum(MediaAsset.size), 0))
-        .filter(MediaAsset.id.in_(list(ids)), MediaAsset.data.isnot(None))
+        .filter(MediaAsset.id.in_(list(ids)),
+                or_(MediaAsset.data.isnot(None), MediaAsset.obj.isnot(None)))
         .scalar()
     )
     return int(total or 0)

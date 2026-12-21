@@ -355,6 +355,9 @@ class MediaAsset(Base):
     ephemeral = Column(Boolean, default=False, nullable=False)
     cached_at = Column(DateTime(timezone=True), nullable=True)   # recipient acked
     purged_at = Column(DateTime(timezone=True), nullable=True)   # bytes nulled
+    # Big files live in the bucket under this name instead of in `data`
+    # (chat_media.py). A file is still here while either is set.
+    obj = Column(String(80), nullable=True)
 
     def __repr__(self):
         return f"<MediaAsset(id={self.id}, mime='{self.mime}', size={self.size})>"

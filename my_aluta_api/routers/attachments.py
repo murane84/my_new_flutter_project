@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import (
     APIRouter, UploadFile, File, Depends, HTTPException, Response, Request,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from models import (
 from .users import get_current_user
 from auth import get_current_user_flexible
 
+import chat_media
 from file_headers import upload_headers
 
 router = APIRouter(tags=["Attachments"])
@@ -109,7 +110,7 @@ def _generate_thumb(asset_id: str, data: bytes) -> str | None:
 # the admin panel's "Sweep expired files now" preview, so they always agree).
 _EXPIRED_WHERE = """
      m.ephemeral
- AND m.data IS NOT NULL
+ AND (m.data IS NOT NULL OR m.obj IS NOT NULL)
  -- kept in Our Space → the keepsake owns it (capped there)
  AND NOT EXISTS (
       SELECT 1 FROM pinned_moments p
@@ -147,7 +148,8 @@ def purge_expired_ephemeral(db: Session) -> int:
     and opportunistically on uploads / acks. Best-effort: never raises."""
     try:
         res = db.execute(
-            text(f"UPDATE media_assets m SET data = NULL, purged_at = :now "
+            text(f"UPDATE media_assets AS m SET data = NULL, obj = NULL, "
+                 f"purged_at = :now "
                  f"WHERE {_EXPIRED_WHERE}"),
             _expired_params(),
         )
@@ -171,7 +173,7 @@ def media_housekeeping_once() -> None:
         n = purge_expired_ephemeral(db)
         live = db.execute(
             text("SELECT COALESCE(SUM(size), 0) FROM media_assets "
-                 "WHERE data IS NOT NULL")
+                 "WHERE data IS NOT NULL OR obj IS NOT NULL")
         ).scalar() or 0
         if n:
             print(f"🧹 media housekeeping: cleared {n} expired file(s)")
@@ -435,10 +437,13 @@ def upload_media(
     if _sealed:
         _cap += _cap // 2048 + 64  # the lock's own few bytes per 64 KiB
     # (Its size first: one that's too big is never read into memory.)
-    data = b"" if (file.size or 0) > _cap else file.file.read()
-    if not data and not file.size:
+    size = file.size
+    if size is None:
+        size = file.file.seek(0, 2)
+        file.file.seek(0)
+    if not size:
         raise HTTPException(status_code=400, detail="Empty file")
-    if (file.size or 0) > _cap or len(data) > _cap:
+    if size > _cap:
         _mb = _cap // (1024 * 1024)
         _hint = ("" if _mime.startswith("image/") or _mime.startswith("audio/")
                  else billing.upgrade_hint(db, current_user))
@@ -451,14 +456,22 @@ def upload_media(
     purge_expired_ephemeral(db)
 
     asset_id = uuid.uuid4().hex
+    me = current_user.id
     mime = file.content_type or "application/octet-stream"
+    # A big one goes to the bucket when that's on (else, or when the bucket
+    # doesn't answer, into the database as always).
+    db.rollback()  # no connection held while it's on its way there
+    obj = chat_media.put(asset_id, file.file, size)
+    if obj is None:
+        file.file.seek(0)
     asset = MediaAsset(
         id=asset_id,
-        data=data,
+        data=None if obj else file.file.read(),
+        obj=obj,
         mime=mime,
         name=file.filename or asset_id,
-        size=len(data),
-        uploader_id=current_user.id,
+        size=size,
+        uploader_id=me,
         ephemeral=bool(ephemeral),
     )
     db.add(asset)
@@ -468,7 +481,7 @@ def upload_media(
         "url": f"/attachments/{asset_id}",
         "name": file.filename,
         "mime": mime,
-        "size": len(data),
+        "size": size,
         "ephemeral": bool(ephemeral),
     }
 
@@ -494,7 +507,7 @@ def get_attachment(
     # a reference but the file lives only in the participants' local caches now.
     # 410 Gone tells the client to fall back to its cached copy (or show that the
     # song is no longer available if it never cached it).
-    if asset.data is None:
+    if not chat_media.is_live(asset):
         raise HTTPException(status_code=410, detail="Attachment no longer on server")
     headers = {
         **upload_headers(asset.name or asset_id, asset.mime),
@@ -505,46 +518,40 @@ def get_attachment(
     # Serve with HTTP Range support so players (video especially) can start
     # after the first chunk instead of downloading the whole file first, and
     # can seek. Falls back to a full 200 when no Range header is present.
-    data = asset.data
-    total = len(data)
     media_type = asset.mime or "application/octet-stream"
-    range_header = request.headers.get("range") or request.headers.get("Range")
-    if range_header and range_header.strip().lower().startswith("bytes="):
-        try:
-            spec = range_header.split("=", 1)[1].split(",")[0].strip()
-            start_s, _, end_s = spec.partition("-")
-            start = int(start_s) if start_s else 0
-            end = int(end_s) if end_s else total - 1
-            if start < 0:
-                start = 0
-            if end >= total:
-                end = total - 1
-            if start > end or start >= total:
-                return Response(
-                    status_code=416,
-                    headers={
-                        "Content-Range": f"bytes */{total}",
-                        "Accept-Ranges": "bytes",
-                    },
-                )
-            chunk = data[start:end + 1]
-            r_headers = dict(headers)
-            r_headers.update({
-                "Accept-Ranges": "bytes",
-                "Content-Range": f"bytes {start}-{end}/{total}",
-                "Content-Length": str(len(chunk)),
-            })
-            return Response(
-                content=chunk,
-                status_code=206,
-                media_type=media_type,
-                headers=r_headers,
-            )
-        except Exception:
-            pass
     headers["Accept-Ranges"] = "bytes"
-    headers["Content-Length"] = str(total)
-    return Response(content=data, media_type=media_type, headers=headers)
+    obj = asset.obj
+    data = None if obj else asset.data
+    total = int(asset.size or 0) if obj else len(data)
+    start, end, status = 0, total - 1, 200
+    want = (request.headers.get("range") or "").strip()
+    if want.lower().startswith("bytes="):
+        try:
+            a, _, b = want.split("=", 1)[1].split(",")[0].strip().partition("-")
+            if a:
+                start = int(a)
+                end = min(int(b) if b else total - 1, total - 1)
+            else:  # "the last N bytes"
+                start = max(total - int(b), 0)
+            status = 206
+        except ValueError:
+            start, end = 0, total - 1
+        if status == 206 and (start > end or start >= total):
+            return Response(status_code=416, headers={
+                "Content-Range": f"bytes */{total}", "Accept-Ranges": "bytes"})
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+    headers["Content-Length"] = str(end - start + 1)
+    if obj:
+        # From the bucket, through here: every app version opens it by the
+        # same address as before. The database's connection goes back first
+        # (a big video may take minutes).
+        db.close()
+        return StreamingResponse(
+            chat_media.stream(obj, start, end, total),
+            status_code=status, media_type=media_type, headers=headers)
+    return Response(content=data[start:end + 1] if status == 206 else data,
+                    status_code=status, media_type=media_type, headers=headers)
 
 
 @router.get("/attachments/{asset_id}/thumb")
@@ -567,13 +574,13 @@ def get_attachment_thumb(
             status_code=403, detail="Not authorized to view this file")
     out = _thumb_path(asset_id)
     if not (os.path.isfile(out) and os.path.getsize(out) > 0):
-        if asset.data is None:
+        if not chat_media.is_live(asset):
             raise HTTPException(
                 status_code=410, detail="Attachment no longer on server")
         if not (asset.mime or "").lower().startswith("video/"):
             raise HTTPException(
                 status_code=415, detail="No thumbnail for this type")
-        out = _generate_thumb(asset_id, asset.data)
+        out = _generate_thumb(asset_id, chat_media.body(asset))
         if not out:
             raise HTTPException(
                 status_code=404, detail="Thumbnail unavailable")

@@ -1,4 +1,5 @@
-"""🔒 Memory backup: voice notes (everyone), videos, songs and files (paid).
+"""🔒 Memory backup: voice notes (everyone); photos, videos, songs and files
+(paid).
 
 The phone locks each file with a key made from the person's recovery key and
 sends it straight to the bucket (bucket_store.py). This server never sees the
@@ -10,7 +11,8 @@ count the person's backup space (the plan's "backup_mb").
     POST   /backup/media/start    {fid, kind, size} → an address to send it to
     POST   /backup/media/done     {fid} → it's there: counted as kept
     POST   /backup/media/fetch    {fids} → addresses to get them back from
-    DELETE /backup/media/{fid}    one · DELETE /backup/media  all of them
+    POST   /backup/media/forget   {fids} → these go (their messages did)
+    DELETE /backup/media          all of them
 
 A plan that ends never deletes: what's kept stays and can be fetched; only new
 files wait.
@@ -33,7 +35,7 @@ from models import BackupFile, BucketTrash, User
 
 router = APIRouter(prefix="/backup/media", tags=["E2EE"])
 
-KINDS = ("voice", "video", "song", "file")
+KINDS = ("voice", "photo", "video", "song", "file")
 FREE_KINDS = ("voice",)
 MB = 1024 * 1024
 MAX_FILE = (billing.HARD_FILE_MB + 2) * MB  # + the lock's own bytes
@@ -103,16 +105,39 @@ class FetchIn(BaseModel):
     fids: list[str]
 
 
+def _offer(db: Session, me: User):
+    """What the next plan would keep, or None when mine keeps the most."""
+    table = billing.limits_table(db)
+    lv = billing.level_of(me, db)
+    mine = table.get(lv, {})
+    after = billing.LEVELS[billing.LEVELS.index(lv) + 1:]
+    for code in after:
+        t = table.get(code, {})
+        mb, now_mb = t.get("backup_mb", 0), mine.get("backup_mb", 0)
+        more = now_mb >= 0 and (mb < 0 or mb > now_mb)
+        p = billing.plan(db, code)
+        if p is None or not p.active:
+            continue
+        if more or (t.get("backup_all") and not mine.get("backup_all")):
+            return {"code": code, "name": p.name, "mb": mb,
+                    "all": bool(t.get("backup_all")),
+                    "price_tzs": int(p.price_tzs)}
+    return None
+
+
 @router.get("/space")
 def space(db: Session = Depends(get_db), me: User = Depends(get_current_user)):
     return {
-        "on": bucket_store.on(),
+        # Offered to me: new files are taken. (What's kept can be fetched and
+        # deleted either way.)
+        "on": billing.backup_media_live(me),
         "used": used_bytes(db, me.id),
         "limit": _limit_bytes(db, me),   # bytes; -1 = unlimited
         "files": db.query(BackupFile.id).filter(
             BackupFile.user_id == me.id,
             BackupFile.stored_at.isnot(None)).count(),
         "kinds": _kinds(db, me),
+        "offer": _offer(db, me),
     }
 
 
@@ -133,6 +158,8 @@ def start(body: StartIn, db: Session = Depends(get_db),
           me: User = Depends(get_current_user)):
     """→ {"have": true} | {"url", "size"} | {"why": "plan" | "full" | "big"}"""
     _need_store()
+    if not billing.backup_media_live(me):
+        raise HTTPException(503, "Media backup isn't available yet")
     if not _FID.fullmatch(body.fid) or body.kind not in KINDS or body.size < 1:
         raise HTTPException(400, "Bad file")
     if body.size > MAX_FILE:
@@ -197,15 +224,17 @@ def fetch(body: FetchIn, db: Session = Depends(get_db),
     return {"urls": {r.fid: bucket_store.get_url(r.obj) for r in rows}}
 
 
-@router.delete("/{fid}")
-def delete_one(fid: str, db: Session = Depends(get_db),
-               me: User = Depends(get_current_user)):
-    r = _row(db, me.id, fid)
-    # (One still on its way goes by itself when its time is up.)
-    if r is not None and r.stored_at is not None:
-        _to_trash(db, [r])
-        db.commit()
-    return {"ok": True}
+@router.post("/forget")
+def forget(body: FetchIn, db: Session = Depends(get_db),
+           me: User = Depends(get_current_user)):
+    """Up to 500 files go. (One still on its way too: its address may work a
+    little longer, so the bucket's copy waits that out.)"""
+    rows = (db.query(BackupFile)
+            .filter(BackupFile.user_id == me.id,
+                    BackupFile.fid.in_(body.fids[:500])).all())
+    _to_trash(db, rows)
+    db.commit()
+    return {"ok": True, "deleted": len(rows)}
 
 
 @router.delete("")

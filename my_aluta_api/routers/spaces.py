@@ -3718,7 +3718,7 @@ def set_space_background(
         frag = old.rsplit("/", 1)[-1]
         if frag:
             db.query(MediaAsset).filter(MediaAsset.id == frag).update(
-                {MediaAsset.data: None}, synchronize_session=False)
+                {MediaAsset.data: None, MediaAsset.obj: None}, synchronize_session=False)
             db.commit()
     db.refresh(space)
     return _space_full(db, space, current_user)
@@ -3740,7 +3740,7 @@ def clear_space_background(
         frag = old.rsplit("/", 1)[-1]
         if frag:
             db.query(MediaAsset).filter(MediaAsset.id == frag).update(
-                {MediaAsset.data: None}, synchronize_session=False)
+                {MediaAsset.data: None, MediaAsset.obj: None}, synchronize_session=False)
             db.commit()
     db.refresh(space)
     return _space_full(db, space, current_user)

@@ -30,6 +30,7 @@ import hmac
 import html
 import json
 import os
+import re
 import tempfile
 import threading
 from datetime import datetime, timezone
@@ -39,6 +40,7 @@ import shutil
 from fastapi import (APIRouter, Depends, File, Form, HTTPException, Request,
                      UploadFile)
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
 
 router = APIRouter(tags=["Releases"])
 
@@ -192,7 +194,7 @@ def _locked(ip: str, now: float) -> bool:
     return False
 
 
-def _refuse(request):
+def _refuse(request, sized: bool = True):
     """Why this upload may not even be read (a response), or None."""
     import time
     from fastapi.responses import JSONResponse
@@ -205,6 +207,8 @@ def _refuse(request):
         _fails.setdefault(ip, []).append(now)
         _fails.setdefault("*", []).append(now)
         return JSONResponse({"detail": "Wrong key"}, status_code=403)
+    if not sized:
+        return None
     try:
         size = int(request.headers.get("content-length", ""))
     except ValueError:
@@ -641,6 +645,13 @@ async def publish(
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+    return _published(platform, version, build, notes, min_build, announce,
+                      channel, name, story, size, sha.hexdigest())
+
+
+def _published(platform, version, build, notes, min_build, announce, channel,
+               name, story, size, sha) -> dict:
+    """The file is in its place: say what it is, and tell people."""
     meta = {
         "platform": platform,
         "version": version,
@@ -653,7 +664,7 @@ async def publish(
         "story": story.strip()[:600],
         "channel": channel,
         "size": size,
-        "sha256": sha.hexdigest(),
+        "sha256": sha,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     with open(_meta_path(platform, channel), "w", encoding="utf-8") as f:
@@ -663,6 +674,130 @@ async def publish(
     announced = _announce(meta) if announce else 0
     return {"ok": True, "on_volume": _on_volume(), "announced": announced,
             **meta}
+
+
+# ── In pieces ────────────────────────────────────────────────────────────────
+# Railway cuts an upload that takes more than 5 minutes, and a weak line can't
+# send 170 MB in that. tools/publish_release.js sends a few MB at a time and,
+# after any break, asks how much is here and goes on from there:
+#
+#   GET  /admin/release/part?sha=…        {"have": bytes}
+#   POST /admin/release/part?sha=…&at=N   the next piece (raw body)
+#   POST /admin/release/finish            {sha, platform, version, build, …}
+
+PIECE_MAX = 8 * 1024 * 1024
+_SHA = re.compile(r"[0-9a-f]{64}")
+_part_lock = asyncio.Lock()
+
+
+def _part_file(sha: str) -> str:
+    if not _SHA.fullmatch(sha or ""):
+        raise HTTPException(status_code=400, detail="Bad file mark")
+    d = os.path.join(_dir(), "incoming")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, sha)
+
+
+def _have(path: str) -> int:
+    return os.path.getsize(path) if os.path.isfile(path) else 0
+
+
+def _drop_old_parts(keep: str) -> None:
+    """Uploads given up on (two days) leave the volume."""
+    d = os.path.dirname(keep)
+    before = datetime.now().timestamp() - 2 * 86400
+    for n in os.listdir(d):
+        f = os.path.join(d, n)
+        try:
+            if f != keep and os.path.getmtime(f) < before:
+                os.remove(f)
+        except OSError:
+            pass
+
+
+def _guard(request: Request) -> None:
+    resp = _refuse(request, sized=False)
+    if resp is not None:
+        raise HTTPException(status_code=resp.status_code,
+                            detail=json.loads(resp.body)["detail"])
+
+
+@router.get("/admin/release/part", include_in_schema=False)
+def part_have(request: Request, sha: str):
+    _guard(request)
+    f = _part_file(sha)
+    _drop_old_parts(f)
+    return {"have": _have(f)}
+
+
+@router.post("/admin/release/part", include_in_schema=False)
+async def part_add(request: Request, sha: str, at: int):
+    _guard(request)
+    f = _part_file(sha)
+    # The whole piece first: one cut on its way is never kept in half.
+    piece = bytearray()
+    async for chunk in request.stream():
+        piece += chunk
+        if len(piece) > PIECE_MAX:
+            raise HTTPException(status_code=413, detail="Piece too large")
+    async with _part_lock:
+        have = _have(f)
+        # (Sent again because the answer got lost: it's here already.)
+        if at == have and piece:
+            if have + len(piece) > MAX_BYTES:
+                raise HTTPException(status_code=413, detail="File too large")
+            with open(f, "ab") as out:
+                out.write(piece)
+            have += len(piece)
+    return {"have": have}
+
+
+class FinishIn(BaseModel):
+    sha: str
+    platform: str
+    version: str
+    build: int
+    notes: str = ""
+    min_build: int | None = None
+    channel: str = "public"
+    name: str = ""
+    story: str = ""
+
+
+@router.post("/admin/release/finish", include_in_schema=False)
+async def part_finish(request: Request, body: FinishIn):
+    _guard(request)
+    if body.platform not in PLATFORMS:
+        raise HTTPException(status_code=400, detail="Unknown platform")
+    if body.channel not in CHANNELS:
+        raise HTTPException(status_code=400, detail="Unknown channel")
+    version = body.version.strip()[:32]
+    if not version or body.build < 1:
+        raise HTTPException(status_code=400, detail="Version and build needed")
+    f = _part_file(body.sha)
+    async with _part_lock:
+        size = _have(f)
+        if size < 1024:
+            # Its last answer got lost: done already?
+            m = _meta(body.platform, body.channel)
+            if m and m.get("sha256") == body.sha and m.get("version") == version:
+                return {"ok": True, "already": True, **m}
+            raise HTTPException(status_code=400, detail="Nothing was sent")
+
+        def digest() -> str:
+            h = hashlib.sha256()
+            with open(f, "rb") as src:
+                while chunk := src.read(1024 * 1024):
+                    h.update(chunk)
+            return h.hexdigest()
+        if await asyncio.to_thread(digest) != body.sha:
+            os.remove(f)
+            raise HTTPException(status_code=422,
+                                detail="It arrived damaged - send it again")
+        os.replace(f, os.path.join(_dir(body.channel), PLATFORMS[body.platform]))
+    return _published(body.platform, version, body.build, body.notes,
+                      body.min_build, True, body.channel, body.name,
+                      body.story, size, body.sha)
 
 
 @router.post("/admin/release/promote", include_in_schema=False)

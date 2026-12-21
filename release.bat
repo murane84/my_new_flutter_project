@@ -13,7 +13,9 @@ REM          release.bat minor      1.0.2+3 -> 1.1.0+4
 REM          release.bat major      1.0.2+3 -> 2.0.0+4
 REM          release.bat build      1.0.2+3 -> 1.0.2+4
 REM          release.bat publish    no build: publish what's in dist\ now
-REM                                 (e.g. after a failed upload)
+REM                                 (e.g. after a failed upload; it goes on
+REM                                 from where it stopped). To EVERYONE:
+REM          release.bat beta publish    ...or to the beta circle only
 REM          release.bat required   (with any of the above, e.g.
 REM                                 "release.bat minor required") makes it a
 REM                                 REQUIRED update: older builds are blocked
@@ -47,11 +49,13 @@ set DEFINE=--dart-define=PROD_URL=%URL%
 del /f /q ".git\HEAD.lock" ".git\index.lock" ".git\refs\heads\main.lock" 2>nul
 
 set CH=public
+set AGAIN=release.bat publish
 set A1=%1
 set A2=%2
 set A3=%3
 if /i "%A1%"=="promote" goto :promote
 if /i "%A1%"=="beta" (set CH=beta& set A1=%A2%& set A2=%A3%)
+if "%CH%"=="beta" set AGAIN=release.bat beta publish
 set KIND=%A1%
 set REQ=
 if /i "%A1%"=="required" (set REQ=1& set KIND=%A2%)
@@ -109,9 +113,18 @@ if not exist dist\aluta-%NAME%-arm64.apk (
   exit /b 1
 )
 echo ==== publishing Aluta %NAME% (build %BUILD%) from dist\ ====
+if "%CH%"=="beta" goto :publish_all
+echo.
+echo   This goes to EVERYONE. For the beta circle only, stop here and run:
+echo       release.bat beta publish
+set OKALL=
+set /p OKALL=Type YES to publish to everyone: 
+if /i not "%OKALL%"=="YES" (echo Nothing was published. & exit /b 0)
 
 :publish_all
-set MINF=
+set TODO=deploy_web.bat  - the web and the server
+if "%CH%"=="beta" set TODO=git push origin HEAD:main  - the version number
+set MINB=
 if not "%REQ%"=="1" goto :req_done
 echo.
 echo  ************************************************************
@@ -120,11 +133,8 @@ echo   blocked until it installs %NAME%. Use only for a real breaking
 echo   change (e.g. an incompatible server change).
 echo  ************************************************************
 set /p OKREQ=Type YES to make it required (anything else = normal update): 
-if /i "%OKREQ%"=="YES" (set MINF=-F "min_build=%BUILD%") else (set REQ=& echo Publishing as a normal update.)
+if /i "%OKREQ%"=="YES" (set MINB=%BUILD%) else (set REQ=& echo Publishing as a normal update.)
 :req_done
-set NFLAGS=
-if exist RELEASE_NAME.txt set NFLAGS=-F "name=<RELEASE_NAME.txt"
-if exist RELEASE_STORY.txt set NFLAGS=%NFLAGS% -F "story=<RELEASE_STORY.txt"
 if "%ALUTA_RELEASE_KEY%"=="" (
   echo.
   echo No ALUTA_RELEASE_KEY in this window - opening the uploader page.
@@ -154,6 +164,7 @@ if "%DEPLOY%"=="1" (
   echo == web + server ==
   call deploy_web.bat || goto :err
 )
+if not "%DEPLOY%"=="1" echo Still to do, once: %TODO%
 
 :done
 echo.
@@ -212,7 +223,8 @@ exit /b 0
 :pubfail
 echo.
 echo *** Publishing failed - the build is safe in dist\.
-echo     Fix the cause above, then run:  release.bat publish
+echo     Fix the cause above, then run:  %AGAIN%
+echo     (it goes on from where it stopped)
 exit /b 1
 
 :split_version
@@ -224,11 +236,9 @@ exit /b 0
 
 :publish
 echo == publishing %1 ==
-curl.exe -sS --fail-with-body -X POST "%URL%/admin/release" ^
-  -H "X-Release-Key: %ALUTA_RELEASE_KEY%" ^
-  -F "key=%ALUTA_RELEASE_KEY%" -F "platform=%1" -F "version=%NAME%" ^
-  -F "build=%BUILD%" -F "notes=<RELEASE_NOTES.txt" %MINF% -F "channel=%CH%" ^
-  %NFLAGS% -F "file=@dist\%2" || exit /b 1
+REM In small pieces: Railway cuts an upload that takes over 5 minutes, and
+REM this way a weak line goes on from where it broke.
+node tools\publish_release.js %1 "dist\%2" %NAME% %BUILD% %CH% %MINB% || exit /b 1
 echo.
 exit /b 0
 

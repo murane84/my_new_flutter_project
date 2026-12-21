@@ -11,6 +11,7 @@ import 'widgets/splash_particles.dart';
 import 'widgets/busy_overlay.dart';
 import 'services/app_busy.dart';
 import 'services/perf_mode.dart';
+import 'services/prefs_guard.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:provider/provider.dart';
 // Prefixed: package:provider also exports Consumer/ChangeNotifierProvider.
@@ -175,6 +176,8 @@ void main(List<String> args) async {
     FlutterNativeSplash.preserve(widgetsBinding: binding);
     Future.delayed(const Duration(seconds: 4), _liftNativeSplash);
   }
+  // Computers: the settings file whole again before anything reads it.
+  await PrefsGuard.check();
   // My Vibration choice, read before the first tap can buzz.
   unawaited(Haptics.init());
   // Which Aluta this is, on every request (the server answers each build
@@ -1318,6 +1321,15 @@ class SplashScreenState extends State<SplashScreen>
     });
   }
 
+  /// [step]'s answer — or [other] when it fails, or says nothing for 6 s.
+  static Future<T> orElse<T>(Future<T> step, T other) async {
+    try {
+      return await step.timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return other;
+    }
+  }
+
   Future<void> _peekWaiting() async {
     final prefs = await warmPrefsNow();
     if (prefs == null || !(prefs.getBool('isLoggedIn') ?? false)) return;
@@ -1378,11 +1390,13 @@ class SplashScreenState extends State<SplashScreen>
   Future<void> _checkLoginStatus() async {
     // If the app was cold-launched from another app's Share sheet, grab the
     // shared image(s) now; HomePage presents the recipient picker once signed in.
-    await consumeInitialSharedMedia();
+    await consumeInitialSharedMedia()
+        .timeout(const Duration(seconds: 3), onTimeout: () {});
     // Opened by Accept / a tap on a ringing call: every second counts — the
     // caller is waiting. Stop the banner from coming back, skip the brand
     // moment and the preload, and go straight to Home (which answers).
-    final callLaunch = await consumeCallLaunchAction();
+    // (Whatever goes wrong in any of these steps, the splash moves on.)
+    final callLaunch = await orElse(consumeCallLaunchAction(), null);
     final forCall = callLaunch != null &&
         callLaunch.actionId != kCallDecline &&
         callLaunch.payload['group'] != true;
@@ -1400,8 +1414,9 @@ class SplashScreenState extends State<SplashScreen>
     // unreachable service can't pin the splash — it keeps finishing in the
     // background, and the pieces Home needs (auth + metadata) are quick + local.
     await Future.wait([
-      _bootstrapServices().timeout(Duration(seconds: forCall ? 4 : 8),
-          onTimeout: () {}),
+      _bootstrapServices()
+          .timeout(Duration(seconds: forCall ? 4 : 8), onTimeout: () {})
+          .catchError((_) {}),
       // Hold long enough for the whole entrance (heartbeat → burst → glide →
       // wordmark → tagline → field) to play before moving on.
       // (The quick fade needs only a moment.)
@@ -1409,11 +1424,16 @@ class SplashScreenState extends State<SplashScreen>
         Future.delayed(Duration(milliseconds: _plan.quick ? 700 : 2400)),
     ]);
     if (!mounted) return;
-    final prefs = await SharedPreferences.getInstance();
-    final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+    // Unreadable settings: as signed out — a sign-in page, never a splash
+    // that stays for good.
+    final prefs = await orElse<SharedPreferences?>(
+        SharedPreferences.getInstance(), null);
+    final isLoggedIn = prefs?.getBool('isLoggedIn') ?? false;
     // Signed in + quick-unlock enrolled → gate entry behind the biometric lock
     // screen. Otherwise fall straight through to Home (or Auth if signed out).
-    var bioLocked = isLoggedIn && await BiometricService.instance.isEnabled();
+    // (No answer whether it's on: the lock screen, never straight in.)
+    var bioLocked = isLoggedIn &&
+        await orElse(BiometricService.instance.isEnabled(), true);
     // Opened by an incoming call (Accept or a tap on the ringing banner):
     // answer first, like a phone's lock screen — the lock returns when the
     // call ends (see call_lock.dart). Decline stays behind the lock.

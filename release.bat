@@ -79,6 +79,10 @@ REM Chromebooks, and doubled the size past the server's 200 MB limit.
 call flutter build apk --release --no-pub --target-platform android-arm,android-arm64 %DEFINE% || goto :err
 echo == Windows ==
 REM A running Aluta locks Aluta.exe (LNK1104 "cannot open file") - close it.
+REM Politely first: closed by force in the middle of saving, its settings
+REM file was left cut short and Ozily never got past its splash.
+taskkill /IM Aluta.exe >nul 2>&1
+ping -n 5 127.0.0.1 >nul
 taskkill /IM Aluta.exe /F >nul 2>&1
 call flutter build windows --release --no-pub %DEFINE% || goto :err
 

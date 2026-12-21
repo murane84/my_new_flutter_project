@@ -37,6 +37,7 @@ import '../utils/voice_rec.dart';
 import '../utils/time_utils.dart' show parseServerTime;
 import '../services/heart_lock.dart';
 import '../services/wallet_lock.dart';
+import '../services/plan_limits.dart';
 import 'chat/heart_message.dart' show HeartMood, showHeartGenie, heartOpensLabel;
 import '../utils/avatar_widget.dart';
 import '../utils/popup_shell.dart';

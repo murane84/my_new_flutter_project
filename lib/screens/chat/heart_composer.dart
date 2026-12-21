@@ -39,7 +39,8 @@ class _HeartAttach {
 
 const int _kHeartClipMaxMs = 30500;
 const int _kHeartVoiceMaxMs = 60000;
-const int _kHeartMediaMaxBytes = 40 * 1024 * 1024;
+// A clip; photos, voice and songs: PlanLimits.fixedBytes.
+const int _kHeartClipMaxMb = 40;
 
 extension _ChatHeartComposer on _ChatPageState {
   // ── What's sealed inside ───────────────────────────────────────────────────
@@ -237,9 +238,13 @@ extension _ChatHeartComposer on _ChatPageState {
         } catch (_) {}
       }
     }
-    if (bytes.length > _kHeartMediaMaxBytes) {
+    final planMb = PlanLimits.instance.fileMb; // a clip counts as a video
+    final maxMb = !video
+        ? PlanLimits.fixedMb
+        : (planMb < _kHeartClipMaxMb ? planMb : _kHeartClipMaxMb);
+    if (bytes.length > maxMb * 1024 * 1024) {
       if (mounted) {
-        showToast(context, 'That one is too big for a heart (max 40 MB)',
+        showToast(context, 'That one is too big for a heart (max $maxMb MB)',
             type: ToastType.error);
       }
       return;
@@ -451,9 +456,10 @@ extension _ChatHeartComposer on _ChatPageState {
     String? artist,
     int? durationMs,
   }) async {
-    if (bytes.length > _kHeartMediaMaxBytes) {
+    if (bytes.length > PlanLimits.fixedBytes) {
       if (mounted) {
-        showToast(context, 'That song is too big for a heart (max 40 MB)',
+        showToast(context,
+            'That song is too big for a heart (max ${PlanLimits.fixedMb} MB)',
             type: ToastType.error);
       }
       return;

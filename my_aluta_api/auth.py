@@ -13,6 +13,7 @@ from pydantic import BaseModel, EmailStr
 from models import User, PasswordResetCode, LoginLink, DeviceSession
 from database import get_db
 from mailer import send_password_reset_code
+import tries
 from config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES, INACTIVITY_TIMEOUT_MINUTES
 
 router = APIRouter()
@@ -33,6 +34,17 @@ def _digits_only(code: str | None) -> str:
 # Email-code recovery tuning.
 RESET_CODE_TTL_MINUTES = 15
 RESET_CODE_MAX_ATTEMPTS = 5
+
+# How often a secret may be guessed (tries.py): (tries, seconds).
+# Sign-in: 5 wrong passwords per account from one address; and 50 an hour per
+# account from everywhere, so a guesser can't just switch addresses. (Not
+# lower: anyone could then keep the real owner out by typing wrong ones.)
+LOGIN_TRIES = (5, 600)
+LOGIN_TRIES_ALL = (50, 3600)
+# Reset codes: 5 in 10 minutes and 20 a day per account.
+RESET_TRIES = ((5, 600), (20, 86400))
+# Reset emails per account: each new one brings 5 fresh guesses.
+RESET_MAILS = ((3, 900), (10, 86400))
 
 def _hash_code(code: str) -> str:
     """HMAC-SHA256 the reset code with the app secret so the DB never holds the
@@ -328,9 +340,14 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login")
 def login_user(user: UserLogin, request: Request, db: Session = Depends(get_db)):
+    mail = user.email.lower()
+    here, everywhere = f"login:{mail}:{tries.client_ip(request)}", f"login:{mail}"
+    if not tries.take(here, LOGIN_TRIES) or not tries.take(everywhere, LOGIN_TRIES_ALL):
+        raise tries.too_many()
     db_user = get_user_by_email(db, user.email)
     if not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    tries.clear(here, everywhere)
     import account_control
     why = account_control.check(db_user.id, datetime.now(timezone.utc).timestamp())
     if why:
@@ -591,6 +608,10 @@ def password_reset(payload: PasswordReset, db: Session = Depends(get_db)):
         detail="Couldn't reset. Check the email and the authenticator code, "
                "and make sure two-factor was set up on this account.",
     )
+    # Counted for any email, known or not, so the limit reveals nothing.
+    key = f"reset:{payload.email.lower()}"
+    if not tries.take(key, *RESET_TRIES):
+        raise tries.too_many()
     user = get_user_by_email(db, payload.email)
     if not user or not user.totp_enabled or not user.totp_secret:
         raise generic
@@ -598,6 +619,7 @@ def password_reset(payload: PasswordReset, db: Session = Depends(get_db)):
         _digits_only(payload.code), valid_window=1
     ):
         raise generic
+    tries.clear(key)
 
     new_pw = payload.new_password or ""
     if len(new_pw) < 6:
@@ -629,7 +651,9 @@ def password_reset_request(
     db: Session = Depends(get_db),
 ):
     user = get_user_by_email(db, payload.email)
-    if user:
+    # Over the limit: the same answer as always, no new mail (the last code
+    # sent still works).
+    if user and tries.take(f"resetmail:{payload.email.lower()}", *RESET_MAILS):
         # Retire any earlier unused codes so only the newest one works.
         db.query(PasswordResetCode).filter(
             PasswordResetCode.user_id == user.id,

@@ -165,7 +165,7 @@ class _DedicateSheet extends StatefulWidget {
 }
 
 class _DedicateSheetState extends State<_DedicateSheet> {
-  static const int _maxBytes = 40 * 1024 * 1024; // same cap as chat hearts
+  static const int _maxBytes = PlanLimits.fixedBytes; // the server's for a song
   final _note = TextEditingController();
   bool _sending = false;
 
@@ -196,7 +196,8 @@ class _DedicateSheetState extends State<_DedicateSheet> {
           loader != null ? await loader() : await readFileBytes(widget.path);
       if (bytes.length > _maxBytes) {
         if (mounted) {
-          showToast(context, 'That song is too big for a heart (max 40 MB)',
+          showToast(context,
+              'That song is too big for a heart (max ${PlanLimits.fixedMb} MB)',
               type: ToastType.error);
           setState(() => _sending = false);
         }

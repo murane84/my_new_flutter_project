@@ -15,6 +15,11 @@ class PlanLimits {
   static const _key = 'plan_limits_v1';
   static const unlimited = -1;
 
+  /// Photos, voice notes and songs: the same for every plan (the server's
+  /// MAX_BYTES in routers/attachments.py). Files and videos: [fileMb].
+  static const int fixedMb = 15;
+  static const int fixedBytes = fixedMb * 1024 * 1024;
+
   Map<String, int> _limits = const {};
   String level = 'free';
 

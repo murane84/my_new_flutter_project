@@ -63,7 +63,9 @@ class _MomentComposerState extends State<_MomentComposer> {
         final e = name.contains('.') ? name.split('.').last.toLowerCase() : '';
         final mime = _mimeForExt(e);
         final kind = _kindFromMedia(mime, e);
-        final cap = kind == 'video' ? 200 * 1024 * 1024 : 15 * 1024 * 1024;
+        final cap = kind == 'video'
+            ? PlanLimits.instance.fileBytes // my plan's size
+            : PlanLimits.fixedBytes;
         if (bytes.isEmpty || kind.isEmpty || bytes.length > cap) {
           skipped++;
           continue;
@@ -214,7 +216,7 @@ class _MomentComposerState extends State<_MomentComposer> {
           skipped++;
           continue;
         }
-        if (bytes.length > 15 * 1024 * 1024) {
+        if (bytes.length > PlanLimits.fixedBytes) {
           skipped++;
           continue;
         }
@@ -284,14 +286,16 @@ class _MomentComposerState extends State<_MomentComposer> {
         }
         return;
       }
-      final cap = kind == 'video' ? 200 * 1024 * 1024 : 15 * 1024 * 1024;
+      final cap = kind == 'video'
+          ? PlanLimits.instance.fileBytes // my plan's size
+          : PlanLimits.fixedBytes;
       if (bytes.length > cap) {
         if (mounted) {
           showToast(
               context,
               kind == 'video'
-                  ? 'Video is too large (max 200 MB).'
-                  : 'File is too large (max 15 MB).',
+                  ? 'Video is too large (${PlanLimits.instance.fileNote}).'
+                  : 'File is too large (max ${PlanLimits.fixedMb} MB).',
               type: ToastType.error);
         }
         return;

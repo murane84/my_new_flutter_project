@@ -3410,6 +3410,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
       );
       return;
     }
+    // I was added to a group, or one of mine changed (name, photo, members):
+    // the list shows it now, not at its next refresh.
+    if (type == 'conversation_created' || type == 'conversation_updated') {
+      _fetchGroups();
+      return;
+    }
     // My plan started / was extended / ended (admin confirmed a payment).
     if (type == 'plan_updated') {
       SessionEvents.instance.markPlanChanged();
@@ -5459,7 +5465,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final api = ApiService();
     try {
       final bytes = await pick.load();
-      if (bytes.length > 25 * 1024 * 1024) throw Exception('too big');
+      if (bytes.length > PlanLimits.fixedBytes) {
+        if (ctx.mounted) {
+          showToast(ctx,
+              'That song is too big to send (max ${PlanLimits.fixedMb} MB)',
+              type: ToastType.error);
+        }
+        return;
+      }
       final mime = pick.fileName.toLowerCase().endsWith('.m4a')
           ? 'audio/mp4'
           : 'audio/mpeg';

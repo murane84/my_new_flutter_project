@@ -1314,7 +1314,7 @@ Future<void> finishDownloadNotif(String key, String name, bool ok) async {
     await _fln.show(
       id: downloadNotifId(key),
       title: name,
-      body: ok ? 'Downloaded · open it from the chat' : 'Paused (no network) — continues from where it stopped',
+      body: ok ? 'Downloaded · open it from the chat' : kDownloadPaused,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _dlChannelId,
@@ -1328,6 +1328,37 @@ Future<void> finishDownloadNotif(String key, String name, bool ok) async {
         ),
       ),
     );
+  } catch (_) {}
+}
+
+const String kDownloadPaused =
+    'Paused · continues by itself when the network is better';
+
+/// Is this download's notice still in the shade? (True when Android can't
+/// tell.)
+Future<bool> downloadNotifUp(String key) async {
+  try {
+    final active = await _android?.getActiveNotifications();
+    if (active == null) return true;
+    return active.any((n) => n.id == downloadNotifId(key));
+  } catch (_) {
+    return true;
+  }
+}
+
+/// At start: "Downloading…" / "Paused" notices of an earlier run, which no
+/// download looks after any more. A "Downloaded" stays until it's tapped.
+Future<void> clearUnfinishedDownloadNotifs() async {
+  try {
+    final active = await _android?.getActiveNotifications();
+    if (active == null) return;
+    for (final n in active) {
+      final id = n.id ?? 0;
+      final body = n.body ?? '';
+      if (id < 70000 || id > 70000 + 0x7fff) continue;
+      if (body.startsWith('Downloaded')) continue;
+      await _fln.cancel(id: id);
+    }
   } catch (_) {}
 }
 

@@ -14,7 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/token_helper.dart' show mediaAuthHeaders;
 import '../screens/api_service.dart' show ApiService;
 import 'notif_service.dart'
-    show showDownloadProgress, finishDownloadNotif, cancelDownloadNotif;
+    show
+        showDownloadProgress,
+        finishDownloadNotif,
+        cancelDownloadNotif,
+        clearUnfinishedDownloadNotifs,
+        downloadNotifUp;
 
 /// One file being fetched to disk.
 class DownloadJob {
@@ -24,6 +29,34 @@ class DownloadJob {
   final String name; // shown in the progress notification
   int _lastNotifPct = -1;
   bool notify = true;
+
+  // ── Its notice in the shade ──
+  DateTime? _shownAt; // null: none was shown
+  bool _dismissed = false; // swiped away: it stays away
+  bool _denied = false; // the server says this file isn't ours (403)
+  Future<void> _notices = Future.value();
+
+  /// One change to the notice at a time, in order: a late "Downloading · 40%"
+  /// never lands on top of "Downloaded" (and stay there for good).
+  Future<void> _notice(Future<void> Function() step) =>
+      _notices = _notices.then((_) => step()).catchError((_) {});
+
+  void _showNotice(int? pct) => _notice(() async {
+        if (!notify || cancelled || await _swipedAway()) return;
+        _shownAt ??= DateTime.now();
+        await showDownloadProgress(url, name, pct);
+      });
+
+  /// Shown before, and no longer there: the person swiped it away. (Not in
+  /// its first seconds: Android may still be putting it up.)
+  Future<bool> _swipedAway() async {
+    final at = _shownAt;
+    if (_dismissed || at == null) return _dismissed;
+    if (DateTime.now().difference(at) < const Duration(seconds: 3)) {
+      return false;
+    }
+    return _dismissed = !await downloadNotifUp(url);
+  }
 
   // Cancellation: the flag is checked between chunks, the client is closed to
   // abort a read in flight, and [_cancelled] wakes any retry wait at once.
@@ -87,7 +120,9 @@ class DownloadManager with WidgetsBindingObserver {
         }
       });
     } catch (_) {}
-    unawaited(resumePending());
+    // Notices left by an earlier run belong to nothing any more. What's
+    // unfinished goes on without one (the chat shows how far it is).
+    unawaited(clearUnfinishedDownloadNotifs().whenComplete(resumePending));
   }
 
   /// Wait until some network is up again (or [max] passes).
@@ -108,6 +143,8 @@ class DownloadManager with WidgetsBindingObserver {
   }
 
   /// Restart every remembered, not-yet-finished download (from its .part).
+  /// Quietly: nobody asked just now, and a notice that was swiped away must
+  /// not come back at every reopening or change of network.
   Future<void> resumePending() async {
     final pending = await _readPending();
     for (final p in pending) {
@@ -122,7 +159,8 @@ class DownloadManager with WidgetsBindingObserver {
       unawaited(fetch(url, f,
           headers: mediaAuthHeaders(url),
           expectedTotal: (p['size'] as num?)?.toInt() ?? 0,
-          name: (p['name'] ?? 'File').toString()));
+          name: (p['name'] ?? 'File').toString(),
+          quiet: true));
     }
   }
 
@@ -150,29 +188,44 @@ class DownloadManager with WidgetsBindingObserver {
 
   /// Fetch [url] into [dest]. If a download for [url] is already running, the
   /// caller simply joins it. [onRetry] fires before each retry (for a toast).
+  /// [notify] off: tiny media, not remembered either. [quiet]: remembered and
+  /// resumed, but without a notice (nobody tapped to download it).
   Future<DownloadResult> fetch(
     String url,
     File dest, {
     Map<String, String> headers = const {},
     int expectedTotal = 0,
     String name = 'File',
-    bool notify = true, // shade progress notification (off for tiny media)
+    bool notify = true,
+    bool quiet = false,
     void Function(int attempt)? onRetry,
   }) {
     final running = _jobs[url];
-    if (running != null) return running.future;
-    final job = DownloadJob(url, dest, name)..notify = notify;
+    if (running != null) {
+      // Asked for by hand while it was going on quietly: now it shows.
+      if (notify && !quiet && !running.notify) {
+        running.notify = true;
+        final q = running.progress;
+        running._showNotice(q == null ? null : (q * 100).floor());
+      }
+      return running.future;
+    }
+    final job = DownloadJob(url, dest, name)..notify = notify && !quiet;
     _jobs[url] = job;
     _holdAwake(true);
     if (notify) {
       unawaited(_remember(url, dest.path, expectedTotal, name));
-      unawaited(showDownloadProgress(url, name, null));
+      if (quiet) {
+        job._notice(() => cancelDownloadNotif(url)); // an old "Paused"
+      } else {
+        job._showNotice(null);
+      }
     }
     job.future =
         _run(job, headers, expectedTotal, onRetry).then((r) async {
       if (r.outcome == DownloadOutcome.cancelled) {
         await _forget(url);
-        await cancelDownloadNotif(url);
+        await job._notice(() => cancelDownloadNotif(url));
         return r;
       }
       // Saved on this phone → tell the server, which can then let the file go
@@ -184,8 +237,16 @@ class DownloadManager with WidgetsBindingObserver {
         if (id != null) unawaited(ApiService().ackAttachmentCached(id));
       }
       if (notify) {
-        if (r.outcome != DownloadOutcome.failed) await _forget(url);
-        await finishDownloadNotif(url, name, r.ok);
+        // Left the server, or not ours: over, nothing to continue later.
+        final over = r.outcome != DownloadOutcome.failed || job._denied;
+        if (over) await _forget(url);
+        await job._notice(() async {
+          if (over && !r.ok) {
+            await cancelDownloadNotif(url); // the chat says it's gone
+          } else if (job.notify && !await job._swipedAway()) {
+            await finishDownloadNotif(url, name, r.ok);
+          }
+        });
       }
       return r;
     }).whenComplete(() {
@@ -223,22 +284,38 @@ class DownloadManager with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Future<void> _remember(String url, String dest, int size, String name) async {
-    final l = await _readPending();
-    l.removeWhere((m) => m['url'] == url);
-    l.add({'url': url, 'dest': dest, 'size': size, 'name': name});
-    await _writePending(l);
-  }
+  // One change at a time: two downloads starting or ending together read the
+  // same list, and the later one wrote back what the other had just crossed
+  // off (it then came back at every start).
+  Future<void> _pendingTurn = Future.value();
+  Future<void> _inTurn(Future<void> Function() step) =>
+      _pendingTurn = _pendingTurn.then((_) => step()).catchError((_) {});
 
-  Future<void> _forget(String url) async {
-    final l = await _readPending();
-    final before = l.length;
-    l.removeWhere((m) => m['url'] == url);
-    if (l.length != before) await _writePending(l);
-  }
+  Future<void> _remember(String url, String dest, int size, String name) =>
+      _inTurn(() async {
+        final l = await _readPending();
+        l.removeWhere((m) => m['url'] == url);
+        l.add({'url': url, 'dest': dest, 'size': size, 'name': name});
+        await _writePending(l);
+      });
+
+  Future<void> _forget(String url) => _inTurn(() async {
+        final l = await _readPending();
+        final before = l.length;
+        l.removeWhere((m) => m['url'] == url);
+        if (l.length != before) await _writePending(l);
+      });
 
   Future<DownloadResult> _run(DownloadJob job, Map<String, String> headers,
       int expectedTotal, void Function(int attempt)? onRetry) async {
+    // A locked file already fetched whole (by a download that went on after a
+    // restart) only waits to be opened: not fetched a second time. It's put
+    // there by a rename, and one that doesn't open is thrown away.
+    try {
+      if (job.dest.path.endsWith('.locked') && await job.dest.length() > 0) {
+        return DownloadResult(DownloadOutcome.ok, job.dest);
+      }
+    } catch (_) {/* not there: the usual */}
     final part = await _partFor(job.url, job.dest);
     try {
       await part.parent.create(recursive: true);
@@ -312,6 +389,15 @@ class DownloadManager with WidgetsBindingObserver {
             if (await part.exists()) await part.delete();
           } catch (_) {}
           return const DownloadResult(DownloadOutcome.gone);
+        }
+        // Not ours to open (another account's, taken back): asking again for
+        // half an hour, at every start, doesn't change that.
+        if (status == 403) {
+          job._denied = true;
+          try {
+            if (await part.exists()) await part.delete();
+          } catch (_) {}
+          return const DownloadResult(DownloadOutcome.failed);
         }
         // Other HTTP errors: retry.
       } catch (_) {
@@ -420,7 +506,7 @@ class DownloadManager with WidgetsBindingObserver {
     final pct = q == null ? -1 : (q * 100).floor();
     if (job.notify && pct >= 0 && pct - job._lastNotifPct >= 5) {
       job._lastNotifPct = pct;
-      unawaited(showDownloadProgress(job.url, job.name, pct));
+      job._showNotice(pct);
     }
   }
 

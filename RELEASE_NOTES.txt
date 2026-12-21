@@ -1,8 +1,11 @@
-🗂️ New: back up your chats' voice notes too — free, up to 200 MB. With Ozily Together, your photos, videos, songs and files are kept as well. Each is locked on your phone with a key only you have. Off until you turn it on, in Backup & restore.
-📱 New phone: your chats come back first, then your voice notes and photos; a video, song or file comes when you open it.
-☁️ Server backup updates itself after your chats change, not only your Wallet Diary, and waits for Wi-Fi.
-🔔 No backup yet? Ozily reminds you when it suits you, or never if you say so.
-🔐 Google's own phone backup no longer gets a copy of your Ozily data: you alone decide where it goes.
-🛡️ Sign-in is harder to guess: too many wrong tries now wait a while.
-⚡ Chats, friends and Our Space load faster, and an open chat rests while you're elsewhere.
-🛠️ Smaller fixes: maps on Windows, double-tap hearts, smoother motion after coming back, and clearer reasons when something can't be done.
+🗂️ Your memories, backed up: voice notes from your chats are kept free, up to 200 MB. With Ozily Together, photos, videos, songs and files too. Locked on your phone with a key only you have. Turn it on in Backup & restore.
+📱 New phone: your chats come back first, then voice notes and photos. A video, song or file comes when you open it.
+☁️ Server backup now updates by itself as you chat, at most once a day. New chats wait for Wi-Fi for up to three days.
+🔔 No backup yet? Ozily reminds you on the day you choose, or never if you say so.
+🔐 Google's own phone backup no longer gets a copy of your Ozily data. You alone decide where it goes.
+🛡️ More private: someone who adds you by username can't see your phone number until you add them back. Too many wrong sign-in tries now have to wait, and an old phone can't replace your new phone's backup.
+❤️ Song in a heart: pick it straight from your own playlist. Double-tap hearts are quicker, and taps answer at once.
+📍 Sharing a location shows in the chat right away, and maps open properly on Windows.
+🔋 Lighter on your battery: Ozily rests in the background and eases off when your phone gets warm.
+⚡ Chats, friends and Our Space load faster.
+🛠️ Smaller fixes: Harmony no longer says "No spaces yet" after a failed load, new groups show at once, steadier lock-screen controls, and clearer reasons when something can't be done.

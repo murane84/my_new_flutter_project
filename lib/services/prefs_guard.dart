@@ -48,14 +48,18 @@ class PrefsGuard {
     if (!f.existsSync()) return false;
     if (_whole(f)) {
       // Beside its place first: this copy is never half there itself.
-      f.copySync(part.path);
+      // (…and really on the disk, not waiting in Windows' memory: a power cut
+      // leaves such a file full of zeros.)
+      part.writeAsBytesSync(f.readAsBytesSync(), flush: true);
       part.renameSync(good.path);
       return false;
     }
     final broken = at('.broken');
     if (broken.existsSync()) broken.deleteSync();
     f.renameSync(broken.path);
-    if (_whole(good)) good.copySync(f.path);
+    if (_whole(good)) {
+      f.writeAsBytesSync(good.readAsBytesSync(), flush: true);
+    }
     return true;
   }
 }

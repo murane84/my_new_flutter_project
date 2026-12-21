@@ -25,3 +25,5 @@ requests
 pyotp
 # QR code on the /download page ("get it on your phone")
 segno>=1.5
+# The bucket (S3-compatible) for the memory backup: bucket_store.py
+boto3>=1.36,<2

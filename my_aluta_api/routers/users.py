@@ -302,6 +302,10 @@ def hard_delete_user(db: Session, user: User) -> None:
     import phone_binding
     phone_binding.release(db, user, user.phone)
 
+    # 🔒 Its memory backup leaves the bucket (backup_media.py).
+    import backup_media
+    backup_media.forget_all(db, user.id)
+
     # Wipe attachment blobs referenced by this user's messages.
     msgs = (
         db.query(Message)

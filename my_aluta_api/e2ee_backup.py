@@ -76,5 +76,9 @@ def delete_backup(db: Session = Depends(get_db),
                   me: User = Depends(get_current_user)):
     db.query(CloudBackup).filter(CloudBackup.user_id == me.id).delete(
         synchronize_session=False)
+    # Its voice notes / videos go too: without the recovery key nobody could
+    # ever open them again.
+    import backup_media
+    backup_media.forget_all(db, me.id)
     db.commit()
     return {"ok": True}

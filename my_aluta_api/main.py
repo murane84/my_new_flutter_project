@@ -32,6 +32,7 @@ from routers import ozilane as ozilane_router
 from routers import releases as releases_router
 import admin_panel
 import static_web
+import backup_media
 
 # 🔒 Never write a login token into the logs. Addresses can still carry one
 # (apps not yet updated open /ws/…?token=, and web images must use ?token=
@@ -131,6 +132,13 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 await asyncio.to_thread(media_housekeeping_once)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            # Memory backup: unfinished uploads, and what was deleted.
+            try:
+                await asyncio.to_thread(backup_media.housekeeping_once)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -236,6 +244,7 @@ app.include_router(e2ee_handover.router)
 app.include_router(e2ee_history.router)
 app.include_router(e2ee_scope.router)
 app.include_router(e2ee_backup.router)
+app.include_router(backup_media.router)
 app.include_router(invites.router)
 # Releases outside the Play Store: /download page, /app/latest (in-app update
 # check), /admin/release uploader. Files on the Railway volume, not Postgres.

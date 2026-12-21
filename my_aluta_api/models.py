@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    BigInteger,
     Column, DateTime, Integer, String, Text, TIMESTAMP, ForeignKey, Boolean,
     UniqueConstraint, LargeBinary, Date
 )
@@ -1714,6 +1715,34 @@ class CloudBackup(Base):
     blob = Column(LargeBinary, nullable=False)
     size = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class BackupFile(Base):
+    """🔒 One locked voice note / video / song / file of a person's memory
+    backup, in the bucket (backup_media.py). [fid] is an id their phone made
+    up; the server knows neither the file nor its name."""
+    __tablename__ = "backup_files"
+    __table_args__ = (UniqueConstraint("user_id", "fid", name="uq_backup_file"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     index=True, nullable=False)
+    fid = Column(String(64), nullable=False)
+    kind = Column(String(10), nullable=False)
+    size = Column(BigInteger, nullable=False)
+    obj = Column(String(80), nullable=False)      # its name in the bucket
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    stored_at = Column(DateTime(timezone=True), nullable=True)  # null: on its way
+
+
+class BucketTrash(Base):
+    """Bucket objects to delete (the hourly sweep). Kept apart from people, so
+    an account that's gone leaves no file behind."""
+    __tablename__ = "bucket_trash"
+
+    id = Column(Integer, primary_key=True)
+    obj = Column(String(80), nullable=False)
+    due_at = Column(DateTime(timezone=True), index=True, nullable=False)
 
 
 class SealScopeGrant(Base):

@@ -55,17 +55,40 @@ METERS = [
     # A perk, not an amount: 0 = off, anything else = on.
     dict(key="harmony_font", label="Harmony font (Ozily's own)",
          unit="on/off"),
+    # Memory backup (backup_media.py). `when`: people see it on the plans page
+    # only once it's live; the admin panel always shows it.
+    dict(key="backup_mb", label="Memory backup space", unit="MB",
+         when="backup_media"),
+    dict(key="backup_all", label="Back up videos, songs and files too "
+         "(voice notes are for everyone)", unit="on/off", when="backup_media"),
 ]
 LEVELS = ["free", "together", "together_plus"]
 DEFAULT_LIMITS = {
     "free": {"spaces": 2, "room_size": 5, "file_mb": 50, "call_minutes": 10,
-             "recognize_day": 5, "harmony_font": 0},
+             "recognize_day": 5, "harmony_font": 0,
+             "backup_mb": 200, "backup_all": 0},
     "together": {"spaces": 8, "room_size": 25, "file_mb": 200,
-                 "call_minutes": 60, "recognize_day": 30, "harmony_font": 1},
+                 "call_minutes": 60, "recognize_day": 30, "harmony_font": 1,
+                 "backup_mb": 5 * 1024, "backup_all": 1},
     "together_plus": {"spaces": 20, "room_size": 50, "file_mb": 200,
                       "call_minutes": UNLIMITED, "recognize_day": 100,
-                      "harmony_font": 1},
+                      "harmony_font": 1,
+                      "backup_mb": 25 * 1024, "backup_all": 1},
 }
+
+
+def backup_media_live() -> bool:
+    """Memory backup is offered to people: the bucket is set up AND the owner
+    switched it on (BACKUP_MEDIA_LIVE=1)."""
+    import bucket_store
+    return os.getenv("BACKUP_MEDIA_LIVE") == "1" and bucket_store.on()
+
+
+def public_meters() -> list:
+    """The limits people see on the plans page."""
+    live = backup_media_live()
+    return [{k: v for k, v in m.items() if k != "when"} for m in METERS
+            if live or m.get("when") != "backup_media"]
 
 LEGACY_DAYS = 30  # testers flipped to Together by the old toggle keep it this long
 TXN_RE = re.compile(r"^[A-Z0-9]{6,20}$")

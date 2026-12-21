@@ -73,7 +73,9 @@ def _payload(db: Session, user: User) -> dict:
         # what each level gives, for the plans page.
         "limits": billing.my_limits(db, user),
         "limits_table": billing.limits_table(db),
-        "meters": billing.METERS,
+        "meters": billing.public_meters(),
+        # Memory backup (backup_media.py) is open to people.
+        "backup_media": billing.backup_media_live(),
         "benefits": {
             "multiple_spaces": together,
             "forever_history": together,

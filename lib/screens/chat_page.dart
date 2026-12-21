@@ -786,6 +786,11 @@ class _ChatPageState extends State<ChatPage>
 
   Timer? _statusTimer;
   Timer? _pollTimer;
+
+  /// Ozily is off screen (another app, screen off, window minimised): this
+  /// chat rests — nobody is looking at it, so nothing is fetched for it and
+  /// nothing in it counts as read.
+  bool _away = false;
   Timer? _typingTimer;
   Timer? _keepAliveTimer;
   StreamSubscription? _connectivitySub;
@@ -943,6 +948,7 @@ class _ChatPageState extends State<ChatPage>
     _statusTimer = Timer.periodic(
       const Duration(seconds: 10),
       (_) {
+        if (_away) return;
         _checkOnlineStatus();
         // Refresh presence so the backend keeps suppressing this chat's push
         // while it's open (short TTL; leaving lets it expire quickly).
@@ -1136,8 +1142,24 @@ class _ChatPageState extends State<ChatPage>
         state == AppLifecycleState.hidden) {
       _holdEnd();
       _bondPing('leave');
+      if (!_away) {
+        _away = true;
+        // Not looking at this chat now → its alerts come through again.
+        _sendActivePresence(false);
+      }
     } else if (state == AppLifecycleState.resumed) {
       _bondHereTick();
+    }
+    // Back on screen (a window can be back without having the focus): catch
+    // up at once — new messages, ticks, and what's now read.
+    if (_away &&
+        (state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive)) {
+      _away = false;
+      _sendActivePresence(true);
+      _checkOnlineStatus();
+      _pollSkips = 29; // the next look fetches even with the socket up
+      _poll();
     }
   }
 
@@ -1674,6 +1696,7 @@ class _ChatPageState extends State<ChatPage>
   bool _wasLive = false;
 
   Future<void> _poll() async {
+    if (_away) return; // caught up on coming back
     final uid = int.tryParse(_myId ?? '');
     if (uid == null) return;
     // With the live connection up, everything arrives on it (messages,
@@ -1715,7 +1738,8 @@ class _ChatPageState extends State<ChatPage>
     if (fetched.isEmpty) return;
 
     final merged =
-        _merge(_messages, fetched, markRead: _isAtBottom, fetchedAt: askedAt);
+        _merge(_messages, fetched,
+            markRead: _isAtBottom && !_away, fetchedAt: askedAt);
     if (!mounted) return;
     if (!_listEq(_messages, merged)) {
       // Only a message that wasn't here before AND came from someone else
@@ -1743,7 +1767,7 @@ class _ChatPageState extends State<ChatPage>
     if (_isGroup) {
       // Groups: fetching already advanced our delivered pointer server-side;
       // just keep the read pointer current while we're at the bottom.
-      if (_isAtBottom) ApiService().markConversationRead(_cid);
+      if (_isAtBottom && !_away) ApiService().markConversationRead(_cid);
       return;
     }
 
@@ -1754,7 +1778,7 @@ class _ChatPageState extends State<ChatPage>
         ApiService().markMessageAsDelivered(m['id']);
       }
     }
-    if (_isAtBottom) {
+    if (_isAtBottom && !_away) {
       final needsRead = fetched.any((m) =>
           m['receiver_id'].toString() == _myId && m['is_read'] == false);
       if (needsRead) ApiService().markMessagesAsReadPatch(widget.friendId);
@@ -1868,10 +1892,12 @@ class _ChatPageState extends State<ChatPage>
           if (incoming) {
             // Soft ding for a new message in the chat you're looking at
             // (gated by the Message tones setting).
-            if (inserted) KeystrokeSounds.instance.playReceived();
+            if (inserted && !_away) KeystrokeSounds.instance.playReceived();
             if (_isAtBottom) {
               _scrollToBottom();
-              if (_isGroup) {
+              if (_away) {
+                // Not seen yet: it's marked read on coming back (_poll).
+              } else if (_isGroup) {
                 ApiService().markConversationRead(_cid);
               } else {
                 ApiService().markMessagesAsReadPatch(widget.friendId);

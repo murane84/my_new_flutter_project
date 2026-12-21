@@ -633,16 +633,10 @@ def have_i_blocked(user_id: int, db: Session = Depends(get_db),
         user_id=current_user.id, blocked_user_id=user_id).first() is not None
 
 
-@router.post("/block/{blocked_user_id}", response_model=bool)
-async def toggle_block_user(
-    blocked_user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if blocked_user_id == current_user.id:
-        raise HTTPException(status_code=400, detail="You can't block yourself")
+def _toggle_block(db: Session, me: int, blocked_user_id: int) -> bool:
+    """The database part of a block / unblock. True = blocked now."""
     block = db.query(BlockStatus).filter_by(
-        user_id=current_user.id,
+        user_id=me,
         blocked_user_id=blocked_user_id
     ).first()
 
@@ -651,7 +645,7 @@ async def toggle_block_user(
         db.commit()
         return False  # Unblocked
     else:
-        new_block = BlockStatus(user_id=current_user.id, blocked_user_id=blocked_user_id)
+        new_block = BlockStatus(user_id=me, blocked_user_id=blocked_user_id)
         db.add(new_block)
         db.commit()
         # A bond request still pending between them is withdrawn.
@@ -660,32 +654,46 @@ async def toggle_block_user(
             from sqlalchemy import or_, and_
             db.query(BondRequest).filter(
                 BondRequest.status == "pending",
-                or_(and_(BondRequest.from_user_id == current_user.id,
+                or_(and_(BondRequest.from_user_id == me,
                          BondRequest.to_user_id == blocked_user_id),
                     and_(BondRequest.from_user_id == blocked_user_id,
-                         BondRequest.to_user_id == current_user.id)),
+                         BondRequest.to_user_id == me)),
             ).update({BondRequest.status: "cancelled"},
                      synchronize_session=False)
             db.commit()
         except Exception:
             db.rollback()
-        # Whatever is live between the two stops now, not at the next join:
-        # their 1:1 Listen Together / circle room, and a call in progress
-        # (each side gets the other's hang-up; an idle phone ignores it).
-        try:
-            from routers.live import cut_pair
-            await cut_pair(current_user.id, blocked_user_id)
-        except Exception:
-            pass
-        try:
-            from websocket_manager import safe_notify_user
-            safe_notify_user(blocked_user_id,
-                             {"type": "call_end", "from": current_user.id})
-            safe_notify_user(current_user.id,
-                             {"type": "call_end", "from": blocked_user_id})
-        except Exception:
-            pass
         return True  # Blocked
+
+
+@router.post("/block/{blocked_user_id}", response_model=bool)
+async def toggle_block_user(
+    blocked_user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    me = current_user.id
+    if blocked_user_id == me:
+        raise HTTPException(status_code=400, detail="You can't block yourself")
+    # Database work off the event loop, so it never holds everyone else up.
+    from starlette.concurrency import run_in_threadpool
+    if not await run_in_threadpool(_toggle_block, db, me, blocked_user_id):
+        return False  # Unblocked
+    # Whatever is live between the two stops now, not at the next join:
+    # their 1:1 Listen Together / circle room, and a call in progress
+    # (each side gets the other's hang-up; an idle phone ignores it).
+    try:
+        from routers.live import cut_pair
+        await cut_pair(me, blocked_user_id)
+    except Exception:
+        pass
+    try:
+        from websocket_manager import safe_notify_user
+        safe_notify_user(blocked_user_id, {"type": "call_end", "from": me})
+        safe_notify_user(me, {"type": "call_end", "from": blocked_user_id})
+    except Exception:
+        pass
+    return True  # Blocked
 
 
 @router.get("/users/{user_id}/muted", tags=["Users"])

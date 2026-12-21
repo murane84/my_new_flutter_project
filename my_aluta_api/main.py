@@ -4,7 +4,7 @@ import config
 import os
 import socket
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +31,7 @@ from routers import wallpapers as wallpapers_router
 from routers import ozilane as ozilane_router
 from routers import releases as releases_router
 import admin_panel
+import static_web
 
 # 🔒 Never write a login token into the logs. Addresses can still carry one
 # (apps not yet updated open /ws/…?token=, and web images must use ?token=
@@ -417,6 +418,34 @@ def ensure_media_schema():
 ensure_media_schema()
 
 
+# ✅ Indexes the busiest reads need (create_all() doesn't add them to a table
+#    that already exists). Each in its own transaction, so one that can't be
+#    made now never holds back the others or the start; the next boot retries.
+def ensure_indexes():
+    stmts = [
+        # The friend list / a 1:1 chat: the messages between two people.
+        "CREATE INDEX IF NOT EXISTS ix_messages_pair_time "
+        "ON messages (sender_id, receiver_id, timestamp DESC)",
+        # Unread counts.
+        "CREATE INDEX IF NOT EXISTS ix_messages_unread "
+        "ON messages (receiver_id, sender_id) WHERE is_read = false",
+        # "Who added me" (the unique key only helps "whom I added").
+        "CREATE INDEX IF NOT EXISTS ix_friends_friend_id ON friends (friend_id)",
+    ]
+    for s in stmts:
+        try:
+            with engine.begin() as conn:
+                if engine.dialect.name == "postgresql":
+                    # Never wait long behind a busy table at start-up.
+                    conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+                conn.execute(text(s))
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠️ ensure_indexes skipped: {e}")
+
+
+ensure_indexes()
+
+
 # ✅ Every account's current number bound to its email (phone_binding.py):
 #    the first boot binds them all; later boots only any set before. Cheap.
 def bind_phone_numbers():
@@ -709,7 +738,7 @@ async def _admin_root():
 
 
 @app.get("/admin/{full_path:path}", include_in_schema=False)
-async def _serve_admin_app(full_path: str):
+def _serve_admin_app(full_path: str, request: Request):
     if full_path.startswith("api/"):
         return Response(status_code=404)
     if os.path.isdir(_ADMINAPP_DIR):
@@ -717,13 +746,14 @@ async def _serve_admin_app(full_path: str):
         if (full_path
                 and candidate.startswith(_ADMINAPP_DIR)
                 and os.path.isfile(candidate)):
-            resp = FileResponse(candidate)
+            resp = static_web.serve(
+                candidate, request,
+                recheck=os.path.basename(candidate) in _WEB_SHELL)
         else:
             index = os.path.join(_ADMINAPP_DIR, "index.html")
             if not os.path.isfile(index):
                 return Response("Admin app not deployed yet", status_code=404)
-            resp = FileResponse(index)
-            resp.headers["Cache-Control"] = "no-cache"
+            resp = static_web.serve(index, request, recheck=True)
         # The admin panel must never be framed (clickjacking) or indexed.
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
@@ -740,7 +770,7 @@ _WEB_SHELL = {
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
-async def _serve_web_app(full_path: str):
+def _serve_web_app(full_path: str, request: Request):
     if os.path.isdir(_WEBAPP_DIR):
         # Serve the requested static file if it exists (assets, js, wasm, …),
         # guarding against path traversal, else fall back to index.html.
@@ -748,18 +778,15 @@ async def _serve_web_app(full_path: str):
         if (full_path
                 and candidate.startswith(_WEBAPP_DIR)
                 and os.path.isfile(candidate)):
-            resp = FileResponse(candidate)
             # The app's "shell" must always be re-checked, or a browser keeps
             # running last week's Aluta after a deploy. (Hashed assets and
             # big files keep normal caching.)
-            if os.path.basename(candidate) in _WEB_SHELL:
-                resp.headers["Cache-Control"] = "no-cache"
-            return resp
+            return static_web.serve(
+                candidate, request,
+                recheck=os.path.basename(candidate) in _WEB_SHELL)
         index = os.path.join(_WEBAPP_DIR, "index.html")
         if os.path.isfile(index):
-            resp = FileResponse(index)
-            resp.headers["Cache-Control"] = "no-cache"
-            return resp
+            return static_web.serve(index, request, recheck=True)
     return Response(status_code=404)
 
 

@@ -615,12 +615,35 @@ def _maybe_backfill_bond_request(db: Session, space: RelationshipSpace,
     _notify_bond_request(db, req, current_user)
 
 
-def _moment_dict(db: Session, m: PinnedMoment, current_user_id: int) -> dict:
+def _by_parent(db: Session, model, column, ids: list) -> dict:
+    """Every [model] row under [ids], read together, oldest first:
+    {parent id: [rows]}."""
+    out: dict = {i: [] for i in ids}
+    if ids:
+        for r in (db.query(model).filter(column.in_(ids))
+                  .order_by(model.id.asc()).all()):
+            out[getattr(r, column.key)].append(r)
+    return out
+
+
+def _moment_dicts(db: Session, rows: list, current_user_id: int) -> list:
+    ids = [m.id for m in rows]
+    reacts = _by_parent(db, MomentReaction, MomentReaction.moment_id, ids)
+    comments = _by_parent(db, MomentComment, MomentComment.moment_id, ids)
+    return [_moment_dict(db, m, current_user_id, reacts[m.id], comments[m.id])
+            for m in rows]
+
+
+def _moment_dict(db: Session, m: PinnedMoment, current_user_id: int,
+                 reacts: Optional[list] = None,
+                 comments: Optional[list] = None) -> dict:
     author = m.author or (
         db.query(User).filter(User.id == m.author_id).first() if m.author_id else None
     )
-    reacts = db.query(MomentReaction).filter(
-        MomentReaction.moment_id == m.id).all()
+    if reacts is None:
+        reacts = db.query(MomentReaction).filter(
+            MomentReaction.moment_id == m.id).order_by(
+            MomentReaction.id.asc()).all()
     counts: dict = {}
     mine: list = []
     for r in reacts:
@@ -629,12 +652,13 @@ def _moment_dict(db: Session, m: PinnedMoment, current_user_id: int) -> dict:
         counts[r.emoji] = counts.get(r.emoji, 0) + 1
         if r.user_id == current_user_id and r.emoji not in mine:
             mine.append(r.emoji)
-    comments = (
-        db.query(MomentComment)
-        .filter(MomentComment.moment_id == m.id)
-        .order_by(MomentComment.id.asc())
-        .all()
-    )
+    if comments is None:
+        comments = (
+            db.query(MomentComment)
+            .filter(MomentComment.moment_id == m.id)
+            .order_by(MomentComment.id.asc())
+            .all()
+        )
     return {
         "id": m.id,
         "kind": m.kind,
@@ -730,10 +754,8 @@ def _bond_pair_key(space: RelationshipSpace, current_user_id: int):
 
 
 def _track_dict(db: Session, t: PlaylistTrack, current_user_id: int) -> dict:
-    adder = (
-        db.query(User).filter(User.id == t.added_by).first()
-        if t.added_by else None
-    )
+    # (db.get: someone already read in this request isn't read again)
+    adder = db.get(User, t.added_by) if t.added_by else None
     return {
         "id": t.id,
         "title": t.title,
@@ -860,16 +882,20 @@ def _comment_dict(db: Session, c: DiaryComment, current_user_id: int) -> dict:
     }
 
 
-def _diary_dict(db: Session, e: DiaryEntry, current_user_id: int) -> dict:
+def _diary_dict(db: Session, e: DiaryEntry, current_user_id: int,
+                reacts: Optional[list] = None,
+                comments: Optional[list] = None) -> dict:
     author = e.author or (
         db.query(User).filter(User.id == e.author_id).first()
         if e.author_id else None
     )
-    reacts = (
-        db.query(DiaryReaction)
-        .filter(DiaryReaction.entry_id == e.id)
-        .all()
-    )
+    if reacts is None:
+        reacts = (
+            db.query(DiaryReaction)
+            .filter(DiaryReaction.entry_id == e.id)
+            .order_by(DiaryReaction.id.asc())
+            .all()
+        )
     # Per-emoji counts + which emojis THIS user has added (for highlight/toggle).
     counts: dict = {}
     mine: list = []
@@ -877,12 +903,13 @@ def _diary_dict(db: Session, e: DiaryEntry, current_user_id: int) -> dict:
         counts[r.emoji] = counts.get(r.emoji, 0) + 1
         if r.user_id == current_user_id and r.emoji not in mine:
             mine.append(r.emoji)
-    comments = (
-        db.query(DiaryComment)
-        .filter(DiaryComment.entry_id == e.id)
-        .order_by(DiaryComment.id.asc())
-        .all()
-    )
+    if comments is None:
+        comments = (
+            db.query(DiaryComment)
+            .filter(DiaryComment.entry_id == e.id)
+            .order_by(DiaryComment.id.asc())
+            .all()
+        )
     return {
         "id": e.id,
         "kind": e.kind,
@@ -929,7 +956,11 @@ def _diary_for(db: Session, space: RelationshipSpace,
     plans.sort(key=lambda r: (r.plan_date is None,
                               r.plan_date or _date.max, -r.id))
     memories.sort(key=lambda r: -r.id)
-    return [_diary_dict(db, r, current_user_id) for r in plans + memories]
+    ids = [r.id for r in rows]
+    reacts = _by_parent(db, DiaryReaction, DiaryReaction.entry_id, ids)
+    comments = _by_parent(db, DiaryComment, DiaryComment.entry_id, ids)
+    return [_diary_dict(db, r, current_user_id, reacts[r.id], comments[r.id])
+            for r in plans + memories]
 
 
 def _notify_partner_diary(db: Session, space: RelationshipSpace,
@@ -1007,7 +1038,7 @@ def _space_full(db: Session, space: RelationshipSpace, current_user: User) -> di
         .order_by(PinnedMoment.id.desc())
         .all()
     )
-    data["moments"] = [_moment_dict(db, m, current_user.id) for m in moments]
+    data["moments"] = _moment_dicts(db, moments, current_user.id)
     # "Our Playlist" — the shared crate for this bond (both partners' adds).
     data["playlist"] = _playlist_for(db, space, current_user.id)
     # Today's "Us" question, so the hub card paints on open (bond spaces only).
@@ -2844,7 +2875,7 @@ def _notify_capsule(space: RelationshipSpace, from_user: User,
 
 
 def _dedication_dict(db: Session, d: Dedication, current_user_id: int) -> dict:
-    sender = db.query(User).filter(User.id == d.from_user_id).first()
+    sender = db.get(User, d.from_user_id) if d.from_user_id else None
     return {
         "id": d.id,
         "from_id": d.from_user_id,

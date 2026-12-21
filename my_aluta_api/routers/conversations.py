@@ -43,20 +43,40 @@ def _serialize(msg: Message) -> dict:
     return data
 
 
-def _conversation_out(db: Session, conv: Conversation, me: int) -> schemas.ConversationOut:
-    members = (
-        db.query(ConversationMember)
-        .filter(ConversationMember.conversation_id == conv.id)
-        .all()
-    )
+class _People:
+    """The members of several conversations and who they are, read together
+    (looking up each member alone made a group list hundreds of reads)."""
+
+    def __init__(self, db: Session, conv_ids: list, me: int):
+        self.members: dict = {}
+        ids = set()
+        rows = (
+            db.query(ConversationMember)
+            .filter(ConversationMember.conversation_id.in_(conv_ids))
+            .order_by(ConversationMember.id)
+            .all()
+        ) if conv_ids else []
+        for m in rows:
+            self.members.setdefault(m.conversation_id, []).append(m)
+            ids.add(m.user_id)
+        self.users = {
+            u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()
+        } if ids else {}
+        self.friends = crud._get_friend_ids(db, me)
+
+
+def _conversation_out(db: Session, conv: Conversation, me: int,
+                      people: Optional[_People] = None) -> schemas.ConversationOut:
+    people = people or _People(db, [conv.id], me)
+    members = people.members.get(conv.id, [])
     member_outs: List[schemas.ConversationMemberOut] = []
     other_user: Optional[schemas.PublicUser] = None
     # Online dots only for my mutual friends (no block) — never strangers
     # who happen to share a group.
-    _friends = crud._get_friend_ids(db, me)
+    _friends = people.friends
     my_role: Optional[str] = None
     for m in members:
-        u = db.query(User).filter(User.id == m.user_id).first()
+        u = people.users.get(m.user_id)
         if u is None:
             continue
         shown_online = bool(crud.looks_online(u)
@@ -159,7 +179,8 @@ def list_conversations(
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     convs = cc.conversations_for_user(db, current_user.id)
-    return [_conversation_out(db, c, current_user.id) for c in convs]
+    people = _People(db, [c.id for c in convs], current_user.id)
+    return [_conversation_out(db, c, current_user.id, people) for c in convs]
 
 
 _ATTACHMENT_ID = re.compile(r"attachments/([0-9A-Za-z_-]+)")

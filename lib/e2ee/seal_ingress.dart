@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/download_manager.dart';
 import '../services/media_backup.dart';
 import '../services/media_store.dart';
 import '../services/chat_cache_store.dart';
@@ -688,6 +689,7 @@ class SealIngress {
 
   /// Sign-out: off the key directory, every key, session and text forgotten.
   static Future<void> signOut() async {
+    await DownloadManager.instance.signOut(); // nothing more arrives
     // The server-backup recovery key this phone kept for this person.
     final me = await myUid();
     if (me != null) {

@@ -34,6 +34,7 @@ class DownloadJob {
   DateTime? _shownAt; // null: none was shown
   bool _dismissed = false; // swiped away: it stays away
   bool _denied = false; // the server says this file isn't ours (403)
+  bool _waiting = false; // for the network, or its next try
   Future<void> _notices = Future.value();
 
   /// One change to the notice at a time, in order: a late "Downloading · 40%"
@@ -166,6 +167,32 @@ class DownloadManager with WidgetsBindingObserver {
 
   final Map<String, DownloadJob> _jobs = {};
 
+  // Files the server has let go (or won't give us), and when it said so: what
+  // only loads by itself isn't asked for again each time it scrolls by.
+  final Map<String, DateTime> _over = {};
+  static const Duration _overFor = Duration(minutes: 10);
+
+  /// Signing out: nothing of this account goes on arriving, or is finished
+  /// later under the next one.
+  Future<void> signOut() async {
+    if (kIsWeb) return;
+    final going = _jobs.values.toList();
+    for (final j in going) {
+      unawaited(cancel(j.url));
+    }
+    try {
+      await Future.wait(going.map((j) => j.future))
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {/* a slow one is cancelled all the same */}
+    await _inTurn(() => _writePending([]));
+    _over.clear();
+    try {
+      final base = await getApplicationSupportDirectory();
+      final parts = Directory('${base.path}/aluta_parts');
+      if (await parts.exists()) await parts.delete(recursive: true);
+    } catch (_) {}
+  }
+
   /// Bumps on progress (≈1% steps) / start / finish so bubbles can re-render.
   final ValueNotifier<int> rev = ValueNotifier<int>(0);
 
@@ -205,14 +232,23 @@ class DownloadManager with WidgetsBindingObserver {
       // Asked for by hand while it was going on quietly: now it shows.
       if (notify && !quiet && !running.notify) {
         running.notify = true;
+        unawaited(_remember(url, running.dest.path, expectedTotal, name));
         final q = running.progress;
         running._showNotice(q == null ? null : (q * 100).floor());
       }
       return running.future;
     }
-    final job = DownloadJob(url, dest, name)..notify = notify && !quiet;
+    final byHand = notify && !quiet;
+    final said = _over[url];
+    if (!byHand && said != null) {
+      if (DateTime.now().difference(said) < _overFor) {
+        return Future.value(const DownloadResult(DownloadOutcome.gone));
+      }
+      _over.remove(url);
+    }
+    final job = DownloadJob(url, dest, name)..notify = byHand;
     _jobs[url] = job;
-    _holdAwake(true);
+    _awakeOrNot();
     if (notify) {
       unawaited(_remember(url, dest.path, expectedTotal, name));
       if (quiet) {
@@ -223,6 +259,9 @@ class DownloadManager with WidgetsBindingObserver {
     }
     job.future =
         _run(job, headers, expectedTotal, onRetry).then((r) async {
+      if (r.outcome == DownloadOutcome.gone || job._denied) {
+        _over[url] = DateTime.now();
+      }
       if (r.outcome == DownloadOutcome.cancelled) {
         await _forget(url);
         await job._notice(() => cancelDownloadNotif(url));
@@ -236,7 +275,7 @@ class DownloadManager with WidgetsBindingObserver {
             ?.group(1);
         if (id != null) unawaited(ApiService().ackAttachmentCached(id));
       }
-      if (notify) {
+      if (notify || job.notify) {
         // Left the server, or not ours: over, nothing to continue later.
         final over = r.outcome != DownloadOutcome.failed || job._denied;
         if (over) await _forget(url);
@@ -251,12 +290,24 @@ class DownloadManager with WidgetsBindingObserver {
       return r;
     }).whenComplete(() {
       _jobs.remove(url);
-      if (_jobs.isEmpty) _holdAwake(false);
+      _awakeOrNot();
       _bump();
     });
     _bump();
     return job.future;
   }
+
+  /// The phone is kept awake for a file that's arriving, or one asked for by
+  /// hand. Not for one loading by itself that only waits for a network: that
+  /// held the phone awake for up to half an hour, for nothing.
+  void _awakeOrNot() {
+    final on = _jobs.values.any((j) => j.notify || !j._waiting);
+    if (on == _awake) return;
+    _awake = on;
+    _holdAwake(on);
+  }
+
+  bool _awake = false;
 
   void _holdAwake(bool on) {
     if (kIsWeb || !Platform.isAndroid) return;
@@ -360,10 +411,14 @@ class DownloadManager with WidgetsBindingObserver {
           break;
         }
         onRetry?.call(attempt);
+        job._waiting = true;
+        _awakeOrNot();
         await waitOrCancel(_waitForNetwork(const Duration(minutes: 5)));
         if (job.cancelled) return cancelledResult();
         await waitOrCancel(
             Future.delayed(Duration(seconds: (2 * attempt).clamp(2, 15))));
+        job._waiting = false;
+        _awakeOrNot();
         if (job.cancelled) return cancelledResult();
       }
       try {

@@ -145,12 +145,11 @@ class SongCache {
         });
         return await job;
       }
-      if (_left.contains(url)) return await _secondCopy(url, f);
       // Streamed to disk (not buffered in RAM) via the app-wide
       // DownloadManager, so leaving the chat / screen-off doesn't kill it.
       final res = await DownloadManager.instance.fetch(url, f,
           headers: headers, name: filename ?? 'Song', quiet: true);
-      if (res.outcome == DownloadOutcome.gone) _left.add(url);
+      if (res.outcome == DownloadOutcome.cancelled) return null;
       if (!res.ok || res.file == null) return await _secondCopy(url, f);
       if (res.file!.path != f.path) {
         await MediaStore.putWhole(f, (part) => res.file!.copy(part.path));
@@ -161,10 +160,6 @@ class SongCache {
   }
 
   static final Map<String, Future<String?>> _opening = {};
-
-  // Songs the server has let go: not asked for again at every bubble that
-  // scrolls by (this run; my own memory backup is still looked in).
-  static final Set<String> _left = {};
 
   /// The server let it go: from the person's own memory backup, if there.
   static Future<String?> _secondCopy(String url, File f) async {
@@ -177,12 +172,11 @@ class SongCache {
   static Future<String?> _openSealed(String url, File f, List<int> key,
       Map<String, String> headers, String? filename) async {
     try {
-      if (_left.contains(url)) return await _secondCopy(url, f);
       final locked = File('${f.path}.locked');
       final res = await DownloadManager.instance.fetch(
           SealMedia.bare(url), locked,
           headers: headers, name: filename ?? 'Song', quiet: true);
-      if (res.outcome == DownloadOutcome.gone) _left.add(url);
+      if (res.outcome == DownloadOutcome.cancelled) return null;
       if (!res.ok || res.file == null) return await _secondCopy(url, f);
       try {
         await SealMedia.openFile(res.file!.path, f.path, key);

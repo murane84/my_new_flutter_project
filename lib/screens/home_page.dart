@@ -40,6 +40,7 @@ import '../utils/ribbon_text.dart';
 import '../utils/app_reload.dart';
 import '../utils/connection_status.dart';
 import '../utils/session_events.dart';
+import '../services/prefs_guard.dart';
 import '../services/space_copy_store.dart';
 import '../services/plan_limits.dart';
 import '../services/chat_cache_store.dart';
@@ -5126,6 +5127,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await WalletVault.dropLeaving();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
+    await PrefsGuard.renew(); // the computer's safety copy too
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const AuthPage()),
@@ -6177,6 +6179,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     await WalletVault.dropLeaving();
     await WalletVault.putBack(keptWallets);
     await AccountVault.putBack(keptChats);
+    await PrefsGuard.renew(); // the computer's safety copy too
     if (!mounted) return;
     Navigator.pushReplacement(
       context,

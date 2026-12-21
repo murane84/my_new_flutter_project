@@ -163,6 +163,7 @@ class MediaStore {
       // notification) — these are photos / wallpapers / clips.
       final res = await _net.run(() => DownloadManager.instance
           .fetch(url, f, headers: headers, notify: false));
+      if (res.outcome == DownloadOutcome.cancelled) return null;
       if (!res.ok || res.file == null) return await _fromSecondCopy(url, f);
       if (res.file!.path != f.path) {
         await putWhole(f, (part) => res.file!.copy(part.path));
@@ -204,6 +205,7 @@ class MediaStore {
       final res = await _net.run(() => DownloadManager.instance.fetch(
           SealMedia.bare(url), locked,
           headers: headers, notify: false));
+      if (res.outcome == DownloadOutcome.cancelled) return null;
       if (!res.ok || res.file == null) return await _fromSecondCopy(url, f);
       // Opened piece by piece, file to file: a 200 MB video never sits in
       // memory twice.

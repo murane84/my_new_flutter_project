@@ -43,6 +43,18 @@ class PrefsGuard {
     } catch (_) {/* the splash still opens without them */}
   }
 
+  /// Signed out: the copy lets go of that account at once too, and so does a
+  /// damaged file set aside.
+  static Future<void> renew() async {
+    if (_again == null) return; // phones and the web keep no copy
+    try {
+      final dir = await getApplicationSupportDirectory();
+      copyAside(dir);
+      final broken = _at(dir, '.broken');
+      if (broken.existsSync()) broken.deleteSync();
+    } catch (_) {}
+  }
+
   static Timer? _again;
 
   static bool _copyAt(String path) => copyAside(Directory(path));

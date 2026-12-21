@@ -1277,7 +1277,8 @@ Future<bool?> askFullScreenIntentPermission() async {
 const String _dlChannelId = 'aluta_downloads';
 
 /// Stable id per download (derived from the url).
-int downloadNotifId(String key) => 70000 + (key.hashCode & 0x7fff);
+/// Below 100000, where the messages' ids begin.
+int downloadNotifId(String key) => 70000 + (key.hashCode.abs() % 29000);
 
 Future<void> showDownloadProgress(String key, String name, int? percent) async {
   if (kIsWeb) return;
@@ -1340,7 +1341,8 @@ Future<bool> downloadNotifUp(String key) async {
   try {
     final active = await _android?.getActiveNotifications();
     if (active == null) return true;
-    return active.any((n) => n.id == downloadNotifId(key));
+    return active.any(
+        (n) => n.id == downloadNotifId(key) && n.channelId == _dlChannelId);
   } catch (_) {
     return true;
   }
@@ -1353,10 +1355,9 @@ Future<void> clearUnfinishedDownloadNotifs() async {
     final active = await _android?.getActiveNotifications();
     if (active == null) return;
     for (final n in active) {
-      final id = n.id ?? 0;
-      final body = n.body ?? '';
-      if (id < 70000 || id > 70000 + 0x7fff) continue;
-      if (body.startsWith('Downloaded')) continue;
+      final id = n.id;
+      if (id == null || n.channelId != _dlChannelId) continue;
+      if ((n.body ?? '').startsWith('Downloaded')) continue;
       await _fln.cancel(id: id);
     }
   } catch (_) {}

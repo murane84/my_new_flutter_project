@@ -176,6 +176,14 @@ class _TogetherScreenState extends State<TogetherScreen> {
           children: [
             _hero(scheme),
             const SizedBox(height: 18),
+            // (Only once the server keeps them: nothing is promised early.)
+            if (_plan?['backup_media'] == true)
+              _benefitRow(scheme, const (
+                Icons.photo_library_rounded,
+                'Your memories, backed up',
+                'Photos, videos, songs and files from your chats are kept safe, '
+                    'locked with a key only you have.'
+              )),
             for (final b in _benefits) _benefitRow(scheme, b),
             const SizedBox(height: 14),
             _levels(scheme),
@@ -339,6 +347,9 @@ class _TogetherScreenState extends State<TogetherScreen> {
     final n = (v ?? 0).toInt();
     if (unit == 'on/off') return n == 0 ? '—' : '✓';
     if (n < 0) return '∞';
+    if (unit == 'MB' && n >= 1024) {
+      return '${(n / 1024).toStringAsFixed(n % 1024 == 0 ? 0 : 1)} GB';
+    }
     return unit == 'MB' ? '$n MB' : unit == 'min' ? '$n min' : '$n';
   }
 

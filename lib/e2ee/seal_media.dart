@@ -48,6 +48,10 @@ class SealMedia {
   /// Kinds whose bytes are locked on the phone before upload.
   static const List<String> kinds = ['image', 'video', 'audio', 'file', 'song'];
 
+  /// How big [plain] bytes are once locked.
+  static int sealedSize(int plain) =>
+      12 + plain + _tag * (plain == 0 ? 1 : (plain + chunk - 1) ~/ chunk);
+
   static final _gcm = AesGcm.with256bits();
 
   static List<int> _aad(int index, bool last) => [
@@ -129,10 +133,12 @@ class SealMedia {
       compute(_openIsolate, (Uint8List.fromList(sealed), Uint8List.fromList(key)));
 
   /// Lock the file at [src] into [dst] piece by piece (same format as
-  /// [seal]) off the UI thread; returns the key. Phones and computers
-  /// only (the web has no files).
-  static Future<Uint8List> sealFile(String src, String dst) async {
-    final key = Uint8List.fromList(sealRandomBytes(32));
+  /// [seal]) off the UI thread; returns the key (a fresh one, unless the
+  /// caller has its own for this file). Phones and computers only (the web
+  /// has no files).
+  static Future<Uint8List> sealFile(String src, String dst,
+      {List<int>? withKey}) async {
+    final key = Uint8List.fromList(withKey ?? sealRandomBytes(32));
     final prefix = Uint8List.fromList(sealRandomBytes(8));
     await compute(_sealFileIsolate, (src, dst, key, prefix));
     return key;

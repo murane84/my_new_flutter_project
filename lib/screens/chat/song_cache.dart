@@ -148,7 +148,7 @@ class SongCache {
       // DownloadManager, so leaving the chat / screen-off doesn't kill it.
       final res = await DownloadManager.instance.fetch(url, f,
           headers: headers, name: filename ?? 'Song');
-      if (!res.ok || res.file == null) return null;
+      if (!res.ok || res.file == null) return await _secondCopy(url, f);
       if (res.file!.path != f.path) await res.file!.copy(f.path);
       if (await f.exists() && await f.length() > 0) return f.path;
     } catch (_) {}
@@ -157,6 +157,14 @@ class SongCache {
 
   static final Map<String, Future<String?>> _opening = {};
 
+  /// The server let it go: from the person's own memory backup, if there.
+  static Future<String?> _secondCopy(String url, File f) async {
+    if (await MediaStore.secondCopy?.call(url, f) != true) return null;
+    final key = SealMedia.keyOf(url);
+    if (key != null) await MediaStore.instance.linkSealed(key, f.path);
+    return f.path;
+  }
+
   static Future<String?> _openSealed(String url, File f, List<int> key,
       Map<String, String> headers, String? filename) async {
     try {
@@ -164,7 +172,7 @@ class SongCache {
       final res = await DownloadManager.instance.fetch(
           SealMedia.bare(url), locked,
           headers: headers, name: filename ?? 'Song');
-      if (!res.ok || res.file == null) return null;
+      if (!res.ok || res.file == null) return await _secondCopy(url, f);
       try {
         await SealMedia.openFile(res.file!.path, f.path, key);
         await MediaStore.instance.linkSealed(key, f.path);

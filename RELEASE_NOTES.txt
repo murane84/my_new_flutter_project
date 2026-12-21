@@ -1,10 +1,8 @@
-🖥️ Windows: opening a chat no longer freezes the window — Ozily's sign-in and lock keys are read once instead of on every request.
-🎵 Windows: music, message tones, the opening chime and call tones play through a new, steadier sound engine.
-💬 Going back to the latest messages after scrolling up is smooth again — no more chat that stops drawing.
-🔔 Coming back down in a group no longer flashes an "@"; a mention still waiting fades in gently.
-💞 Computers: Harmony uses the whole screen — your spaces on the left, Listen Together on the right.
-🖼️ A chat opens without jumping: photos you've seen keep their size, and security-code notes are there from the start.
-⌨️ Typing on a computer is lighter: only the draft line in the chat list updates as you type.
-😀 A message that's just an emoji or a fraction shows its own time (and your book tick); fractions are a little smaller, and a secret heart gets a little space after another message.
-🔐 Opening Ozily from the installer: the fingerprint prompt waits until Ozily is in front instead of saying "Unlock failed".
-🛠️ Smaller fixes: the player's button groove, the boombox look, the playlist's playing row, and reconnecting calmly when the server is down.
+🗂️ New: back up your chats' voice notes too — free, up to 200 MB. With Ozily Together, your photos, videos, songs and files are kept as well. Each is locked on your phone with a key only you have. Off until you turn it on, in Backup & restore.
+📱 New phone: your chats come back first, then your voice notes and photos; a video, song or file comes when you open it.
+☁️ Server backup updates itself after your chats change, not only your Wallet Diary, and waits for Wi-Fi.
+🔔 No backup yet? Ozily reminds you when it suits you, or never if you say so.
+🔐 Google's own phone backup no longer gets a copy of your Ozily data: you alone decide where it goes.
+🛡️ Sign-in is harder to guess: too many wrong tries now wait a while.
+⚡ Chats, friends and Our Space load faster, and an open chat rests while you're elsewhere.
+🛠️ Smaller fixes: maps on Windows, double-tap hearts, smoother motion after coming back, and clearer reasons when something can't be done.

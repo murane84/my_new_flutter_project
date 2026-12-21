@@ -12,6 +12,7 @@ import '../e2ee/seal_space.dart';
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import 'media_backup.dart';
 import 'space_copy_store.dart';
 import '../utils/quiet_save.dart';
 import 'chat_cache_store.dart';
@@ -454,6 +455,8 @@ class LocalBackupService {
     if (r.statusCode != 200) throw Exception('Couldn’t reach the server');
     await _saveRecoveryKey(key);
     await prefs.setString(okAt, DateTime.now().toIso8601String());
+    // A new key: what the old one locked can't be opened with it.
+    if (recovery != null) await MediaBackup.instance.newKey();
   }
 
   /// Restore from the server copy with [recovery]. Returns items restored.
@@ -468,10 +471,11 @@ class LocalBackupService {
         (jsonDecode(r.body) as Map<String, dynamic>)['blob'] as String);
     final n = await _apply(await openFromCloud(blob, recovery));
     await _saveRecoveryKey(recovery); // later backups from this device
+    await MediaBackup.instance.restored(); // voice notes, photos… follow
     return n;
   }
 
-  /// Remove the server copy and this device's recovery key. Throws when the
+  /// Remove the server copy (its voice notes, photos… too) and this device's recovery key. Throws when the
   /// server didn't delete it: nothing is said to be gone that isn't.
   Future<void> cloudDelete() async {
     final h = await _auth();
@@ -483,6 +487,7 @@ class LocalBackupService {
     await forgetRecoveryKey();
     final p = await SharedPreferences.getInstance();
     await p.remove(_okAtKey(p));
+    await MediaBackup.instance.turnedOff();
   }
 
   Future<SecretKey> _deriveKey(String pass, List<int> salt) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,10 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auto_backup.dart';
 import '../services/backup_reminder.dart';
 import '../services/local_backup_service.dart';
+import '../services/media_backup.dart';
 import '../utils/popup_shell.dart';
 import '../utils/toast_helper.dart';
 import '../utils/radii.dart';
 import '../widgets/backup_reminder_sheet.dart';
+import '../widgets/media_backup_card.dart';
 
 /// Encrypted backup & restore of the device's local history — the safety net
 /// for the "server stores almost nothing" model, so a new device or a reinstall
@@ -80,6 +83,7 @@ class _BackupScreenState extends State<BackupScreen> {
   void initState() {
     super.initState();
     _loadCloud();
+    unawaited(MediaBackup.instance.refresh());
   }
 
   Future<void> _loadCloud() async {
@@ -160,8 +164,10 @@ class _BackupScreenState extends State<BackupScreen> {
           content: const Text('There’s already a backup on the server. To '
               'bring those chats back, choose “Restore from the server” '
               'instead. A new recovery key replaces that backup with what’s '
-              'on this phone, and a computer linked before keeps My Wallet '
-              'Diary in step again once you link it again by QR.'),
+              'on this phone. Voice notes, photos, videos, songs and files '
+              'kept with the old key are deleted, and this phone’s are kept '
+              'instead if you turn that on. A computer linked before keeps My '
+              'Wallet Diary in step again once you link it again by QR.'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(d, false),
@@ -243,8 +249,9 @@ class _BackupScreenState extends State<BackupScreen> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Turn off server backup?'),
-        content: const Text('Your backup is deleted from the server. Your '
-            'chats on this phone stay.'),
+        content: const Text('Your backup is deleted from the server, with any '
+            'voice notes, photos, videos, songs and files kept there. What’s '
+            'on this phone stays.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(d, false),
@@ -310,11 +317,18 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           const SizedBox(height: 6),
           // Said plainly: a backup must never promise more than it holds.
-          Text(
-            'In it: your messages (the newest 3,000 of each chat), the keys '
-            'to your photos, Our Space and My Wallet Diary. Not in it: voice '
-            'notes, videos, songs and files — save the ones you love.',
-            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ValueListenableBuilder(
+            valueListenable: MediaBackup.instance.state,
+            builder: (_, media, _) => Text(
+              'In it: your messages (the newest 3,000 of each chat), the keys '
+              'to your photos, Our Space and My Wallet Diary. '
+              '${media.offered ? (_cloudKeyHere ? 'Voice notes, photos, videos, songs and files are kept '
+                  'separately, below.' : 'Voice notes, photos, videos, songs and files are kept '
+                  'separately: once this is on, choose them here.') : 'Not in it: voice '
+                  'notes, photos, videos, songs and files — save the ones '
+                  'you love.'}',
+              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+            ),
           ),
           const SizedBox(height: 10),
           if (_cloudKeyHere) ...[
@@ -499,6 +513,8 @@ class _BackupScreenState extends State<BackupScreen> {
               ),
               const SizedBox(height: 16),
               _cloudSection(scheme),
+              // (Its media goes with the chats' backup: that one first.)
+              if (_cloudKeyHere) const MediaBackupCard(),
               const SizedBox(height: 18),
               Text('Or a backup file',
                   style: TextStyle(

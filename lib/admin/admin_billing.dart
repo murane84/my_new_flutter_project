@@ -427,6 +427,7 @@ class _AdminBillingPageState extends State<AdminBillingPage> {
     final n = (v as num?)?.toInt() ?? 0;
     if (unit == 'on/off') return n == 0 ? 'Off' : 'On';
     if (n == -1) return 'Unlimited';
+    if (unit == 'MB' && n >= 1024 && n % 1024 == 0) return '${n ~/ 1024} GB';
     return '$n $unit';
   }
 

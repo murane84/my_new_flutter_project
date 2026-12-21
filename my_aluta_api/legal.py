@@ -17,8 +17,8 @@ To publish an update:
 """
 
 # Bump this (and the date) whenever the policy or terms materially change.
-CURRENT_POLICY_VERSION = 13
-POLICY_EFFECTIVE_DATE = "8 December 2026"
+CURRENT_POLICY_VERSION = 14
+POLICY_EFFECTIVE_DATE = "21 December 2026"
 
 # The docs are served by the API itself (see main.py), so the client only needs
 # the paths; it prefixes them with the API origin. Kept relative so the same
@@ -148,6 +148,16 @@ POLICY_SUMMARY = {
         "days, and you can change it up to twice a month. If you sign up with "
         "a number another account still has, you can ask for it. Please review "
         "and accept to continue."
+    ),
+    14: (
+        "We've updated the Privacy Policy for backups. Google's own phone "
+        "backup no longer gets a copy of Ozily's data. Your server backup, if "
+        "you've turned it on, also updates by itself after your chats change. "
+        "And where it's available you can choose to back up your chats' voice "
+        "notes, photos, videos, songs and files too: each is locked on your "
+        "phone with your recovery key first, so our server sees its kind and "
+        "size, never what's in it. It's off until you turn it on. Please "
+        "review and accept to continue."
     ),
 }
 

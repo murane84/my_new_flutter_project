@@ -668,7 +668,11 @@ class SealIngress {
   /// no plain store, so the chat hands over the message's address).
   static void dropOpenedMedia(Object? url) {
     final key = url is String ? SealMedia.keyOf(url) : null;
-    if (key != null) MediaStore.instance.removeSealed(key);
+    if (key != null) {
+      MediaStore.instance.removeSealed(key);
+    } else if (url is String) {
+      MediaStore.dropped?.call(url); // sent plain: its kept copy goes too
+    }
   }
 
   /// Opened copies of deleted sealed media leave this device too.

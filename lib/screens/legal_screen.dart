@@ -635,7 +635,7 @@ List<Widget> _legalBody(BuildContext context, String raw) {
 // the backend CURRENT_POLICY_VERSION is bumped), update this content too.
 const String _privacy = '''
 Ozily — Privacy Policy
-Development / Beta build · Last updated: 8 December 2026
+Development / Beta build · Last updated: 21 December 2026
 
 Ozily is an app in active development, provided for early testing. Features and
 data practices change frequently, and it is not yet intended for public
@@ -821,7 +821,10 @@ plain text until they update). Photos, videos, voice notes, files of any size an
 songs (with their titles) are locked on your phone before they're sent, with their
 captions and names — and so is anything inside a secret heart. A backup you keep on our server (optional) is locked on your phone with a
 recovery key only you hold — we can't open it; once on, your phone updates it by
-itself after your chats or Wallet Diary change, at most once a day. On Android,
+itself after your chats or Wallet Diary change, at most once a day. If you also choose
+to back up your voice notes, photos, videos, songs and files, each is locked the same
+way first: our server sees a scrambled name, its kind and its size, never the file or
+which chat it's from. On Android,
 Google's own phone backup doesn't get a copy of Ozily's data. Your Wallet Diary
 is kept the same on your devices the same locked way. Group chats are sealed with a key
 only the members' devices

@@ -24,6 +24,22 @@ class MediaStore {
   MediaStore._();
   static final MediaStore instance = MediaStore._();
 
+  /// Where else a chat's file may be, once the server let it go: the
+  /// person's own memory backup (MediaBackup). Puts it, opened, at [dest].
+  static Future<bool> Function(String url, File dest)? secondCopy;
+
+  /// Told when media leaves this device with its message (its kept copy
+  /// then goes too).
+  static void Function(String url)? dropped;
+
+  Future<File?> _fromSecondCopy(String url, File dest) async {
+    try {
+      return await secondCopy?.call(url, dest) == true ? dest : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Directory? _dir;
 
   Future<Directory?> _base() async {
@@ -99,6 +115,15 @@ class MediaStore {
     return null;
   }
 
+  /// The local file for [url] from the memory backup only (bringing media
+  /// back after a restore: the server let most of it go long ago).
+  Future<File?> bringBack(String url) async {
+    final hit = await cached(url);
+    if (hit != null || kIsWeb) return hit;
+    final f = await _fileFor(url);
+    return f == null ? null : _fromSecondCopy(url, f);
+  }
+
   /// The local file for [url]: returns the cached copy if present, otherwise
   /// downloads it (with [headers] for auth), persists it, and returns it.
   /// Returns null when offline-and-uncached or on any failure — callers then
@@ -119,7 +144,7 @@ class MediaStore {
       // notification) — these are photos / wallpapers / clips.
       final res = await _net.run(() => DownloadManager.instance
           .fetch(url, f, headers: headers, notify: false));
-      if (!res.ok || res.file == null) return null;
+      if (!res.ok || res.file == null) return await _fromSecondCopy(url, f);
       if (res.file!.path != f.path) {
         await res.file!.copy(f.path);
       }
@@ -160,7 +185,7 @@ class MediaStore {
       final res = await _net.run(() => DownloadManager.instance.fetch(
           SealMedia.bare(url), locked,
           headers: headers, notify: false));
-      if (!res.ok || res.file == null) return null;
+      if (!res.ok || res.file == null) return await _fromSecondCopy(url, f);
       // Opened piece by piece, file to file: a 200 MB video never sits in
       // memory twice.
       try {
@@ -384,6 +409,7 @@ class MediaStore {
   /// Drop the opened copy of sealed media locked with [key] (its message
   /// was deleted) — from disk, or from memory on the web.
   Future<void> removeSealed(List<int> key) async {
+    dropped?.call(SealMedia.withKey('/', key));
     if (kIsWeb) {
       bool same(String url) {
         final k = SealMedia.keyOf(url);

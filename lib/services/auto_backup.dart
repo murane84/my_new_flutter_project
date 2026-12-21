@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/prefs_now.dart';
 import 'chat_cache_store.dart';
 import 'local_backup_service.dart';
+import 'media_backup.dart';
 
 /// The server backup, kept up to date by itself: after the chats or My Wallet
 /// Diary change, Ozily backs up again — quietly, at most once a day — on a
@@ -70,6 +71,7 @@ class AutoBackup {
 
   // A chat's changes are on disk.
   static void _chatSaved() {
+    MediaBackup.instance.soon(); // its voice notes, photos…
     final uid = _me(prefsNow);
     if (_chatsMarkedFor == uid) return;
     _chatsMarkedFor = uid;

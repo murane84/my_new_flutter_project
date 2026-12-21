@@ -186,6 +186,7 @@ import '../widgets/genie_menu.dart';
 import '../widgets/moment_card.dart';
 import '../widgets/backup_reminder_sheet.dart';
 import '../services/backup_reminder.dart';
+import '../services/media_backup.dart';
 import '../services/local_backup_service.dart';
 import '../services/aluta_mood.dart';
 import '../services/song_insights.dart';
@@ -1378,6 +1379,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // What this install runs on (admin panel's device split). Once per run.
     AfterStart.add(DeviceReport.send);
     AfterStart.add(_maybeRemindBackup);
+    AfterStart.add(MediaBackup.instance.start); // voice notes, photos… kept
     // Pick up any file downloads left unfinished (app killed / slept).
     AfterStart.add(DownloadManager.instance.init);
     // Android outside the Play Store: is a newer Aluta published? (quietly,

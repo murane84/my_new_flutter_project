@@ -445,6 +445,15 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
           if (f == null) throw StateError('sealed voice unavailable');
           d = await _player.setFilePath(f.path);
         }
+      } else if (!kIsWeb) {
+        // Kept on this phone too, so it still plays once the server lets it
+        // go (or comes back from the memory backup).
+        final f = await MediaStore.instance
+            .getFile(widget.url, mediaAuthHeaders(widget.url));
+        d = f != null
+            ? await _player.setFilePath(f.path)
+            : await _player.setUrl(widget.url,
+                headers: mediaAuthHeaders(widget.url));
       } else {
         d = await _player.setUrl(widget.url,
             headers: mediaAuthHeaders(widget.url));
@@ -876,12 +885,10 @@ class _SongBubbleState extends State<_SongBubble> {
         path = await SongCache.cachedPath(id,
             filename: widget.fileName, mime: widget.mime);
       }
-      // My own sealed song on another of my devices (no seeded copy):
-      // fetched and opened here too, but never acked (that's the
-      // receiver's to do).
-      if (path == null &&
-          id != null &&
-          (!widget.isMe || SealMedia.isSealed(widget.url))) {
+      // My own song on another of my devices, or after a reinstall (no
+      // seeded copy): fetched here too — from the server, or from my memory
+      // backup — but never acked (that's the receiver's to do).
+      if (path == null && id != null && !kIsWeb) {
         path = await SongCache.ensureCached(
           id,
           widget.url,

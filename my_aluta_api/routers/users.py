@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime, timezone
 import re
+import time
 import json
 from models import BlockStatus
 from database import get_db
@@ -61,8 +62,9 @@ def sync_contacts(
         if not exists:
             db.add(Friend(user_id=current_user.id, friend_id=u.id))
             added += 1
-    if added:
-        db.commit()
+        elif exists.by_name:
+            exists.by_name = None  # their number is in my phone book after all
+    db.commit()
     # They're in my phone book, so name / photo / number — never their email.
     return {
         "matched": [{"id": u.id, "username": u.username,
@@ -397,7 +399,8 @@ def hard_delete_user(db: Session, user: User) -> None:
 def get_all_users_except_current(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # My own circle only — this used to list EVERY registered account with its
     # email and phone, against "you never see every user by default".
-    return crud.get_all_users(db, current_user.id)
+    return crud.public_users(
+        db, current_user.id, crud.get_all_users(db, current_user.id))
 
 @router.post("/users/me/online", tags=["Users"])
 def set_user_online_status(is_online: bool, tz_offset: int | None = None, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -480,9 +483,11 @@ def get_user_status(user_id: int, db: Session = Depends(get_db),
             # Their number only to someone who already has a link to them: a
             # contact (either side) or a fellow group member — never to a
             # stranger guessing ids.
-            "phone": (user.phone if (user.id == me
-                                     or user.id in crud._get_contact_ids(db, me)
-                                     or _share_a_chat(db, me, user.id))
+            # (…nor to someone who only added them by @username.)
+            "phone": (user.phone if (user.id == me or (
+                                     user.id not in crud.hidden_phones(db, me)
+                                     and (user.id in crud._get_contact_ids(db, me)
+                                          or _share_a_chat(db, me, user.id))))
                       else None),
             "avatar_url": user.avatar_url}
 
@@ -499,6 +504,20 @@ def _is_friend(db: Session, a: int, b: int) -> bool:
     idempotent adds. Mutual friendship is crud.are_mutual."""
     return db.query(Friend).filter(
         Friend.user_id == a, Friend.friend_id == b).first() is not None
+
+
+# Who found whom by their full number lately: (me, them) → when. In memory
+# (one process): after a restart the number only shows a little later — the
+# next contact sync or search by number.
+_looked_up: dict = {}
+
+
+def _knows_number(me: int, them: int) -> None:
+    now = time.time()
+    if len(_looked_up) > 20000:
+        for k in [k for k, t in _looked_up.items() if t < now - 86400]:
+            del _looked_up[k]
+    _looked_up[(me, them)] = now
 
 
 @router.get("/users/lookup", tags=["Users"])
@@ -543,7 +562,14 @@ def lookup_user(
         raise HTTPException(status_code=404, detail="No Ozily user with that username or number")
     friend = crud.are_mutual(db, current_user.id, user.id)
     added = _is_friend(db, current_user.id, user.id)
-    by_phone = bool(query.startswith("+") or len(digits) >= 8)
+    by_phone = bool(user.phone and _phone_keys(user.phone) & _phone_keys(query)
+                    if query.startswith("+") or len(digits) >= 8 else False)
+    if by_phone:
+        _knows_number(current_user.id, user.id)
+        db.query(Friend).filter(
+            Friend.user_id == current_user.id, Friend.friend_id == user.id,
+            Friend.by_name.is_(True)).update({Friend.by_name: None})
+        db.commit()
     # 🔒 A stranger found by @username shows name + photo only — never their
     # email, and their phone only if I searched by that very number (I
     # already know it). Friends see what they'd see anyway.
@@ -593,7 +619,8 @@ def add_friend(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Add a friend instantly (mutual — both can chat). Idempotent."""
+    """Add someone to my contacts (my side only; friends once they add me
+    too). Idempotent."""
     target_id = payload.user_id
     if target_id == current_user.id:
         raise HTTPException(status_code=400, detail="You can't add yourself")
@@ -601,9 +628,16 @@ def add_friend(
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
     if not _is_friend(db, current_user.id, target_id):
-        db.add(Friend(user_id=current_user.id, friend_id=target_id))
+        # Found by their number just now, or seen in a group we share: I have
+        # it already. Else it stays hidden until they add me back.
+        db.add(Friend(user_id=current_user.id, friend_id=target_id,
+                      by_name=not (_looked_up.get((current_user.id, target_id), 0)
+                                   > time.time() - 86400
+                                   or crud.share_a_group(
+                                       db, current_user.id, target_id)) or None))
         db.commit()
-    return {"ok": True, "user": schemas.PublicUser.model_validate(target).model_dump()}
+    return {"ok": True,
+            "user": crud.public_users(db, current_user.id, [target])[0].model_dump()}
 
 
 @router.delete("/users/friends/{friend_id}", tags=["Users"])
@@ -723,8 +757,7 @@ def get_friends(
     if user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view friends of another user")
 
-    friends = crud.get_friends(db, user_id)
-    return friends  
+    return crud.public_users(db, user_id, crud.get_friends(db, user_id))
 
 @router.get("/users/{user_id}/friends/online", response_model=List[schemas.PublicUser], tags=["Users"])
 def get_online_friends(
@@ -735,8 +768,7 @@ def get_online_friends(
     if user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view online friends of another user")
 
-    online_friends = crud.get_online_friends(db, user_id)
-    return online_friends       
+    return crud.public_users(db, user_id, crud.get_online_friends(db, user_id))
 
 @router.get("/users/{user_id}/friends/offline", response_model=List[schemas.PublicUser], tags=["Users"])
 def get_offline_friends(    
@@ -747,20 +779,7 @@ def get_offline_friends(
     if user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view offline friends of another user")
 
-    offline_friends = crud.get_offline_friends(db, user_id)
-    return offline_friends  
-
-@router.get("/users/{user_id}/friends/muted", response_model=List[schemas.PublicUser], tags=["Users"])
-def get_muted_friends(                                  
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view muted friends of another user")
-
-    muted_friends = crud.get_muted_friends(db, user_id)
-    return muted_friends    
+    return crud.public_users(db, user_id, crud.get_offline_friends(db, user_id))
 
 @router.get("/users/{user_id}/friends/online_count", tags=["Users"])
 def get_online_friends_count(               
@@ -786,55 +805,6 @@ def get_offline_friends_count(
     offline_count = crud.get_offline_friends_count(db, user_id)
     return {"offline_friends_count": offline_count}     
 
-@router.get("/users/{user_id}/friends/muted_count", tags=["Users"])
-def get_muted_friends_count(            
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view muted friends count of another user")
-
-    muted_count = crud.get_muted_friends_count(db, user_id)
-    return {"muted_friends_count": muted_count} 
-
-@router.get("/users/{user_id}/friends/last_seen_count", tags=["Users"])
-def get_friends_last_seen_count(                
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view last seen count of another user's friends")
-
-    last_seen_count = crud.get_friends_last_seen_count(db, user_id)
-    return {"friends_last_seen_count": last_seen_count} 
-
-@router.get("/users/{user_id}/friends/online_status", tags=["Users"])
-def get_friends_online_status(      
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view online status of another user's friends")
-
-    online_status = crud.get_friends_online_status(db, user_id)
-    return online_status    
-
-@router.get("/users/{user_id}/friends/offline_status", tags=["Users"])
-def get_friends_offline_status(             
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view offline status of another user's friends")
-
-    offline_status = crud.get_friends_offline_status(db, user_id)
-    return offline_status   
-
-
 @router.get("/users/{user_id}/friends/blocked", response_model=List[schemas.PublicUser], tags=["Users"])
 def get_blocked_friends(
     user_id: int,
@@ -844,34 +814,7 @@ def get_blocked_friends(
     if user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view blocked friends of another user")
 
-    blocked_friends = crud.get_blocked_friends(db, user_id)
-    return blocked_friends  
-
-@router.get("/users/{user_id}/friends/blocked_count", tags=["Users"])
-def get_blocked_friends_count(  
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view blocked friends count of another user")
-
-    blocked_count = crud.get_blocked_friends_count(db, user_id)
-    return {"blocked_friends_count": blocked_count} 
-
-@router.get("/users/{user_id}/friends/blocked_status", tags=["Users"])
-def get_blocked_friends_status( 
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    if user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view blocked status of another user's friends")
-
-    blocked_status = crud.get_blocked_friends_status(db, user_id)
-    return blocked_status   
-
-
+    return crud.public_users(db, user_id, crud.get_blocked_friends(db, user_id))
 
 # ── "Tell me when they're online" (one-shot watch) ───────────────────────────
 def _are_friends(db: Session, a: int, b: int) -> bool:

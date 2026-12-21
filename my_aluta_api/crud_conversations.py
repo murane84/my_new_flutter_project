@@ -488,6 +488,8 @@ def message_info(db: Session, conversation_id: int, message_id: int, sender_id: 
         )
         .all()
     )
+    import crud
+    hidden = crud.hidden_phones(db, sender_id)
     read: list[dict] = []
     delivered: list[dict] = []
     sent: list[dict] = []
@@ -512,7 +514,7 @@ def message_info(db: Session, conversation_id: int, message_id: int, sender_id: 
             "user_id": m.user_id,
             "username": (u.username if u else str(m.user_id)),
             "avatar_url": (u.avatar_url if u else None),
-            "phone": (u.phone if u else None),
+            "phone": (u.phone if u and u.id not in hidden else None),
         }
         lr = 0 if held else (m.last_read_message_id or 0)
         ld = 0 if held else (m.last_delivered_message_id or 0)

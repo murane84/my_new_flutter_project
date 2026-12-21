@@ -309,6 +309,10 @@ class Friend(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     friend_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # I added them by @username, without having their number: it stays hidden
+    # from me until they add me back, or it turns up in my phone book
+    # (crud.hidden_phones).
+    by_name = Column(Boolean, nullable=True)
 
     user = relationship("User", foreign_keys=[user_id], passive_deletes=True)
     friend = relationship("User", foreign_keys=[friend_id], passive_deletes=True)

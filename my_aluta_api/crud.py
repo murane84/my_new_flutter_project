@@ -302,6 +302,29 @@ def get_all_users(db: Session, current_user_id: int):
     return db.query(User).filter(User.id.in_(friend_ids)).all()
 
 
+def hidden_phones(db: Session, me: int) -> set:
+    """Whose number I may not see: people I added by @username who haven't
+    added me back. (Adding takes nobody's permission, so by itself it must not
+    show what the search hid.)"""
+    mine = {i for (i,) in db.query(Friend.friend_id).filter(
+        Friend.user_id == me, Friend.by_name.is_(True)).all()}
+    if not mine:
+        return mine
+    return mine - {i for (i,) in db.query(Friend.user_id).filter(
+        Friend.friend_id == me, Friend.user_id.in_(mine)).all()}
+
+
+def public_users(db: Session, me: int, users) -> list:
+    """[users] as I may see them."""
+    import schemas
+    hidden = hidden_phones(db, me)
+    out = [schemas.PublicUser.model_validate(u) for u in users]
+    for u in out:
+        if u.id in hidden:
+            u.phone = None
+    return out
+
+
 def get_friends(db: Session, user_id: int):
     return db.query(User).join(Friend, (Friend.user_id == User.id) | (Friend.friend_id == User.id)).filter(
         (Friend.user_id == user_id) | (Friend.friend_id == user_id)
@@ -453,6 +476,7 @@ def get_friends_with_unread_counts(db: Session, user_id: int):
 
     mine = _added_by(db, user_id)
     theirs = _added_me(db, user_id)
+    hidden = hidden_phones(db, user_id)
     for friend in friends:
         last_message = get_last_message_with_friend(db, user_id, friend.id)
         unread_count = get_unread_messages_count_with_friend(db, user_id, friend.id)
@@ -478,7 +502,7 @@ def get_friends_with_unread_counts(db: Session, user_id: int):
                 last_sender_id=last_message.sender_id if last_message else None,
                 last_message_delivered=last_message.delivered if last_message else None,
                 last_message_read=last_message.is_read if last_message else None,
-                phone=friend.phone,
+                phone=None if friend.id in hidden else friend.phone,
                 avatar_url=friend.avatar_url,
                 last_seen=(friend.last_seen.isoformat()
                            if mutual and friend.last_seen

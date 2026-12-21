@@ -53,7 +53,8 @@ def ack_dm_cached(
 # 🔒 General: User and friend helper routes
 @router.get("/users/all", response_model=List[schemas.PublicUser], operation_id="messages_get_all_users")
 def get_users(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return crud.get_all_users(db, current_user.id)
+    return crud.public_users(
+        db, current_user.id, crud.get_all_users(db, current_user.id))
 
 @router.get("/friends/unread_counts", response_model=List[schemas.FriendWithUnread], operation_id="messages_get_friends_unread_counts")
 def get_friends_with_unread_counts(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):

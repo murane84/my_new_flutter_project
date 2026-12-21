@@ -63,6 +63,7 @@ class _People:
             u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()
         } if ids else {}
         self.friends = crud._get_friend_ids(db, me)
+        self.hidden = crud.hidden_phones(db, me)
 
 
 def _conversation_out(db: Session, conv: Conversation, me: int,
@@ -86,7 +87,7 @@ def _conversation_out(db: Session, conv: Conversation, me: int,
                 user_id=u.id,
                 username=u.username,
                 avatar_url=u.avatar_url,
-                phone=u.phone,
+                phone=None if u.id in people.hidden else u.phone,
                 is_online=shown_online,
                 net_grade=(net_grades.grade_of(u.id)
                            if shown_online and u.id != me else None),
@@ -99,6 +100,8 @@ def _conversation_out(db: Session, conv: Conversation, me: int,
             my_role = m.role
         elif not conv.is_group:
             other_user = schemas.PublicUser.model_validate(u)
+            if u.id in people.hidden:
+                other_user.phone = None
     last = cc.last_message(db, conv.id, viewer=me)
     return schemas.ConversationOut(
         id=conv.id,

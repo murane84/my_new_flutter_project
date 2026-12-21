@@ -118,10 +118,15 @@ class MediaBackupState {
 
 /// One chat's media, as its message tells it.
 class _Item {
-  _Item(this.id, this.url, this.kind, this.name, this.mime, this.at);
+  _Item(this.id, this.url, this.kind, this.name, this.mime, this.at,
+      {required this.note});
   final String id, url, kind;
   final String? name, mime;
   final int at;
+
+  /// An ordinary voice note (not one sealed in a heart: that's fetched only
+  /// when its moment comes, by the person it's for).
+  final bool note;
 }
 
 /// What this phone knows of the kept files (a small file of its own: only the
@@ -212,6 +217,9 @@ class MediaBackup {
   bool _again = false;
   Timer? _timer;
 
+  /// Restores given up on for now because nothing came (this run of the app).
+  int _tries = 0;
+
   /// Moves on when what's running must stop.
   int _gen = 0;
 
@@ -287,7 +295,7 @@ class MediaBackup {
   /// My plan keeps every kind, and I turned it on: what's opened here should
   /// stay where the backup finds it.
   bool get keepsAll =>
-      here && _on && !_noKey && PlanLimits.instance.of('backup_all', 0) == 1;
+      here && _on && !_noKey && PlanLimits.instance.of('backup_all', 0) != 0;
 
   /// A plan started or ended: what waited for it can go now.
   void planChanged() {
@@ -654,7 +662,8 @@ class MediaBackup {
         final had = out[id];
         if (had != null && had.at >= at) continue;
         out[id] = _Item(id, url as String, kind, m['media_name'] as String?,
-            m['media_mime'] as String?, at);
+            m['media_mime'] as String?, at,
+            note: kind == 'voice' && m['message_type'] != 'heart');
       }
       await Future<void>.delayed(Duration.zero); // the screen comes first
     }
@@ -694,7 +703,7 @@ class MediaBackup {
         // waits until it's opened here (nobody's data is spent for them).
         final recent = DateTime.now().millisecondsSinceEpoch - it.at <
             _serverKeeps.inMilliseconds;
-        if (it.kind != 'voice' || !recent || !netOk) continue;
+        if (!it.note || !recent || !netOk) continue;
         final url = await _full(it.url);
         f = await MediaStore.instance.getFile(url, mediaAuthHeaders(url));
         if (f == null) continue;
@@ -720,7 +729,7 @@ class MediaBackup {
       state.value = state.value.copyWith(
           used: used,
           files: files,
-          working: 'Keeping ${n + 1} of ${todo.length}…');
+          working: sent == 0 ? 'Backing up…' : 'Backing up… $sent done');
       try {
         final r = await _sendOne(fid, it.kind, f, size, gen);
         if (r == 'full') {
@@ -811,13 +820,22 @@ class MediaBackup {
             (e.value.kind == 'voice' || e.value.kind == 'photo'))
           e.value
     ];
+    var back = 0, fails = 0;
     for (var n = 0; n < todo.length; n++) {
       _still(gen);
       if (await _local(todo[n]) != null) continue;
       if (!await _netOk()) throw const _Offline(); // goes on in an hour
-      state.value = state.value
-          .copyWith(working: 'Bringing back ${n + 1} of ${todo.length}…');
-      await MediaStore.instance.bringBack(await _full(todo[n].url));
+      state.value = state.value.copyWith(
+          working: back == 0 ? 'Bringing back…' : 'Bringing back… $back done');
+      if (await MediaStore.instance.bringBack(await _full(todo[n].url)) !=
+          null) {
+        back++;
+        fails = 0;
+      } else if (++fails >= 3 && _tries < 3) {
+        _tries++;
+        throw const _Offline(); // the server, not the files: in an hour
+      }
+      // (Still so the fourth time: those come, if they can, when opened.)
     }
   }
 

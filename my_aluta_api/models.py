@@ -1718,6 +1718,9 @@ class CloudBackup(Base):
     blob = Column(LargeBinary, nullable=False)
     size = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Which recovery key locked it: a scrambled mark the phone makes (it can't
+    # be turned back into the key). Null: from an app before marks.
+    kid = Column(String(16), nullable=True)
 
 
 class BackupFile(Base):

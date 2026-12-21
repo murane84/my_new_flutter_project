@@ -318,6 +318,7 @@ def ensure_media_schema():
         "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ",
         "ALTER TABLE media_assets ALTER COLUMN data DROP NOT NULL",
         "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS obj VARCHAR(80)",
+        "ALTER TABLE cloud_backups ADD COLUMN IF NOT EXISTS kid VARCHAR(16)",
         # QR device-linking: the desktop's platform/label carried on the pending
         # link (added here too in case login_links was created before these).
         "ALTER TABLE login_links ADD COLUMN IF NOT EXISTS device_label VARCHAR",

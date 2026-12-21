@@ -40,6 +40,25 @@ class MediaStore {
     }
   }
 
+  static int _news = 0;
+
+  /// Write [f] beside its place and move it in whole: nobody (a player, the
+  /// memory backup) ever finds half a file there, even if Ozily is closed in
+  /// the middle.
+  static Future<void> putWhole(
+      File f, Future<void> Function(File part) write) async {
+    final part = File('${f.path}.new${_news++}');
+    try {
+      await write(part);
+      await part.rename(f.path);
+    } catch (_) {
+      try {
+        if (await part.exists()) await part.delete();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
   Directory? _dir;
 
   Future<Directory?> _base() async {
@@ -146,7 +165,7 @@ class MediaStore {
           .fetch(url, f, headers: headers, notify: false));
       if (!res.ok || res.file == null) return await _fromSecondCopy(url, f);
       if (res.file!.path != f.path) {
-        await res.file!.copy(f.path);
+        await putWhole(f, (part) => res.file!.copy(part.path));
       }
       return (await f.exists() && await f.length() > 0) ? f : null;
     } catch (_) {}
@@ -267,7 +286,7 @@ class MediaStore {
     try {
       final f = await _fileFor(url);
       if (f == null) return;
-      await f.writeAsBytes(data, flush: true);
+      await putWhole(f, (part) => part.writeAsBytes(data, flush: true));
     } catch (_) {}
   }
 
@@ -281,7 +300,7 @@ class MediaStore {
       final f = await _fileFor(url);
       if (f == null || f.path == src.path) return;
       if (!await src.exists() || await src.length() == 0) return;
-      await src.copy(f.path);
+      await putWhole(f, (part) => src.copy(part.path));
     } catch (_) {}
   }
 

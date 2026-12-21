@@ -14,6 +14,7 @@ import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
 import 'account_vault.dart';
 import 'media_backup.dart';
+import 'media_backup_keys.dart';
 import 'space_copy_store.dart';
 import '../utils/quiet_save.dart';
 import 'chat_cache_store.dart';
@@ -36,12 +37,23 @@ class BackupTooLarge implements Exception {
       'make a backup file below instead';
 }
 
+/// The backup on the server was made with another recovery key (another
+/// phone's). Replacing it is the person's choice, never made by itself: that
+/// phone's key would then open nothing.
+class BackupTakenOver implements Exception {
+  const BackupTakenOver();
+}
+
 /// Lock a backup and pack it for sending, off the drawing thread (it can be
 /// several MB): its size, and the request's body.
-Future<(int, String)> _lockForSending((List<int>, List<int>) job) async {
-  final blob =
-      await LocalBackupService.instance.lockForCloud(job.$1, job.$2);
-  return (blob.length, jsonEncode({'blob': base64Encode(blob)}));
+Future<(int, String)> _lockForSending(
+    (List<int>, List<int>, String, bool) job) async {
+  final (plain, key, kid, replace) = job;
+  final blob = await LocalBackupService.instance.lockForCloud(plain, key);
+  return (
+    blob.length,
+    jsonEncode({'blob': base64Encode(blob), 'kid': kid, 'replace': replace})
+  );
 }
 
 /// Encrypted, device-held backup of the app's LOCAL data.
@@ -445,26 +457,67 @@ class LocalBackupService {
   static bool shrinks(int size, int had) =>
       had > 64 * 1024 && size < had ~/ 2;
 
+  /// The mark of a recovery key the server keeps with a backup (it can't be
+  /// turned back into the key).
+  static Future<String> keyMark(List<int> recovery) async =>
+      (await MediaBackupKeys.from(recovery)).tag;
+
+  /// Was the server's backup ([info]) locked with [key]? One from an app
+  /// before marks: the last one was this phone's own, or its key is tried on
+  /// it (once: the next backup carries the mark).
+  Future<bool> madeWith(Map<String, dynamic> info, List<int> key) async {
+    if (info['exists'] != true) return true;
+    final kid = info['kid'];
+    if (kid is String) return kid == await keyMark(key);
+    final at = timeOf(info), mine = await lastBackup();
+    if (at != null &&
+        mine != null &&
+        !at.isAfter(mine.add(const Duration(minutes: 10)))) {
+      return true;
+    }
+    final h = await _auth();
+    if (h == null) throw Exception('Not signed in');
+    final r = await http.get(
+        Uri.parse('${await AppConfig.baseUrl}/e2ee/backup'), headers: h);
+    if (r.statusCode == 404) return true;
+    if (r.statusCode != 200) throw Exception('Couldn’t reach the server');
+    try {
+      await openFromCloud(
+          base64Decode(
+              (jsonDecode(r.body) as Map<String, dynamic>)['blob'] as String),
+          key);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Back up to the server now with [recovery] (or the key this device
   /// keeps), and keep that key here for next time. Throws on failure.
   /// [auto]: made by itself — never in place of a much bigger one.
-  Future<void> cloudBackupNow({List<int>? recovery, bool auto = false}) async {
+  /// [replace]: the person said to put it in place of another phone's
+  /// (else [BackupTakenOver]); a new [recovery] key always does.
+  Future<void> cloudBackupNow(
+      {List<int>? recovery, bool auto = false, bool replace = false}) async {
     final key = recovery ?? await savedRecoveryKey();
     if (key == null) throw Exception('Set up server backup first');
     final h = await _auth();
     if (h == null) throw Exception('Not signed in');
     final prefs = await SharedPreferences.getInstance();
     final okAt = _okAtKey(prefs); // whose backup this is
+    final over = replace || recovery != null;
     var had = 0;
-    if (auto) {
+    if (!over) {
       // Asked first: offline, nothing is gathered and locked for nothing.
       final info = await cloudInfo();
       if (info == null) throw Exception('Couldn’t reach the server');
+      if (!await madeWith(info, key)) throw const BackupTakenOver();
       had = (info['size'] as num?)?.toInt() ?? 0;
     }
     // By itself, never in place of a backup that may hold more.
     if (!await _openKept() && auto) throw const BackupShrunk();
-    final (size, body) = await compute(_lockForSending, (await _payload(), key));
+    final (size, body) = await compute(
+        _lockForSending, (await _payload(), key, await keyMark(key), over));
     if (auto && shrinks(size, had)) throw const BackupShrunk();
     if (size > maxCloudBytes) throw const BackupTooLarge(); // not sent in vain
     final r = await http.put(
@@ -472,11 +525,12 @@ class LocalBackupService {
         headers: h,
         body: body);
     if (r.statusCode == 413) throw const BackupTooLarge();
+    if (r.statusCode == 409) throw const BackupTakenOver();
     if (r.statusCode != 200) throw Exception('Couldn’t reach the server');
     await _saveRecoveryKey(key);
     await prefs.setString(okAt, DateTime.now().toIso8601String());
-    // A new key: what the old one locked can't be opened with it.
-    if (recovery != null) await MediaBackup.instance.newKey();
+    // What another key locked can't be opened with this one.
+    if (over) await _tellMedia(MediaBackup.instance.newKey);
   }
 
   /// Restore from the server copy with [recovery]. Returns items restored.
@@ -491,7 +545,7 @@ class LocalBackupService {
         (jsonDecode(r.body) as Map<String, dynamic>)['blob'] as String);
     final n = await _apply(await openFromCloud(blob, recovery));
     await _saveRecoveryKey(recovery); // later backups from this device
-    await MediaBackup.instance.restored(); // voice notes, photos… follow
+    await _tellMedia(MediaBackup.instance.restored); // voice notes, photos…
     return n;
   }
 
@@ -507,7 +561,15 @@ class LocalBackupService {
     await forgetRecoveryKey();
     final p = await SharedPreferences.getInstance();
     await p.remove(_okAtKey(p));
-    await MediaBackup.instance.turnedOff();
+    await _tellMedia(MediaBackup.instance.turnedOff);
+  }
+
+  /// The chats' part is done by now: trouble with the media's (it tries again
+  /// by itself) must not be shown as if the backup or restore had failed.
+  static Future<void> _tellMedia(Future<void> Function() what) async {
+    try {
+      await what();
+    } catch (_) {}
   }
 
   Future<SecretKey> _deriveKey(String pass, List<int> salt) async {

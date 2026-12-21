@@ -104,7 +104,8 @@ class SongCache {
       if (bytes.isEmpty) return null;
       final f = await _fileFor(id, filename: filename, mime: mime);
       if (f == null) return null;
-      await f.writeAsBytes(bytes, flush: true);
+      await MediaStore.putWhole(
+          f, (part) => part.writeAsBytes(bytes, flush: true));
       if (sealedKey != null) {
         await MediaStore.instance.linkSealed(sealedKey, f.path);
       }
@@ -149,7 +150,9 @@ class SongCache {
       final res = await DownloadManager.instance.fetch(url, f,
           headers: headers, name: filename ?? 'Song');
       if (!res.ok || res.file == null) return await _secondCopy(url, f);
-      if (res.file!.path != f.path) await res.file!.copy(f.path);
+      if (res.file!.path != f.path) {
+        await MediaStore.putWhole(f, (part) => res.file!.copy(part.path));
+      }
       if (await f.exists() && await f.length() > 0) return f.path;
     } catch (_) {}
     return null;

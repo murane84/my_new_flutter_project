@@ -20,6 +20,15 @@ void main() {
     expect(LocalBackupService.parseRecoveryKey('abcd-1234'), isNull);
   });
 
+  // Kept on the server with each backup: must never change with an update.
+  test('a recovery key has one mark, that says nothing of it', () async {
+    final key = List<int>.generate(32, (i) => i);
+    final mark = await LocalBackupService.keyMark(key);
+    expect(mark, '636fc19708fe690c');
+    expect(await LocalBackupService.keyMark(svc.newRecoveryKey()),
+        isNot(mark));
+  });
+
   test('only the recovery key opens the server copy', () async {
     final key = svc.newRecoveryKey();
     final plain = utf8.encode('{"magic":"ALUTABAK1","data":{}}');

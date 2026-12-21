@@ -79,6 +79,9 @@ class _BackupScreenState extends State<BackupScreen> {
   Map<String, dynamic>? _cloud;
   bool _cloudKeyHere = false;
 
+  /// The server's backup was made with another recovery key (another phone).
+  bool _takenOver = false;
+
   @override
   void initState() {
     super.initState();
@@ -89,10 +92,15 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _loadCloud() async {
     final info = await LocalBackupService.instance.cloudInfo();
     final key = await LocalBackupService.instance.savedRecoveryKey();
+    final kid = info?['kid'];
+    final over = key != null &&
+        kid is String &&
+        kid != await LocalBackupService.keyMark(key);
     if (!mounted) return;
     setState(() {
       _cloud = info;
       _cloudKeyHere = key != null;
+      _takenOver = over;
     });
   }
 
@@ -185,18 +193,42 @@ class _BackupScreenState extends State<BackupScreen> {
     await _cloudBackup(recovery: key);
   }
 
-  Future<void> _cloudBackup({List<int>? recovery}) async {
+  Future<void> _cloudBackup({List<int>? recovery, bool replace = false}) async {
     setState(() => _busy = true);
+    var taken = false;
     try {
-      await LocalBackupService.instance.cloudBackupNow(recovery: recovery);
+      await LocalBackupService.instance
+          .cloudBackupNow(recovery: recovery, replace: replace);
       _toast('Backed up to the server — only your recovery key opens it',
           ToastType.success);
+    } on BackupTakenOver {
+      taken = true;
     } catch (e) {
       _toast(e.toString().replaceAll('Exception: ', ''), ToastType.error);
     } finally {
       if (mounted) setState(() => _busy = false);
       await _loadCloud();
     }
+    if (!taken || !mounted) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Replace the other phone’s backup?'),
+        content: const Text('The backup on the server was made with another '
+            'recovery key, probably by another phone you use. If you replace '
+            'it, that key stops working, and any voice notes, photos, videos, '
+            'songs and files kept with it are deleted.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Keep it')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Replace it')),
+        ],
+      ),
+    );
+    if (yes == true && mounted) await _cloudBackup(replace: true);
   }
 
   Future<void> _cloudRestore() async {
@@ -315,6 +347,18 @@ class _BackupScreenState extends State<BackupScreen> {
                     'same on a computer you link by QR.',
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
           ),
+          if (_takenOver) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Made by another phone, with another recovery key. This phone '
+              'isn’t backed up any more: “Back up now” would replace that '
+              'one.',
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.error),
+            ),
+          ],
           const SizedBox(height: 6),
           // Said plainly: a backup must never promise more than it holds.
           ValueListenableBuilder(

@@ -147,6 +147,10 @@ class AutoBackup {
       // The chats may still be coming back here (just signed in): look again
       // later. If it stays so, the backup reminder tells them.
       _later(const Duration(hours: 6));
+    } on BackupTakenOver {
+      // Another phone makes this account's backup now: this one keeps out of
+      // its way (Backup & restore says so).
+      _later(_every);
     } on BackupTooLarge {
       _later(_every); // trying every hour wouldn't make it smaller
     } catch (_) {

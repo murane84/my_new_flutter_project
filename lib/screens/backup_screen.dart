@@ -10,10 +10,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/auto_backup.dart';
+import '../services/backup_reminder.dart';
 import '../services/local_backup_service.dart';
 import '../utils/popup_shell.dart';
 import '../utils/toast_helper.dart';
 import '../utils/radii.dart';
+import '../widgets/backup_reminder_sheet.dart';
 
 /// Encrypted backup & restore of the device's local history — the safety net
 /// for the "server stores almost nothing" model, so a new device or a reinstall
@@ -33,6 +36,7 @@ class BackupScreen extends StatefulWidget {
       if (prefs.getBool(slot) == true) return;
       final info = await LocalBackupService.instance.cloudInfo();
       if (info?['exists'] != true) return;
+      if (!context.mounted) return; // not asked yet: next time
       await prefs.setBool(slot, true);
       if (!context.mounted) return;
       final go = await showDialog<bool>(
@@ -254,9 +258,19 @@ class _BackupScreenState extends State<BackupScreen> {
     if (yes != true) return;
     if (!mounted) return;
     setState(() => _busy = true);
-    await LocalBackupService.instance.cloudDelete();
-    if (mounted) setState(() => _busy = false);
-    await _loadCloud();
+    try {
+      await LocalBackupService.instance.cloudDelete();
+      // Their choice: no reminder for a good while.
+      await BackupReminder.later(const Duration(days: 30));
+      _toast('Backup turned off — the server copy is deleted',
+          ToastType.success);
+    } catch (_) {
+      _toast('Couldn’t reach the server — your backup is still there, '
+          'nothing was deleted', ToastType.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _loadCloud();
+    }
   }
 
   Widget _cloudSection(ColorScheme scheme) {
@@ -283,13 +297,23 @@ class _BackupScreenState extends State<BackupScreen> {
           Text(
             exists
                 ? 'Last backup: ${at == null ? '—' : '${at.toLocal()}'.substring(0, 16)}. '
+                    'Your phone updates it by itself, at most once a day '
+                    '(new chats wait for Wi-Fi). '
                     'Locked on this phone with your recovery key — the server '
                     'can’t open it. My Wallet Diary is kept the same on a '
                     'computer you link by QR, locked the same way.'
                 : 'Keep a copy on the server, locked on this phone with a '
                     'recovery key only you have. After a reinstall, the key '
-                    'brings everything back — and My Wallet Diary stays the '
+                    'brings your chats back — and My Wallet Diary stays the '
                     'same on a computer you link by QR.',
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 6),
+          // Said plainly: a backup must never promise more than it holds.
+          Text(
+            'In it: your messages (the newest 3,000 of each chat), the keys '
+            'to your photos, Our Space and My Wallet Diary. Not in it: voice '
+            'notes, videos, songs and files — save the ones you love.',
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 10),
@@ -323,6 +347,11 @@ class _BackupScreenState extends State<BackupScreen> {
                   ? 'Back up with a new recovery key'
                   : 'Turn on server backup'),
             ),
+            if (AutoBackup.here)
+              TextButton(
+                onPressed: _busy ? null : () => showBackupReminderSheet(context),
+                child: const Text('Remind me later'),
+              ),
           ],
           if (exists && _cloudKeyHere)
             OutlinedButton.icon(
@@ -383,18 +412,24 @@ class _BackupScreenState extends State<BackupScreen> {
         );
         if (kIsWeb) {
           _toast('Backup downloaded — keep it safe', ToastType.success);
+          await BackupReminder.fileMade();
         } else if (saved != null) {
           _toast('Backup saved', ToastType.success);
+          await BackupReminder.fileMade();
         }
       } else {
         // Mobile: write a temp file and open the native share sheet.
         final dir = await getTemporaryDirectory();
         final f = File('${dir.path}/$name');
         await f.writeAsString(content);
-        await SharePlus.instance.share(
+        final r = await SharePlus.instance.share(
           ShareParams(files: [XFile(f.path)], subject: 'Ozily backup'),
         );
-        _toast('Backup ready — save it somewhere safe', ToastType.success);
+        // Closed without choosing a place: there's no backup.
+        if (r.status != ShareResultStatus.dismissed) {
+          await BackupReminder.fileMade();
+          _toast('Backup ready — save it somewhere safe', ToastType.success);
+        }
       }
     } catch (_) {
       _toast('Could not create the backup', ToastType.error);
@@ -456,7 +491,8 @@ class _BackupScreenState extends State<BackupScreen> {
               Text(
                 'Your chats and Our Space live on THIS device. Make an '
                 'encrypted backup to carry them to a new phone or recover after '
-                'a reinstall — the server never keeps them for you. It also '
+                'a reinstall. Nothing leaves this phone unless you say so: '
+                'phone makers’ and Google’s own backups don’t get a copy. It also '
                 'carries the keys to your 🔒 encrypted chats, so restoring '
                 'opens them again.',
                 style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),

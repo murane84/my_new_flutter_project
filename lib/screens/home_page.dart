@@ -184,6 +184,9 @@ import '../state/unread_state.dart';
 import '../state/presence_state.dart';
 import '../widgets/genie_menu.dart';
 import '../widgets/moment_card.dart';
+import '../widgets/backup_reminder_sheet.dart';
+import '../services/backup_reminder.dart';
+import '../services/local_backup_service.dart';
 import '../services/aluta_mood.dart';
 import '../services/song_insights.dart';
 import '../widgets/glow_feed.dart';
@@ -1374,6 +1377,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
     SealHandover.instance.arrived.addListener(_onSealHandover);
     // What this install runs on (admin panel's device split). Once per run.
     AfterStart.add(DeviceReport.send);
+    AfterStart.add(_maybeRemindBackup);
     // Pick up any file downloads left unfinished (app killed / slept).
     AfterStart.add(DownloadManager.instance.init);
     // Android outside the Play Store: is a newer Aluta published? (quietly,
@@ -1725,6 +1729,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
             Future.delayed(const Duration(milliseconds: 2600),
                 () => _maybeAwaySummary());
           }
+          Future.delayed(const Duration(seconds: 8), _maybeRemindBackup);
         });
       }
       // Coming back from idle/background — re-check the server and go online.
@@ -2400,6 +2405,54 @@ class HomePageState extends rp.ConsumerState<HomePage>
       ],
     );
     return true;
+  }
+
+  /// No backup (or one that stopped working) → a card says so, at the moment
+  /// the person chose. Never over another card, a call to listen, the tour.
+  Future<void> _maybeRemindBackup() async {
+    bool busy() =>
+        !_appForeground ||
+        _momentCooling ||
+        WelcomeTour.showing ||
+        ref.read(liveSessionProvider).active;
+    if (!mounted || busy()) return;
+    final nudge = await BackupReminder.due();
+    if (nudge == null) return;
+    final before = nudge == BackupNudge.off &&
+        (await LocalBackupService.instance.cloudInfo())?['exists'] == true;
+    if (!mounted || busy()) return;
+    _lastMomentAt = DateTime.now();
+    // Whatever they do with it, not again before this (a choice in the sheet
+    // replaces it).
+    unawaited(BackupReminder.later(BackupReminder.ifIgnored));
+    final stale = nudge == BackupNudge.stale;
+    showMomentCard(
+      context,
+      leading: Icons.lock_rounded,
+      title: stale
+          ? 'Your backup hasn’t been updated for a while'
+          : before
+              ? 'This phone isn’t backed up'
+              : 'Your chats live only on this phone',
+      subtitle: stale
+          ? 'New chats since then are only on this phone. Back up now to keep '
+              'them safe.'
+          : before
+              ? 'You have a backup from before: bring it back, or start a new '
+                  'one from this phone.'
+              : 'If it’s lost, they’re lost. Turn on Ozily’s backup — locked '
+                  'with a key only you have.',
+      hold: const Duration(seconds: 14),
+      actions: [
+        MomentAction(Icons.cloud_upload_rounded,
+            stale || before ? 'Open backup' : 'Turn on', () {
+          if (mounted) showAppPopup<void>(context, const BackupScreen());
+        }, primary: true),
+        MomentAction(Icons.schedule_rounded, 'Remind me later', () {
+          if (mounted) showBackupReminderSheet(context);
+        }),
+      ],
+    );
   }
 
   /// 6) Sunday evening: your week in music, shareable with your partner.

@@ -35,6 +35,9 @@ class ChatCacheStore {
 
   static const prefix = 'chat_cache_';
 
+  /// Told after a chat's changes are safely on disk (the automatic backup).
+  static void Function()? onSaved;
+
   /// How many of a chat's newest messages the preview index keeps.
   static const _tailSize = 40;
 
@@ -360,6 +363,7 @@ class ChatCacheStore {
         _sig[key] = r.sigs;
         _stamp[key] = stamp;
         _logLines[key] = 0;
+        onSaved?.call();
       } else {
         final text = list.length > 200
             ? await compute(jsonEncode, list)
@@ -422,6 +426,7 @@ class ChatCacheStore {
       sigs.remove(id);
     }
     _logLines[key] = (_logLines[key] ?? 0) + lines.length;
+    onSaved?.call();
     return true;
   }
 

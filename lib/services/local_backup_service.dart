@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../e2ee/seal_directory.dart';
@@ -17,6 +18,29 @@ import 'chat_cache_store.dart';
 import 'package:pochi/pochi.dart' as pochi;
 import 'wallet_vault.dart';
 import '../e2ee/seal_ingress.dart';
+
+/// An automatic backup that would replace a much bigger one: this phone
+/// probably doesn't have everything (just signed in, chats cleared). Only
+/// "Back up now", by hand, may do that.
+class BackupShrunk implements Exception {
+  const BackupShrunk();
+}
+
+/// More than the server keeps for one person.
+class BackupTooLarge implements Exception {
+  const BackupTooLarge();
+  @override
+  String toString() => 'Your backup is too big for the server (max 25 MB) — '
+      'make a backup file below instead';
+}
+
+/// Lock a backup and pack it for sending, off the drawing thread (it can be
+/// several MB): its size, and the request's body.
+Future<(int, String)> _lockForSending((List<int>, List<int>) job) async {
+  final blob =
+      await LocalBackupService.instance.lockForCloud(job.$1, job.$2);
+  return (blob.length, jsonEncode({'blob': base64Encode(blob)}));
+}
 
 /// Encrypted, device-held backup of the app's LOCAL data.
 ///
@@ -382,21 +406,54 @@ class LocalBackupService {
     }
   }
 
+  /// When the server copy was made, from [cloudInfo].
+  static DateTime? timeOf(Map<String, dynamic>? info) =>
+      DateTime.tryParse('${info?['updated_at'] ?? ''}')?.toLocal();
+
+  static String _okAtKey(SharedPreferences p) =>
+      'aluta_backup_ok_at_${p.getString('my_user_id') ?? 'x'}';
+
+  /// When this phone last put a backup on the server (null: not known here).
+  Future<DateTime?> lastBackup() async {
+    final p = await SharedPreferences.getInstance();
+    return DateTime.tryParse(p.getString(_okAtKey(p)) ?? '');
+  }
+
+  /// The most the server keeps (MAX_BYTES in e2ee_backup.py).
+  static const int maxCloudBytes = 25 * 1024 * 1024;
+
+  /// Would a backup of [size] throw away most of one of [had] bytes?
+  static bool shrinks(int size, int had) =>
+      had > 64 * 1024 && size < had ~/ 2;
+
   /// Back up to the server now with [recovery] (or the key this device
   /// keeps), and keep that key here for next time. Throws on failure.
-  Future<void> cloudBackupNow({List<int>? recovery}) async {
+  /// [auto]: made by itself — never in place of a much bigger one.
+  Future<void> cloudBackupNow({List<int>? recovery, bool auto = false}) async {
     final key = recovery ?? await savedRecoveryKey();
     if (key == null) throw Exception('Set up server backup first');
     final h = await _auth();
     if (h == null) throw Exception('Not signed in');
-    final blob = await lockForCloud(await _payload(), key);
+    final prefs = await SharedPreferences.getInstance();
+    final okAt = _okAtKey(prefs); // whose backup this is
+    var had = 0;
+    if (auto) {
+      // Asked first: offline, nothing is gathered and locked for nothing.
+      final info = await cloudInfo();
+      if (info == null) throw Exception('Couldn’t reach the server');
+      had = (info['size'] as num?)?.toInt() ?? 0;
+    }
+    final (size, body) = await compute(_lockForSending, (await _payload(), key));
+    if (auto && shrinks(size, had)) throw const BackupShrunk();
+    if (size > maxCloudBytes) throw const BackupTooLarge(); // not sent in vain
     final r = await http.put(
         Uri.parse('${await AppConfig.baseUrl}/e2ee/backup'),
         headers: h,
-        body: jsonEncode({'blob': base64Encode(blob)}));
-    if (r.statusCode == 413) throw Exception('Backup too large');
+        body: body);
+    if (r.statusCode == 413) throw const BackupTooLarge();
     if (r.statusCode != 200) throw Exception('Couldn’t reach the server');
     await _saveRecoveryKey(key);
+    await prefs.setString(okAt, DateTime.now().toIso8601String());
   }
 
   /// Restore from the server copy with [recovery]. Returns items restored.
@@ -414,13 +471,18 @@ class LocalBackupService {
     return n;
   }
 
-  /// Remove the server copy and this device's recovery key.
+  /// Remove the server copy and this device's recovery key. Throws when the
+  /// server didn't delete it: nothing is said to be gone that isn't.
   Future<void> cloudDelete() async {
     final h = await _auth();
-    if (h == null) return;
-    await http.delete(Uri.parse('${await AppConfig.baseUrl}/e2ee/backup'),
+    if (h == null) throw Exception('Not signed in');
+    final r = await http.delete(
+        Uri.parse('${await AppConfig.baseUrl}/e2ee/backup'),
         headers: h);
+    if (r.statusCode != 200) throw Exception('Couldn’t reach the server');
     await forgetRecoveryKey();
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_okAtKey(p));
   }
 
   Future<SecretKey> _deriveKey(String pass, List<int> salt) async {

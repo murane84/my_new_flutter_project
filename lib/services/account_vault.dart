@@ -51,6 +51,12 @@ class AccountVault {
           final v = prefs.getString(k);
           if (v != null) keep[k] = v;
         }
+        // Backup reminders: "Don't remind me" / the day they picked stays.
+        if (k.startsWith('aluta_backup_') &&
+            (lockMine || !k.endsWith('_${uid ?? -1}'))) {
+          final v = prefs.get(k);
+          if (v is String) keep[k] = v;
+        }
       }
       if (!lockMine || uid == null) return keep;
       final key = await _key(uid);

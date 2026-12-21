@@ -89,6 +89,9 @@
 
     <application
         android:label="Ozily"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/aluta_data_rules"
+        tools:replace="android:allowBackup,android:dataExtractionRules"
         android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"

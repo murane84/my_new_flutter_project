@@ -821,7 +821,8 @@ plain text until they update). Photos, videos, voice notes, files of any size an
 songs (with their titles) are locked on your phone before they're sent, with their
 captions and names — and so is anything inside a secret heart. A backup you keep on our server (optional) is locked on your phone with a
 recovery key only you hold — we can't open it; once on, your phone updates it by
-itself after your Wallet Diary changes, at most once a day, and your Wallet Diary
+itself after your chats or Wallet Diary change, at most once a day. On Android,
+Google's own phone backup doesn't get a copy of Ozily's data. Your Wallet Diary
 is kept the same on your devices the same locked way. Group chats are sealed with a key
 only the members' devices
 hold (someone who joins later can't read what came before, unless the admins let

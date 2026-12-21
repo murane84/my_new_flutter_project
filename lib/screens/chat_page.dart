@@ -76,6 +76,7 @@ import '../widgets/calm_gif.dart';
 import '../utils/chat_background.dart';
 import '../utils/bubble_theme.dart';
 import '../utils/romantic_pattern.dart';
+import '../services/media_backup.dart';
 import '../services/media_store.dart';
 import 'package:coin_core/coin_core.dart' show ParsedMessage;
 

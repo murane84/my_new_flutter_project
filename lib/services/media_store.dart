@@ -222,7 +222,9 @@ class MediaStore {
     }
     try {
       final r = await http.get(Uri.parse(SealMedia.bare(url)), headers: headers);
-      if (r.statusCode != 200 || r.bodyBytes.isEmpty) return null;
+      if (r.statusCode != 200 || r.bodyBytes.isEmpty) {
+        return key == null ? await (await bringBack(url))?.readAsBytes() : null;
+      }
       if (key == null) return r.bodyBytes;
       final open = await SealMedia.openInBackground(r.bodyBytes, key);
       if (kIsWeb) {

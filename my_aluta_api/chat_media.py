@@ -10,15 +10,17 @@ A row that lets go of its file (purged, deleted with its message or account)
 only clears `obj`; the hourly sweep deletes what no row points to any more.
 """
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import text
 
 import bucket_store
-from models import MediaAsset
+from models import BucketOwner, MediaAsset
 
 PREFIX = "c/"
+OWNER = "owner"  # the bucket's copy of the mark (models.BucketOwner)
 # Small ones (voice notes, profile pictures) stay: quicker from the database.
 MIN_BYTES = 256 * 1024
 # How much one hourly pass moves out of the database.
@@ -111,10 +113,36 @@ def _move(db) -> int:
     return moved
 
 
+def _ours(db, names: list) -> bool:
+    """Is this bucket this database's? Anyone else pointing at it (a laptop with
+    the same variables) would see every file as pointed to by no row."""
+    row = db.get(BucketOwner, 1)
+    if row is None:
+        row = BucketOwner(id=1, token=uuid.uuid4().hex)
+        db.add(row)
+        db.commit()
+    token = row.token
+    db.commit()
+    if bucket_store.size_of(OWNER) is not None:
+        return b"".join(bucket_store.read(OWNER, 0, 63)).decode() == token
+    # Not marked yet: mine if it's empty, or holds something of mine.
+    mine = not names or db.query(MediaAsset.id).filter(
+        MediaAsset.obj.in_(names[:500])).first() is not None
+    db.commit()
+    if mine:
+        bucket_store.put(OWNER, token.encode(), len(token))
+    return mine
+
+
 def _sweep(db) -> int:
     """Delete the bucket's copies no row points to any more."""
     before = datetime.now(timezone.utc) - SWEEP_AGE
-    old = [k for k, at in bucket_store.listing(PREFIX) if at < before]
+    every = list(bucket_store.listing(PREFIX))
+    if not _ours(db, [k for k, _ in every]):
+        print("⚠️ chat media: this bucket belongs to another database — "
+              "nothing tidied")
+        return 0
+    old = [k for k, at in every if at < before]
     gone = 0
     for i in range(0, len(old), 500):
         part = old[i:i + 500]

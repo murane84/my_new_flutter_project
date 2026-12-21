@@ -1738,6 +1738,15 @@ class BackupFile(Base):
     stored_at = Column(DateTime(timezone=True), nullable=True)  # null: on its way
 
 
+class BucketOwner(Base):
+    """One row: this database's own mark, also kept in the bucket — so a copy of
+    the database (a test server, a laptop) never tidies the real one's files."""
+    __tablename__ = "bucket_owner"
+
+    id = Column(Integer, primary_key=True)
+    token = Column(String(40), nullable=False)
+
+
 class BucketTrash(Base):
     """Bucket objects to delete (the hourly sweep). Kept apart from people, so
     an account that's gone leaves no file behind."""

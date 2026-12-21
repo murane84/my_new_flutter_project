@@ -949,12 +949,18 @@ Ozilane's own links). When a new version is released, the app tells you and
 reminds you every few hours until you update. Older versions may lose features
 or stop working as the Service changes, so please keep Ozily up to date.
 
-11. Governing law
+11. Plans and payments
+Every part of Ozily has a free amount; paid plans give you more. We show the price
+and what a plan gives before you pay. A plan lasts for the time you paid for and
+isn't renewed by itself. When it ends, nothing you kept is deleted for it; new
+things may have to wait until you free up space or start a plan again.
+
+12. Governing law
 These Terms are governed by the laws of the United Republic of Tanzania, and
 disputes are subject to the courts of Tanzania, unless a mandatory local law that
 applies to you provides otherwise.
 
-12. Changes and contact
+13. Changes and contact
 We may update these Terms; when we do we will change the date shown above, and
 continued use means you accept the updated Terms. Questions about these Terms:
 Help & feedback in the app ("Get help"), or email support@ozilane.com.

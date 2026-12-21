@@ -39,6 +39,7 @@ KINDS = ("voice", "photo", "video", "song", "file")
 FREE_KINDS = ("voice",)
 MB = 1024 * 1024
 MAX_FILE = (billing.HARD_FILE_MB + 2) * MB  # + the lock's own bytes
+MAX_FILES = 50_000  # per person: space alone wouldn't stop endless tiny ones
 _FID = re.compile(r"[0-9a-f]{32,64}")
 # An upload that never finished: its place is given back after this (longer
 # than its address works, so nothing can still land there).
@@ -176,6 +177,9 @@ def start(body: StartIn, db: Session = Depends(get_db),
             return {"why": "plan"}
         cap = _limit_bytes(db, me)
         if cap >= 0 and used_bytes(db, me.id) + body.size > cap:
+            return {"why": "full"}
+        if (db.query(BackupFile.id).filter(BackupFile.user_id == me.id)
+                .count() >= MAX_FILES):
             return {"why": "full"}
         r = BackupFile(user_id=me.id, fid=body.fid, kind=body.kind,
                        size=body.size, obj=f"m/{uuid.uuid4().hex}")

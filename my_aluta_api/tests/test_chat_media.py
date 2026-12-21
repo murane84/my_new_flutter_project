@@ -22,7 +22,7 @@ import billing  # noqa: E402
 import bucket_store  # noqa: E402
 import chat_media  # noqa: E402
 import database  # noqa: E402
-from models import Base, MediaAsset, User  # noqa: E402
+from models import Base, BucketOwner, MediaAsset, User  # noqa: E402
 from routers import attachments  # noqa: E402
 
 BIG = os.urandom(700_000)
@@ -55,7 +55,8 @@ def world(monkeypatch):
     monkeypatch.setattr(bucket_store, "size_of", lambda k: len(has[k]) if k in has else None)
     monkeypatch.setattr(bucket_store, "delete", lambda k: has.pop(k, None))
     monkeypatch.setattr(bucket_store, "listing",
-                        lambda p: [(k, HERE - timedelta(days=1)) for k in list(has)])
+                        lambda p: [(k, HERE - timedelta(days=1))
+                                   for k in list(has) if k.startswith(p)])
     monkeypatch.setattr(database, "SessionLocal", make)
     monkeypatch.setattr(billing, "_seeded", False)
     monkeypatch.setenv("CHAT_MEDIA_BUCKET", "1")
@@ -141,11 +142,27 @@ def test_old_ones_move_and_let_go_ones_leave(world, monkeypatch):
     monkeypatch.setenv("CHAT_MEDIA_BUCKET", "1")
     chat_media.housekeeping_once()
     a = db.query(MediaAsset).one()
-    assert a.data is None and a.obj and len(has) == 1
+    assert a.data is None and a.obj and a.obj in has
     assert c.get(url).content == BIG
     db.query(MediaAsset).update({"ephemeral": True, "created_at": HERE - timedelta(days=9)})
     db.commit()
     attachments.media_housekeeping_once()
     assert c.get(url).status_code == 410
     chat_media.housekeeping_once()
-    assert not has
+    assert list(has) == [chat_media.OWNER]
+
+
+def test_another_database_never_tidies_this_bucket(world):
+    c, db, has, _ = world
+    send(c)
+    chat_media.housekeeping_once()  # marked as this database's
+    n = len(has)
+    db.query(MediaAsset).delete()
+    db.query(BucketOwner).update({"token": "someone else"})
+    db.commit()
+    chat_media.housekeeping_once()
+    assert len(has) == n
+    # …nor claims one that's full of files it doesn't know.
+    has.pop(chat_media.OWNER)
+    chat_media.housekeeping_once()
+    assert len(has) == n - 1

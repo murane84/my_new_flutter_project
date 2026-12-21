@@ -156,8 +156,9 @@ POLICY_SUMMARY = {
         "And where it's available you can choose to back up your chats' voice "
         "notes, photos, videos, songs and files too: each is locked on your "
         "phone with your recovery key first, so our server sees its kind and "
-        "size, never what's in it. It's off until you turn it on. Please "
-        "review and accept to continue."
+        "size, never what's in it. It's off until you turn it on. The Terms "
+        "now say how paid plans work: they're never renewed by themselves, and "
+        "nothing you kept is deleted when one ends. Please review and accept to continue."
     ),
 }
 

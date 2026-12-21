@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/media_backup.dart';
 import '../services/media_store.dart';
 import '../services/chat_cache_store.dart';
 import '../services/notif_service.dart' show cancelAllAlutaNotifications;
@@ -700,6 +701,7 @@ class SealIngress {
     await SealMessenger.instance.wipe();
     await SealSpace.instance.wipe();
     await SealDirectory.instance.signOut();
+    await MediaBackup.instance.signedOut(); // its keys, held in memory
     await MediaStore.instance.wipeSealed(); // opened photos / files too
     SealPolls.forget(); // opened poll words and reactions held in memory
     SealReacts.forget();

@@ -173,7 +173,7 @@ def media_housekeeping_once() -> None:
         n = purge_expired_ephemeral(db)
         live = db.execute(
             text("SELECT COALESCE(SUM(size), 0) FROM media_assets "
-                 "WHERE data IS NOT NULL OR obj IS NOT NULL")
+                 "WHERE data IS NOT NULL")  # (the bucket has room)
         ).scalar() or 0
         if n:
             print(f"🧹 media housekeeping: cleared {n} expired file(s)")

@@ -151,8 +151,11 @@ class _MediaBackupCardState extends State<MediaBackupCard> {
           const SizedBox(height: 4),
           Text(
             !MediaBackup.here
-                ? 'Your phone keeps these on the server. Here, one that Ozily’s '
-                    'server already let go of opens from there.'
+                ? (s.files > 0
+                    ? 'Your phone keeps these on the server. Here, one that '
+                        'Ozily’s server already let go of opens from there.'
+                    : 'Turn this on in Ozily on your phone: it keeps them on '
+                        'the server, locked with your recovery key.')
                 : s.on
                     ? 'What’s in your chats is kept on the server, locked on this '
                         'phone with your recovery key. A video, song or file is '

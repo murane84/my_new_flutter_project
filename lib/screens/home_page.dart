@@ -7828,6 +7828,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
 
   void _onPlanChanged() {
     _loadPlan();
+    MediaBackup.instance.planChanged(); // photos, videos… waiting for it
     _loadSpaces();
   }
 

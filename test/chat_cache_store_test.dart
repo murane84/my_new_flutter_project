@@ -24,6 +24,35 @@ void main() {
     expect(out.firstWhere((x) => x['id'] == 3)['content'], 'edited here');
   });
 
+  // A new phone, its chats opened before the backup was restored.
+  test('what the server emptied comes back from the backup', () {
+    Map<String, dynamic> one(Map<String, dynamic> here, Map<String, dynamic> kept) =>
+        ((jsonDecode(ChatCacheStore.mergeRaw(
+                    jsonEncode([{...m(1, '2026-12-13T10:01:00'), ...here}]),
+                    jsonEncode([{...m(1, '2026-12-13T10:01:00'), ...kept}])))
+                as List)
+            .single as Map)
+            .cast<String, dynamic>();
+    const voice = {
+      'message_type': 'audio',
+      'media_url': '/attachments/v#ask=k',
+      'media_duration': 4000,
+    };
+    final v = one(
+        {'message_type': 'audio', 'purged': true, 'is_read': true}, voice);
+    expect(v['media_url'], '/attachments/v#ask=k');
+    expect(v['media_duration'], 4000);
+    expect([v['purged'], v['is_read']], [true, true]);
+    // Sent before this phone was set up: locked here, readable in the backup.
+    expect(
+        one({'content': '🔒', 'seal_state': 'locked'}, {'content': 'habari'}),
+        containsPair('content', 'habari'));
+    // Deleted here stays deleted; whole here stays as it is.
+    expect(one({'is_deleted': true, 'purged': true}, voice)['media_url'],
+        isNull);
+    expect(one({'content': 'edited'}, {'content': 'old'})['content'], 'edited');
+  });
+
   test('a broken copy never replaces a working one', () {
     final here = jsonEncode([m(1, '2026-12-13T10:01:00')]);
     expect(ChatCacheStore.mergeRaw(here, 'not json'), here);

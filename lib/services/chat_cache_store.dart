@@ -534,15 +534,44 @@ class ChatCacheStore {
     }
   }
 
+  /// [mine], unless it's only the shell of a message and [theirs] is whole:
+  /// the server empties a delivered voice note / video, and a phone set up
+  /// later can't open what was sent before it. Opening a chat there BEFORE
+  /// restoring must not cost what the backup holds.
+  static Map<String, dynamic> _fuller(
+      Map<String, dynamic> mine, Map<String, dynamic> theirs) {
+    bool has(Map<String, dynamic> m, String k) => '${m[k] ?? ''}'.isNotEmpty;
+    if (mine['is_deleted'] == true || theirs['is_deleted'] == true) return mine;
+    final emptied = mine['purged'] == true &&
+        !has(mine, 'media_url') &&
+        (has(theirs, 'media_url') ||
+            (!has(mine, 'content') && has(theirs, 'content')));
+    final locked = mine['seal_state'] != null &&
+        theirs['seal_state'] == null &&
+        (has(theirs, 'content') || has(theirs, 'media_url'));
+    if (!emptied && !locked) return mine;
+    return {
+      ...mine,
+      for (final k in const [
+        'message_type', 'media_url', 'media_name', 'media_mime', 'media_size',
+        'media_duration', 'seal_state' //
+      ])
+        k: theirs[k],
+      if (has(theirs, 'content')) 'content': theirs['content'],
+    };
+  }
+
   /// Two copies of a chat as text → one, every message once (the first
-  /// copy wins where both have it), newest first.
+  /// copy wins where both have it whole), newest first.
   static String mergeRaw(String here, String other) {
     try {
       final mine = _decodeList(here);
       final theirs = _decodeList(other);
       final ids = {for (final m in mine) '${m['id']}'};
+      final others = {for (final m in theirs) '${m['id']}': m};
       final all = [
-        ...mine,
+        for (final m in mine)
+          others['${m['id']}'] == null ? m : _fuller(m, others['${m['id']}']!),
         for (final m in theirs)
           if (!ids.contains('${m['id']}')) m
       ];

@@ -23,6 +23,7 @@ import 'group_call_service.dart';
 import 'local_backup_service.dart';
 import 'media_backup_keys.dart';
 import 'media_store.dart';
+import 'plan_limits.dart';
 
 export 'media_backup_keys.dart' show bytesText;
 
@@ -215,7 +216,13 @@ class MediaBackup {
   int _gen = 0;
 
   String? _uid;
+
+  /// This person's keys; [_noKey]: asked, and there's no recovery key here.
+  /// (Remembered: every photo that can't load comes by, and reading the
+  /// phone's secure storage each time would be slow. Whatever changes the key
+  /// says so: [newKey], [restored], [turnedOff], [signedOut].)
   MediaBackupKeys? _keys;
+  bool _noKey = false;
   _Index? _index;
   final Map<String, String> _fids = {};
 
@@ -241,7 +248,7 @@ class MediaBackup {
   /// A chat changed (AutoBackup tells): look again in a while.
   void soon() {
     if (!here || _timer?.isActive == true || _busy) return;
-    if (!_on) return;
+    if (!_on || _noKey) return;
     final last = _index?.looked;
     var wait = const Duration(minutes: 10);
     if (last != null) {
@@ -258,6 +265,16 @@ class MediaBackup {
 
   bool get _on => prefsNow?.getString(_onKey(_me())) == '1';
 
+  /// My plan keeps every kind, and I turned it on: what's opened here should
+  /// stay where the backup finds it.
+  bool get keepsAll =>
+      here && _on && !_noKey && PlanLimits.instance.of('backup_all', 0) == 1;
+
+  /// A plan started or ended: what waited for it can go now.
+  void planChanged() {
+    if (here && _on && !_noKey) unawaited(run());
+  }
+
   /// Send on mobile data too (their choice; off to begin with).
   bool get onMobileData => prefsNow?.getString(_dataKey(_me())) == '1';
 
@@ -270,7 +287,8 @@ class MediaBackup {
   /// Turn it on, or stop sending. What's kept stays until they delete it.
   Future<void> setOn(bool v) async {
     final p = await SharedPreferences.getInstance();
-    v ? await p.setString(_onKey(_me()), '1') : await p.remove(_onKey(_me()));
+    // ('0', not nothing: a choice made here, which a restore respects.)
+    await p.setString(_onKey(_me()), v ? '1' : '0');
     if (!v) _gen++;
     state.value = state.value.copyWith(on: v, idle: !v);
     if (v) unawaited(run());
@@ -302,9 +320,11 @@ class MediaBackup {
         _index!.restoring = false;
         await _save();
       } else if (here) {
-        // It was on before: it stays on.
+        // It was on before: it stays on (unless they turned it off here).
         final p = await SharedPreferences.getInstance();
-        await p.setString(_onKey(_me()), '1');
+        if (p.getString(_onKey(_me())) == null) {
+          await p.setString(_onKey(_me()), '1');
+        }
       }
     } catch (_) {/* asked again when it runs */}
     unawaited(run());
@@ -319,16 +339,26 @@ class MediaBackup {
     state.value = const MediaBackupState();
   }
 
+  /// Signing out (the recovery key leaves this phone too).
+  Future<void> signedOut() async {
+    if (kIsWeb) return;
+    await _forgetHere();
+    state.value = const MediaBackupState();
+  }
+
   /// Stop what's running and forget the keys and the list held here.
   Future<void> _forgetHere() async {
+    final uid = _uid ?? _me();
     _gen++;
     _timer?.cancel();
     _keys = null;
+    _noKey = false;
     _index = null;
     _uid = null;
     _fids.clear();
+    _firstList = null;
     try {
-      final f = await _file(_me());
+      final f = await _file(uid);
       if (await f.exists()) await f.delete();
     } catch (_) {}
   }
@@ -339,19 +369,28 @@ class MediaBackup {
   Future<bool> _ready() async {
     final uid = _me();
     if (_uid != uid) {
+      if (_uid != null) state.value = const MediaBackupState(); // not theirs
       _uid = uid;
       _keys = null;
+      _noKey = false;
       _index = null;
       _fids.clear();
     }
-    // (Asked each time: signing out takes the recovery key away.)
-    final recovery = await LocalBackupService.instance.savedRecoveryKey();
-    if (recovery == null || uid == 'x') {
-      _keys = null;
-      _index = null;
-      return false;
+    if (_noKey || uid == 'x') return false;
+    var k = _keys;
+    if (k == null) {
+      final gen = _gen;
+      final recovery = await LocalBackupService.instance.savedRecoveryKey();
+      if (gen != _gen || _uid != uid) return false; // changed meanwhile
+      if (recovery == null) {
+        _noKey = true;
+        return false;
+      }
+      k = await MediaBackupKeys.from(recovery);
+      if (gen != _gen || _uid != uid) return false;
+      _keys = k;
     }
-    final k = _keys ??= await MediaBackupKeys.from(recovery);
+    final keys = k;
     if (_index == null) {
       var read = _Index();
       try {
@@ -359,8 +398,8 @@ class MediaBackup {
         if (await f.exists()) {
           read = _Index.from(
               jsonDecode(await f.readAsString()) as Map<String, dynamic>);
-          read.have.removeWhere((fid, _) => !k.owns(fid));
-          read.drop.removeWhere((fid) => !k.owns(fid));
+          read.have.removeWhere((fid, _) => !keys.owns(fid));
+          read.drop.removeWhere((fid) => !keys.owns(fid));
         }
       } catch (_) {}
       _index ??= read;
@@ -857,8 +896,14 @@ class MediaBackup {
   /// By hand: stop, and delete every kept voice note, photo, video, song and
   /// file. The chats' own backup stays. Throws when nothing was deleted.
   Future<void> deleteAll() async {
+    final was = _on;
     await setOn(false);
-    await _ask('DELETE', '');
+    try {
+      await _ask('DELETE', '');
+    } catch (_) {
+      if (was) await setOn(true); // nothing changed
+      rethrow;
+    }
     await _forgetHere();
     state.value = const MediaBackupState();
     await refresh();

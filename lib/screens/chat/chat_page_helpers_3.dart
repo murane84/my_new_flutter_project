@@ -390,7 +390,11 @@ extension _ChatPageHelpers3 on _ChatPageState {
           if (mounted) showToast(context, 'Download cancelled');
           return;
         }
-        if (!res.ok) {
+        // The server let it go: from my own memory backup, if it's there.
+        final kept =
+            res.ok ? null : await MediaStore.instance.bringBack(url);
+        if (kept != null) await kept.copy(file.path);
+        if (!res.ok && kept == null) {
           if (mounted) {
             showToast(
                 context,
@@ -409,6 +413,10 @@ extension _ChatPageHelpers3 on _ChatPageState {
         }
         await _captureSavedRef(file.path); // deleted later → arrow returns
         _markMediaSaved(msg['media_url'] as String?);
+        // (This spot is a temporary one: the memory backup needs its own.)
+        if (kept == null && MediaBackup.instance.keepsAll) {
+          await MediaStore.instance.store(url, file);
+        }
         if (!mounted) {
           // Finished while you were elsewhere in the app: offer to open it
           // instead of throwing an installer/viewer over another screen.
@@ -668,7 +676,16 @@ extension _ChatPageHelpers3 on _ChatPageState {
         if (mounted) showToast(context, 'Download cancelled');
         return false;
       }
-      final ok = res.ok;
+      var ok = res.ok;
+      if (!ok) {
+        // The server let it go: from my own memory backup, if it's there.
+        final kept = await MediaStore.instance.bringBack(url);
+        if (kept != null) {
+          await tmp.parent.create(recursive: true);
+          await kept.copy(tmp.path);
+          ok = true;
+        }
+      }
       if (ok && res.file != null && res.file!.path != tmp.path) {
         await res.file!.copy(tmp.path);
       }

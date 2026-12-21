@@ -174,17 +174,21 @@ class _MediaBackupCardState extends State<MediaBackupCard> {
             Text(status, style: small),
           ],
           if (s.on)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Use mobile data too'),
-              value: _backup.onMobileData,
-              onChanged: _busy
-                  ? null
-                  : (v) async {
-                      await _backup.setMobileData(v);
-                      if (mounted) setState(() {});
-                    },
+            // (Its own Material: the card's colour would hide the tap.)
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Use mobile data too'),
+                value: _backup.onMobileData,
+                onChanged: _busy
+                    ? null
+                    : (v) async {
+                        await _backup.setMobileData(v);
+                        if (mounted) setState(() {});
+                      },
+              ),
             ),
           if (MediaBackup.here && s.offered) ..._offer(scheme, s),
           if (MediaBackup.here && s.leftovers > 0 && s.working == null)

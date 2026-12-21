@@ -232,18 +232,37 @@ class MediaBackup {
 
   // ── Starting ─────────────────────────────────────────────────────────────
 
-  /// Once Home has settled: media the server let go of can come from here,
-  /// and what's waiting carries on.
-  Future<void> start() async {
+  /// From Home's first moment: media the server let go of can come from here.
+  void connect() {
     if (kIsWeb) return;
-    await warmPrefsNow();
     MediaStore.secondCopy = _bring;
     MediaStore.dropped = _dropped;
+  }
+
+  /// Once Home has settled: what's waiting carries on.
+  Future<void> start() async {
+    if (kIsWeb) return;
+    connect();
+    await warmPrefsNow();
+    if (!_busy) await _tidyTemp();
     if (await _ready() && (_on || _index!.restoring || _index!.startOver ||
         _index!.drop.isNotEmpty)) {
       _later(const Duration(seconds: 90));
     }
   }
+
+  /// Locked copies left by a send that Ozily was closed in the middle of.
+  Future<void> _tidyTemp() async {
+    try {
+      await for (final f in (await getTemporaryDirectory()).list()) {
+        if (f is File && f.uri.pathSegments.last.startsWith(_temp)) {
+          await f.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
+  static const _temp = 'ozily_kept_';
 
   /// A chat changed (AutoBackup tells): look again in a while.
   void soon() {
@@ -310,6 +329,7 @@ class MediaBackup {
   /// The chats were restored here: their media follows.
   Future<void> restored() async {
     if (kIsWeb) return;
+    connect();
     await _forgetHere();
     if (!await _ready()) return;
     _index!.restoring = true;
@@ -410,16 +430,19 @@ class MediaBackup {
   Future<File> _file(String uid) async => File(
       '${(await getApplicationSupportDirectory()).path}/media_backup_$uid.json');
 
-  Future<void> _save() async {
-    final i = _index, uid = _uid;
-    if (i == null || uid == null) return;
-    try {
-      final f = await _file(uid);
-      final tmp = File('${f.path}.tmp');
-      await tmp.writeAsString(jsonEncode(i.toJson()), flush: true);
-      await tmp.rename(f.path);
-    } catch (_) {}
-  }
+  // One at a time (a message deleted while files are being sent).
+  Future<void> _saving = Future.value();
+
+  Future<void> _save() => _saving = _saving.then((_) async {
+        final i = _index, uid = _uid;
+        if (i == null || uid == null) return;
+        try {
+          final f = await _file(uid);
+          final tmp = File('${f.path}.tmp');
+          await tmp.writeAsString(jsonEncode(i.toJson()), flush: true);
+          await tmp.rename(f.path);
+        } catch (_) {}
+      });
 
   Future<String> _fid(String id) async =>
       _fids[id] ??= await _keys!.fidOf(id);
@@ -573,14 +596,16 @@ class MediaBackup {
     _still(gen);
 
     // Deleted here — unless another message still has it.
-    if (i.drop.isNotEmpty) {
+    // (One deleted from here on waits for the next look.)
+    final drop = i.drop.toList();
+    if (drop.isNotEmpty) {
       final go = [
-        for (final f in i.drop)
+        for (final f in drop)
           if (!byFid.containsKey(f) && i.have.containsKey(f)) f
       ];
       await _forget(go);
       _still(gen);
-      i.drop.clear();
+      i.drop.removeAll(drop);
       await _save();
     }
 
@@ -738,7 +763,7 @@ class MediaBackup {
     final url = r['url'];
     if (url is! String) return '${r['why']}';
     final tmp = File('${(await getTemporaryDirectory()).path}/'
-        'mb_${DateTime.now().microsecondsSinceEpoch}');
+        '$_temp${DateTime.now().microsecondsSinceEpoch}');
     try {
       await SealMedia.sealFile(f.path, tmp.path,
           withKey: await _keys!.keyFor(fid));

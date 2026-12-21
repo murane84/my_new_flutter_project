@@ -22,7 +22,8 @@ import billing  # noqa: E402
 import bucket_store  # noqa: E402
 import chat_media  # noqa: E402
 import database  # noqa: E402
-from models import Base, BucketOwner, MediaAsset, User  # noqa: E402
+from models import (  # noqa: E402
+    BackupFile, Base, BucketOwner, BucketTrash, MediaAsset, User)
 from routers import attachments  # noqa: E402
 
 BIG = os.urandom(700_000)
@@ -150,6 +151,31 @@ def test_old_ones_move_and_let_go_ones_leave(world, monkeypatch):
     assert c.get(url).status_code == 410
     chat_media.housekeeping_once()
     assert list(has) == [chat_media.OWNER]
+
+
+def test_a_backup_upload_that_outlived_its_place_leaves(world):
+    c, db, has, _ = world
+    send(c)
+    db.add(BackupFile(user_id=1, fid="a" * 64, kind="voice", size=1,
+                      obj="m/mine", started_at=HERE))
+    db.add(BucketTrash(obj="m/waiting", due_at=HERE))
+    db.commit()
+    has.update({"m/mine": b"1", "m/waiting": b"2", "m/lost": b"3"})
+    chat_media.housekeeping_once()
+    assert {k for k in has if k.startswith("m/")} == {"m/mine", "m/waiting"}
+
+
+def test_a_file_moves_in_pieces(world, monkeypatch):
+    c, db, has, _ = world
+    monkeypatch.setenv("CHAT_MEDIA_BUCKET", "")
+    url = send(c)
+    monkeypatch.setenv("CHAT_MEDIA_BUCKET", "1")
+    for piece in (100_000, len(BIG)):  # uneven, and ending exactly on one
+        monkeypatch.setattr(chat_media, "PIECE", piece)
+        chat_media.housekeeping_once()
+        assert c.get(url).content == BIG
+        db.query(MediaAsset).update({"obj": None, "data": BIG})
+        db.commit()
 
 
 def test_another_database_never_tidies_this_bucket(world):

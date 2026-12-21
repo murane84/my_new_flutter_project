@@ -27,6 +27,7 @@ class AutoBackup {
   static const _wifiWait = Duration(days: 3);
 
   static bool _watching = false;
+  static bool _watchingMoney = false;
   static bool _busy = false;
   static int? _revision;
   static Timer? _timer;
@@ -44,17 +45,24 @@ class AutoBackup {
   static String _moneyKey(String uid) => 'aluta_auto_backup_money_$uid';
   static String _chatsKey(String uid) => 'aluta_auto_backup_chats_$uid';
 
-  /// Watches the chats and My Wallet Diary from now on (once per app run).
+  /// Watches the chats from now on — from Home, whether My Wallet Diary is
+  /// ever opened or not.
   static void start() {
-    if (_watching) {
-      _later(const Duration(seconds: 20));
-      return;
+    if (!_watching) {
+      _watching = true;
+      if (here) ChatCacheStore.onSaved = _chatSaved;
     }
-    _watching = true;
-    _revision = pochi.store.revision;
-    pochi.store.addListener(_changed);
-    if (here) ChatCacheStore.onSaved = _chatSaved;
     _later(const Duration(seconds: 20)); // a change from before, not yet backed up
+  }
+
+  /// My Wallet Diary is opening: its money is watched too.
+  static void watchMoney() {
+    if (!_watchingMoney) {
+      _watchingMoney = true;
+      _revision = pochi.store.revision;
+      pochi.store.addListener(_changed);
+    }
+    start();
   }
 
   // Money changed (not just the look: the revision moves only then).

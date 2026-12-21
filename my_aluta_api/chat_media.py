@@ -10,14 +10,16 @@ A row that lets go of its file (purged, deleted with its message or account)
 only clears `obj`; the hourly sweep deletes what no row points to any more.
 """
 import os
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import text
 
+import backup_media
 import bucket_store
-from models import BucketOwner, MediaAsset
+from models import BackupFile, BucketOwner, BucketTrash, MediaAsset
 
 PREFIX = "c/"
 OWNER = "owner"  # the bucket's copy of the mark (models.BucketOwner)
@@ -25,6 +27,7 @@ OWNER = "owner"  # the bucket's copy of the mark (models.BucketOwner)
 MIN_BYTES = 256 * 1024
 # How much one hourly pass moves out of the database.
 MOVE_BYTES = 1024 * 1024 * 1024
+PIECE = 4 * 1024 * 1024
 # An object this new may belong to an upload whose row isn't written yet.
 SWEEP_AGE = timedelta(hours=2)
 
@@ -81,6 +84,23 @@ def body(asset: MediaAsset) -> bytes:
     return b"".join(stream(asset.obj, 0, total - 1, total))
 
 
+def _copy_out(db, aid: str, f) -> int:
+    """A file's bytes from the database into [f], a few MB at a time: a 200 MB
+    video never sits in this server's memory. Returns how many."""
+    at = 0
+    while True:
+        part = db.execute(
+            text("SELECT substr(data, :a, :n) FROM media_assets WHERE id = :i"),
+            {"a": at + 1, "n": PIECE, "i": aid}).scalar()
+        db.commit()  # no transaction held while it's on its way
+        if part is None:
+            return 0
+        f.write(part)
+        at += len(part)
+        if len(part) < PIECE:
+            return at
+
+
 def _move(db) -> int:
     """Files already in the database, one by one, newest last."""
     ids = db.execute(text(
@@ -92,14 +112,13 @@ def _move(db) -> int:
     for aid, size in ids:
         if done >= MOVE_BYTES:
             break
-        data = db.execute(text("SELECT data FROM media_assets WHERE id = :i"),
-                          {"i": aid}).scalar()
-        db.commit()  # no transaction held while it's on its way
-        if data is None:
-            continue
         key = PREFIX + aid
-        n = len(data)
-        bucket_store.put(key, bytes(data), n)
+        with tempfile.TemporaryFile() as f:
+            n = _copy_out(db, aid, f)
+            if not n:
+                continue  # purged meanwhile
+            f.seek(0)
+            bucket_store.put(key, f, n)
         if bucket_store.size_of(key) != n:
             raise RuntimeError(f"{key} didn't arrive whole")
         # Only now does the database let go (unless it was purged meanwhile:
@@ -113,7 +132,7 @@ def _move(db) -> int:
     return moved
 
 
-def _ours(db, names: list) -> bool:
+def _ours(db, names: list, backups: list) -> bool:
     """Is this bucket this database's? Anyone else pointing at it (a laptop with
     the same variables) would see every file as pointed to by no row."""
     row = db.get(BucketOwner, 1)
@@ -126,8 +145,9 @@ def _ours(db, names: list) -> bool:
     if bucket_store.size_of(OWNER) is not None:
         return b"".join(bucket_store.read(OWNER, 0, 63)).decode() == token
     # Not marked yet: mine if it's empty, or holds something of mine.
-    mine = not names or db.query(MediaAsset.id).filter(
-        MediaAsset.obj.in_(names[:500])).first() is not None
+    mine = (not names and not backups) or any(
+        db.query(col).filter(col.in_(some[-500:])).first() is not None
+        for col, some in ((MediaAsset.obj, names), (BackupFile.obj, backups)))
     db.commit()
     if mine:
         bucket_store.put(OWNER, token.encode(), len(token))
@@ -135,24 +155,28 @@ def _ours(db, names: list) -> bool:
 
 
 def _sweep(db) -> int:
-    """Delete the bucket's copies no row points to any more."""
+    """Delete the bucket's copies no row points to any more: chat files, and
+    memory backup files whose upload outlived its place (backup_media.py)."""
     before = datetime.now(timezone.utc) - SWEEP_AGE
     every = list(bucket_store.listing(PREFIX))
-    if not _ours(db, [k for k, _ in every]):
+    kept = list(bucket_store.listing(backup_media.PREFIX))
+    if not _ours(db, [k for k, _ in every], [k for k, _ in kept]):
         print("⚠️ chat media: this bucket belongs to another database — "
               "nothing tidied")
         return 0
-    old = [k for k, at in every if at < before]
     gone = 0
-    for i in range(0, len(old), 500):
-        part = old[i:i + 500]
-        kept = {k for (k,) in db.query(MediaAsset.obj)
-                .filter(MediaAsset.obj.in_(part)).all()}
-        db.commit()
-        for k in part:
-            if k not in kept:
-                bucket_store.delete(k)
-                gone += 1
+    for names, known in ((every, (MediaAsset.obj,)),
+                         (kept, (BackupFile.obj, BucketTrash.obj))):
+        old = [k for k, at in names if at < before]
+        for i in range(0, len(old), 500):
+            part = old[i:i + 500]
+            have = {k for col in known
+                    for (k,) in db.query(col).filter(col.in_(part)).all()}
+            db.commit()
+            for k in part:
+                if k not in have:
+                    bucket_store.delete(k)
+                    gone += 1
     return gone
 
 

@@ -1110,6 +1110,11 @@ extension _ChatPageHelpers1 on _ChatPageState {
         final deleted = (m['is_deleted'] == true) || (ex['is_deleted'] == true);
         ex['is_deleted'] = deleted;
         if (deleted) {
+          // Deleted for everyone while this chat was closed: the photo /
+          // voice note kept on this phone (and its backup copy) goes too.
+          if (ex['media_url'] != null) {
+            SealIngress.dropOpenedMedia(ex['media_url']);
+          }
           // Keep it a tombstone — never restore the original content/media.
           ex['content'] = '';
           ex['message_type'] = 'text';

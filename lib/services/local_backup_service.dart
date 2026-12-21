@@ -12,6 +12,7 @@ import '../e2ee/seal_space.dart';
 import '../screens/token_helper.dart';
 import '../utils/app_config.dart';
 import '../utils/net.dart' as http;
+import 'account_vault.dart';
 import 'media_backup.dart';
 import 'space_copy_store.dart';
 import '../utils/quiet_save.dart';
@@ -171,10 +172,27 @@ class LocalBackupService {
     }));
   }
 
+  /// What an earlier sign-out locked away on this phone goes in too: its
+  /// chats and money are opened first. False: something is still locked.
+  Future<bool> _openKept() async {
+    final me = await SealIngress.myUid();
+    if (me == null) return true;
+    try {
+      if (await AccountVault.locked(me)) await AccountVault.restore(me);
+      // (An open diary holds its money in memory: never changed under it.)
+      if (await WalletVault.locked(me) &&
+          !pochi.Pochi.isOpenFor(WalletVault.prefixOf(me))) {
+        await WalletVault.restore(me);
+      }
+    } catch (_) {}
+    return !await AccountVault.locked(me) && !await WalletVault.locked(me);
+  }
+
   Future<String> createBackup(String passphrase) async {
     if (passphrase.trim().length < minPassphrase) {
       throw Exception('Passphrase too short');
     }
+    await _openKept();
     final plain = await _payload();
     final salt = _randomBytes(16);
     final nonce = _randomBytes(12);
@@ -444,6 +462,8 @@ class LocalBackupService {
       if (info == null) throw Exception('Couldn’t reach the server');
       had = (info['size'] as num?)?.toInt() ?? 0;
     }
+    // By itself, never in place of a backup that may hold more.
+    if (!await _openKept() && auto) throw const BackupShrunk();
     final (size, body) = await compute(_lockForSending, (await _payload(), key));
     if (auto && shrinks(size, had)) throw const BackupShrunk();
     if (size > maxCloudBytes) throw const BackupTooLarge(); // not sent in vain

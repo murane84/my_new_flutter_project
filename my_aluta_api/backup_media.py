@@ -38,6 +38,7 @@ router = APIRouter(prefix="/backup/media", tags=["E2EE"])
 KINDS = ("voice", "photo", "video", "song", "file")
 FREE_KINDS = ("voice",)
 MB = 1024 * 1024
+PREFIX = "m/"
 MAX_FILE = (billing.HARD_FILE_MB + 2) * MB  # + the lock's own bytes
 MAX_FILES = 50_000  # per person: space alone wouldn't stop endless tiny ones
 _FID = re.compile(r"[0-9a-f]{32,64}")
@@ -182,7 +183,7 @@ def start(body: StartIn, db: Session = Depends(get_db),
                 .count() >= MAX_FILES):
             return {"why": "full"}
         r = BackupFile(user_id=me.id, fid=body.fid, kind=body.kind,
-                       size=body.size, obj=f"m/{uuid.uuid4().hex}")
+                       size=body.size, obj=f"{PREFIX}{uuid.uuid4().hex}")
         db.add(r)
     r.started_at = _now()
     db.commit()

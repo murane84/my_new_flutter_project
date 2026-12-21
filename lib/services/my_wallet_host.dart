@@ -85,7 +85,7 @@ pochi.PochiHost myWalletHost(int uid,
       beforeOpen: () async {
         await WalletVault.restore(uid);
         // The server backup kept up to date as the money changes (daily).
-        AutoBackup.start();
+        AutoBackup.watchMoney();
       },
       // Its encrypted backup, on Wallet Settings: whether it runs here and
       // when it last did; tapped → Aluta's Backup page.

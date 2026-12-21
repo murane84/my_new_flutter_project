@@ -185,6 +185,7 @@ import '../state/presence_state.dart';
 import '../widgets/genie_menu.dart';
 import '../widgets/moment_card.dart';
 import '../widgets/backup_reminder_sheet.dart';
+import '../services/auto_backup.dart';
 import '../services/backup_reminder.dart';
 import '../services/media_backup.dart';
 import '../services/local_backup_service.dart';
@@ -1379,7 +1380,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // What this install runs on (admin panel's device split). Once per run.
     AfterStart.add(DeviceReport.send);
     AfterStart.add(_maybeRemindBackup);
-    AfterStart.add(MediaBackup.instance.start); // voice notes, photos… kept
+    // The chats' own backup, where it's on (daily; My Wallet Diary's changes
+    // join once that opens). Then their voice notes, photos…
+    AfterStart.add(() async => AutoBackup.start());
+    AfterStart.add(MediaBackup.instance.start);
+    // (At once: one opened early may only exist in the backup.)
+    MediaBackup.instance.connect();
     // Pick up any file downloads left unfinished (app killed / slept).
     AfterStart.add(DownloadManager.instance.init);
     // Android outside the Play Store: is a newer Aluta published? (quietly,

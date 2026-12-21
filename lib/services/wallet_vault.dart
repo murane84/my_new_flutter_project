@@ -173,6 +173,10 @@ class WalletVault {
     } catch (_) {}
   }
 
+  /// Is this account's Wallet Diary from before still locked here?
+  static Future<bool> locked(int uid) async =>
+      (await SharedPreferences.getInstance()).containsKey(_vaultKey(uid));
+
   /// Before this account's Wallet Diary loads: open its locked copy, if
   /// any, and put it back. Money already here is merged with it (records
   /// are joined by id; what's here wins), so nothing is overwritten. If it

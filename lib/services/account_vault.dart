@@ -90,6 +90,10 @@ class AccountVault {
     } catch (_) {}
   }
 
+  /// Is this account's history from before still locked here?
+  static Future<bool> locked(int uid) async =>
+      (await SharedPreferences.getInstance()).containsKey(_vaultKey(uid));
+
   /// Signed in again: open this account's locked history and put it back —
   /// joined with anything already here (here wins). If it can't be opened
   /// yet (no connection), it stays locked for next time. True if restored.

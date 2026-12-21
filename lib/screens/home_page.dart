@@ -367,6 +367,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
   List<StoryGroup> _storyGroups = [];
   // Guards the one-shot legal-consent check so it can't stack multiple gates.
   bool _policyChecked = false;
+  // …done: nothing to accept, or answered (the first-run tour waits for it).
+  bool _policySettled = false;
   // "Our Space" — the user's pinned relationship profiles (light maps). Loaded
   // once on init and again only on pull-to-refresh; never polled or socket-held,
   // so it costs nothing in the background. The primary (hero) renders as the
@@ -1347,7 +1349,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
     // agree to the current Privacy Policy + Terms (a fresh account, or an
     // existing user after we bump the policy version). Runs post-frame so a
     // valid BuildContext is available to present the blocking gate.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensurePolicyAccepted());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await _ensurePolicyAccepted();
+      } finally {
+        _policySettled = true;
+      }
+    });
 
     // Register this device for push notifications (Android/iOS; no-op else) so
     // messages/calls wake the phone when the app is backgrounded or closed. The
@@ -1848,6 +1856,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     );
   }
 
+  /// The tour once nothing else is asking for an answer: never on top of
+  /// the terms (or any other window that's open).
+  void _tourWhenFree() {
+    if (!mounted) return;
+    if (_policySettled && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      WelcomeTour.maybeShow(context);
+      return;
+    }
+    Future.delayed(const Duration(seconds: 1), _tourWhenFree);
+  }
+
   // ── Song moments (SongInsights) ──────────────────────────────────────────
   // The player tells SongInsights what plays; when a song is on repeat (or a
   // "missing someone" song returns, or one has been "ours" for weeks) it
@@ -1857,9 +1876,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
   void _wireSongMoments() {
     MomentPrefs.instance.load();
     // First run on this device: the short Aluta tour.
-    Future.delayed(const Duration(milliseconds: 1600), () {
-      if (mounted) WelcomeTour.maybeShow(context);
-    });
+    Future.delayed(const Duration(milliseconds: 1600), _tourWhenFree);
     final b = SongBridge.instance;
     b.partnerName = () => _partnerInfo()?.name;
     b.partnerId = () => _partnerInfo()?.id;

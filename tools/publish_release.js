@@ -107,7 +107,9 @@ async function main() {
         continue;
       }
       const r = await ask('POST', '/admin/release/finish', finish, 'application/json');
-      if (r.status === 422 && damaged++ < 2) { console.log('\n   arrived damaged - sending it again'); have = -1; continue; }
+      // (400 'Nothing was sent': the server restarted in the middle of this.)
+      const lost = r.status === 422 || (r.status === 400 && r.json && r.json.detail === 'Nothing was sent');
+      if (lost && damaged++ < 2) { console.log('\n   arrived damaged - sending it again'); have = -1; continue; }
       const m = check(r);
       if (process.stdout.isTTY) console.log();
       console.log(`   published ${m.version} (build ${m.build}) for ${platform}, ${m.channel}`);

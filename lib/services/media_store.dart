@@ -347,7 +347,8 @@ class MediaStore {
       if (links.isEmpty) {
         if (await f.exists()) await f.delete();
       } else {
-        await f.writeAsString(jsonEncode(links), flush: true);
+        await putWhole(
+            f, (part) => part.writeAsString(jsonEncode(links), flush: true));
       }
     } catch (_) {}
   }

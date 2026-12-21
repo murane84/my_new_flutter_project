@@ -6,6 +6,7 @@
 #include <string>
 
 #include "flutter_window.h"
+#include "message_loop.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -68,11 +69,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   window.SetQuitOnClose(true);
 
-  ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
-    ::TranslateMessage(&msg);
-    ::DispatchMessage(&msg);
-  }
+  RunMessageLoop();  // clicks and keys first (message_loop.h)
 
   ::CoUninitialize();
   return EXIT_SUCCESS;

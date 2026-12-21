@@ -41,4 +41,15 @@ void main() {
     expect(at('').existsSync(), isFalse);
     expect(PrefsGuard.mend(dir), isFalse);
   });
+
+  test('the copy keeps up while open, and skips a save under way', () {
+    at('').writeAsStringSync(whole);
+    PrefsGuard.mend(dir);
+    at('').writeAsStringSync('{"a":1}');
+    expect(PrefsGuard.copyAside(dir), isTrue);
+    expect(at('.good').readAsStringSync(), '{"a":1}');
+    at('').writeAsStringSync('{"a":');
+    expect(PrefsGuard.copyAside(dir), isFalse);
+    expect(at('.good').readAsStringSync(), '{"a":1}');
+  });
 }

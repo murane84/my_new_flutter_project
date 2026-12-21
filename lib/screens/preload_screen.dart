@@ -63,6 +63,7 @@ class _PreloadScreenState extends State<PreloadScreen>
   String _name = ''; // cached username → the greeting's first name
   String _greeting = ''; // mood-of-the-moment welcome (AlutaMood)
   Timer? _ticker;
+  Timer? _ceiling; // whatever hangs, Home opens (see initState)
   bool _done = false;
   bool _warm = false; // lists already here: a short moment (see _run)
 
@@ -92,7 +93,10 @@ class _PreloadScreenState extends State<PreloadScreen>
     Future.delayed(const Duration(milliseconds: 180), () {
       if (mounted) _reveal.forward();
     });
-    _run();
+    // Nothing here may keep anyone waiting for good: a step that fails or
+    // never answers, and Home opens anyway. (A first run gets longer.)
+    _ceiling = Timer(const Duration(seconds: 15), _finish);
+    _run().catchError((_) => _finish());
   }
 
   void _bump(double add, String stage) {
@@ -121,10 +125,14 @@ class _PreloadScreenState extends State<PreloadScreen>
   }
 
   Future<void> _run() async {
-    final prefs = await SharedPreferences.getInstance();
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {/* unreadable settings: as a first run */}
     // Fresh install (no warm cache yet) genuinely has more to pull.
-    final firstRun = prefs.getString('cached_friends_v1') == null;
-    final cached = (prefs.getString('username') ?? '').trim();
+    final firstRun = prefs?.getString('cached_friends_v1') == null;
+    final cached = (prefs?.getString('username') ?? '').trim();
     if (cached.isNotEmpty && mounted) setState(() => _name = cached);
     if (mounted) {
       final first = cached.isEmpty ? '' : cached.split(RegExp(r'\s+')).first;
@@ -140,7 +148,7 @@ class _PreloadScreenState extends State<PreloadScreen>
     final minShow = DateTime.now()
         .add(Duration(milliseconds: firstRun ? 1300 : 450));
 
-    await SongInsights.instance.load();
+    await _guard(SongInsights.instance.load(), seconds: 3);
     _bump(
         _wInit,
         AlutaMood.wakeLine(
@@ -179,7 +187,8 @@ class _PreloadScreenState extends State<PreloadScreen>
     if (firstRun) {
       // COLD START — warm exactly what Home shows before revealing it, with a
       // ceiling so a hung request can never trap the user.
-      final ceilingTimer = Timer(const Duration(seconds: 45), _finish);
+      _ceiling?.cancel();
+      _ceiling = Timer(const Duration(seconds: 45), _finish);
 
       final tProfile = () async {
         if (online) await _guard(api.getUserData());
@@ -204,7 +213,6 @@ class _PreloadScreenState extends State<PreloadScreen>
       }();
 
       await Future.wait([tProfile, tCircle, tStories]);
-      ceilingTimer.cancel();
     } else {
       // WARM START — paint Home fast; refresh everything silently in the
       // background from cache so the lists are already full on open.
@@ -254,6 +262,7 @@ class _PreloadScreenState extends State<PreloadScreen>
     if (_done || !mounted) return;
     _done = true;
     _ticker?.cancel();
+    _ceiling?.cancel();
     Navigator.pushReplacementNamed(context, HomePage.routeName);
   }
 
@@ -261,6 +270,7 @@ class _PreloadScreenState extends State<PreloadScreen>
   void dispose() {
     splashOnScreen.value = (splashOnScreen.value - 1).clamp(0, 99);
     _ticker?.cancel();
+    _ceiling?.cancel();
     _revealMade?.dispose(); // never made → nothing to stop
     _beatMade?.dispose(); // never made → nothing to stop
     super.dispose();

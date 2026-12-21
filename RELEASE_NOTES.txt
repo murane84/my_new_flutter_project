@@ -1,4 +1,6 @@
+🖱️ Windows: clicks and typing always get through, even while Ozily is busy.
 🖥️ Windows: Ozily no longer gets stuck on its opening screen after being closed suddenly.
+🔑 Windows: a power cut no longer costs you your sign-in or your keys.
 🗂️ Your memories, backed up: voice notes from your chats are kept free, up to 200 MB. With Ozily Together, photos, videos, songs and files too. Locked on your phone with a key only you have. Turn it on in Backup & restore.
 📱 New phone: your chats come back first, then voice notes and photos. A video, song or file comes when you open it.
 ☁️ Server backup now updates by itself as you chat, at most once a day. New chats wait for Wi-Fi for up to three days.

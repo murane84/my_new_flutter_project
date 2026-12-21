@@ -166,10 +166,23 @@ class ChatCacheStore {
     final f = _file(key);
     if (f != null) {
       try {
-        if (await f.exists()) raw = await f.readAsString();
-        final lf = _logFile(key);
-        if (lf != null && await lf.exists()) log = await lf.readAsString();
-      } catch (_) {}
+        (raw, log) = await _texts(key, f);
+      } on FormatException {
+        await _setAside(key, f); // not text any more
+        return null;
+      } catch (_) {
+        // Held by something else for a moment (a virus scan…): once more.
+        // Still held → the next save reads it first, so what's in it is
+        // never written over (see [_withUnread]).
+        await Future.delayed(const Duration(milliseconds: 200));
+        try {
+          (raw, log) = await _texts(key, f);
+        } catch (_) {
+          _unread.add(key);
+          return null;
+        }
+      }
+      _unread.remove(key);
     }
     if (raw != null || log != null) {
       // The chat file plus its log of changes, put together (and each
@@ -193,6 +206,7 @@ class ChatCacheStore {
         _tails[key] ??= _tailOf(r.list);
         return List.of(r.list);
       } catch (_) {
+        if (f != null) await _setAside(key, f);
         return null;
       }
     }
@@ -204,6 +218,59 @@ class ChatCacheStore {
     _remember(key, list);
     _tails[key] ??= _tailOf(list);
     return List.of(list);
+  }
+
+  /// Chats whose file was there but couldn't be opened this run.
+  static final Set<String> _unread = {};
+
+  static Future<(String?, String?)> _texts(String key, File f) async {
+    final lf = _logFile(key);
+    return (
+      await f.exists() ? _text(await f.readAsBytes()) : null,
+      lf != null && await lf.exists()
+          ? _text(await lf.readAsBytes(), log: true)
+          : null,
+    );
+  }
+
+  // Decoded here, so "not text" (damaged) and "can't be opened" (held by
+  // something else) are told apart. A log's bad line only loses itself.
+  static String _text(List<int> b, {bool log = false}) =>
+      utf8.decode(b, allowMalformed: log);
+
+  /// A damaged chat file is kept beside the chat (`….damaged`), never
+  /// written over by the next save. Signing out clears it with the rest.
+  static Future<void> _setAside(String key, File f) async {
+    for (final x in [f, _logFile(key)]) {
+      try {
+        if (x == null || !await x.exists()) continue;
+        final to = File('${x.path}.damaged');
+        if (await to.exists()) continue; // the first one has the most in it
+        await x.copy(to.path);
+      } catch (_) {}
+    }
+  }
+
+  /// [list] with what its unopened file holds. Throws while that file still
+  /// can't be opened: not saved, rather than its messages lost.
+  static Future<List<Map<String, dynamic>>> _withUnread(
+      String key, File f, List<Map<String, dynamic>> list) async {
+    if (!_unread.contains(key)) return list;
+    var out = list;
+    try {
+      final (raw, log) = await _texts(key, f);
+      if (raw != null) {
+        final kept = _loadWithLog((raw, log ?? '')).list;
+        out = await _decode(mergeRaw(jsonEncode(list), jsonEncode(kept))) ??
+            list;
+      }
+    } on FileSystemException {
+      rethrow;
+    } catch (_) {
+      await _setAside(key, f);
+    }
+    _unread.remove(key);
+    return out;
   }
 
   /// What's already in memory for a chat, right now, without waiting: the
@@ -330,7 +397,7 @@ class ChatCacheStore {
   }
 
   static Future<void> _putNow(String key) async {
-    final list = _waiting.remove(key);
+    var list = _waiting.remove(key);
     _timers.remove(key);
     final waiting = _onDisk.remove(key) ?? const [];
     if (list == null) {
@@ -344,6 +411,15 @@ class ChatCacheStore {
     try {
       await ready();
       final f = _file(key);
+      if (f != null && _unread.contains(key)) {
+        final mine = list;
+        list = await _withUnread(key, f, mine);
+        if (gen != _gen) throw StateError('cleared');
+        if (!identical(list, mine) && !_waiting.containsKey(key)) {
+          _remember(key, list);
+          _tails[key] = _tailOf(list);
+        }
+      }
       if (f != null && await _appendChanges(key, list, gen)) {
         ok = true; // only the changes, added to the log
       } else if (f != null) {
@@ -496,6 +572,7 @@ class ChatCacheStore {
     _sig.clear();
     _stamp.clear();
     _logLines.clear();
+    _unread.clear();
     _tails = {};
     _tailsTimer?.cancel();
     await ready();

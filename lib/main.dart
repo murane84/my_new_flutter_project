@@ -69,6 +69,7 @@ import 'services/opening_chime.dart';
 import 'services/splash_style.dart';
 import 'services/special_day.dart';
 import 'services/emoji_font.dart';
+import 'services/error_log.dart';
 import 'services/wallet_vault.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -161,6 +162,7 @@ void main(List<String> args) async {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
     JustAudioMediaKit.ensureInitialized(windows: true, linux: false);
   }
+  ErrorLog.start(); // computers: failures leave a trace
   // A widget that fails to build in a release app shows Flutter's grey
   // error box — a whitish flash mid-transition. Draw nothing instead (the
   // error is still reported); the next frame normally builds it fine.

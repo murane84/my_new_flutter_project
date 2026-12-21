@@ -138,6 +138,8 @@ echo   change (e.g. an incompatible server change).
 echo  ************************************************************
 set /p OKREQ=Type YES to make it required (anything else = normal update): 
 if /i "%OKREQ%"=="YES" (set MINB=%BUILD%) else (set REQ=& echo Publishing as a normal update.)
+REM (Run again after a failed upload: still required.)
+if "%REQ%"=="1" set AGAIN=%AGAIN% required
 :req_done
 if "%ALUTA_RELEASE_KEY%"=="" (
   echo.

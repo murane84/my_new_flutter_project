@@ -89,22 +89,47 @@ class SpaceCopyStore {
 
   static Future<void> _load(String key) async {
     try {
-      final f = _file(key);
-      final lf = _logFile(key);
-      final raw = await f.exists() ? await f.readAsString() : null;
-      final log = await lf.exists() ? await lf.readAsString() : '';
-      if (raw == null) return;
-      final job = (raw, log);
-      final r = raw.length + log.length > 40000
-          ? await compute(_loadWithLog, job)
-          : _loadWithLog(job);
-      _mem[key] = r.data;
-      _logLines[key] = r.logLines;
-      if (r.stamp != null) {
-        _sig[key] = r.sigs;
-        _stamp[key] = r.stamp!;
+      await _loadNow(key);
+    } on FileSystemException {
+      // Held by something else for a moment (a virus scan…): once more.
+      await Future.delayed(const Duration(milliseconds: 200));
+      try {
+        await _loadNow(key);
+      } catch (_) {
+        await _setAside(key);
       }
-    } catch (_) {}
+    } catch (_) {
+      await _setAside(key);
+    }
+  }
+
+  /// A Space's file that can't be read is kept beside it (`….damaged`),
+  /// never simply written over. Signing out clears it with the rest.
+  static Future<void> _setAside(String key) async {
+    for (final x in [_file(key), _logFile(key)]) {
+      try {
+        final to = File('${x.path}.damaged');
+        if (await x.exists() && !await to.exists()) await x.copy(to.path);
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> _loadNow(String key) async {
+    final f = _file(key);
+    final lf = _logFile(key);
+    final raw = await f.exists() ? await f.readAsString() : null;
+    final log = await lf.exists() ? await lf.readAsString() : '';
+    if (raw == null) return;
+    final job = (raw, log);
+    final r = raw.length + log.length > 40000
+        ? await compute(_loadWithLog, job)
+        : _loadWithLog(job);
+    _mem[key] = r.data;
+    _logLines[key] = r.logLines;
+    if (r.stamp != null) {
+      _sig[key] = r.sigs;
+      _stamp[key] = r.stamp!;
+    }
   }
 
   /// Spaces still in the settings → files (what's already in a file is

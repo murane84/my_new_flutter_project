@@ -1878,6 +1878,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
     MomentPrefs.instance.load();
     // First run on this device: the short Aluta tour.
     Future.delayed(const Duration(milliseconds: 1600), _tourWhenFree);
+    // Started by a tapped banner: its person's header would stay behind.
+    Future.delayed(const Duration(seconds: 2), tidyNotificationBundles);
     final b = SongBridge.instance;
     b.partnerName = () => _partnerInfo()?.name;
     b.partnerId = () => _partnerInfo()?.id;
@@ -3130,7 +3132,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
     openChat(friend, jumpToMessageId: jump);
   }
 
-  bool _callLaunchConsumed = false;
+  // Once per run, not per Home: after signing out and in, the notification
+  // that had started the app was "tapped" again, in the next account.
+  static bool _callLaunchConsumed = false;
   // When Aluta last came to the front — a call Accepted from the banner that
   // just brought it forward still counts as "answered from the background".
   DateTime? _resumedAt;

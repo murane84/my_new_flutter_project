@@ -29,6 +29,7 @@ class DownloadJob {
   final String name; // shown in the progress notification
   int _lastNotifPct = -1;
   bool notify = true;
+  Map<String, dynamic>? open; // the message it's from: a tap goes there
 
   // ── Its notice in the shade ──
   DateTime? _shownAt; // null: none was shown
@@ -45,7 +46,7 @@ class DownloadJob {
   void _showNotice(int? pct) => _notice(() async {
         if (!notify || cancelled || await _swipedAway()) return;
         _shownAt ??= DateTime.now();
-        await showDownloadProgress(url, name, pct);
+        await showDownloadProgress(url, name, pct, open: open);
       });
 
   /// Shown before, and no longer there: the person swiped it away. (Not in
@@ -225,6 +226,7 @@ class DownloadManager with WidgetsBindingObserver {
     String name = 'File',
     bool notify = true,
     bool quiet = false,
+    Map<String, dynamic>? open,
     void Function(int attempt)? onRetry,
   }) {
     final running = _jobs[url];
@@ -232,6 +234,7 @@ class DownloadManager with WidgetsBindingObserver {
       // Asked for by hand while it was going on quietly: now it shows.
       if (notify && !quiet && !running.notify) {
         running.notify = true;
+        running.open = open;
         unawaited(_remember(url, running.dest.path, expectedTotal, name));
         final q = running.progress;
         running._showNotice(q == null ? null : (q * 100).floor());
@@ -246,7 +249,9 @@ class DownloadManager with WidgetsBindingObserver {
       }
       _over.remove(url);
     }
-    final job = DownloadJob(url, dest, name)..notify = byHand;
+    final job = DownloadJob(url, dest, name)
+      ..notify = byHand
+      ..open = open;
     _jobs[url] = job;
     _awakeOrNot();
     if (notify) {
@@ -283,7 +288,7 @@ class DownloadManager with WidgetsBindingObserver {
           if (over && !r.ok) {
             await cancelDownloadNotif(url); // the chat says it's gone
           } else if (job.notify && !await job._swipedAway()) {
-            await finishDownloadNotif(url, name, r.ok);
+            await finishDownloadNotif(url, name, r.ok, open: job.open);
           }
         });
       }

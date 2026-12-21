@@ -24,6 +24,7 @@ import '../utils/radii.dart';
 import '../utils/toast_helper.dart';
 import 'contact_names.dart';
 import 'haptics.dart';
+import 'notif_service.dart' show clearUpdateNotices;
 
 /// Updates for the Android and Windows apps while Aluta lives outside the
 /// stores.
@@ -108,6 +109,13 @@ class AppUpdater {
     }
   }
 
+  Future<void> _clearOldNotice() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (await _mine() >= (p.getInt(kPushed) ?? 0)) await clearUpdateNotices();
+    } catch (_) {}
+  }
+
   /// From Home once: the 6-hour reminder cycle (it only acts while a newer
   /// build the server announced is still not installed).
   void startCycle(BuildContext Function() context) {
@@ -122,6 +130,7 @@ class AppUpdater {
     Future.delayed(const Duration(seconds: 10), tick); // after a restart
     _resumeWifiWait(context); // a "Wait for Wi-Fi" from before
     _cleanOld(); // update files for builds already installed
+    _clearOldNotice(); // …and the notice that announced this one
     _cycle = Timer.periodic(const Duration(minutes: 15), (_) => tick());
     if (_android && _netWatch == null) {
       _netWatch = Connectivity().onConnectivityChanged.listen((_) {

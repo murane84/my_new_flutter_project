@@ -940,11 +940,7 @@ class _ChatPageState extends State<ChatPage>
       ActiveChat.instance.enterDm(widget.friendId.toString());
     }
     // Opening the chat clears any pending banners for it (you're reading it now).
-    if (_isGroup) {
-      cancelConversationNotifications(conversationId: _cid.toString());
-    } else {
-      cancelConversationNotifications(senderId: widget.friendId.toString());
-    }
+    _clearItsBanners();
 
     _statusTimer = Timer.periodic(
       const Duration(seconds: 10),
@@ -1157,10 +1153,19 @@ class _ChatPageState extends State<ChatPage>
         (state == AppLifecycleState.resumed ||
             state == AppLifecycleState.inactive)) {
       _away = false;
+      _clearItsBanners(); // came back by the app's icon, not by the banner
       _sendActivePresence(true);
       _checkOnlineStatus();
       _pollSkips = 29; // the next look fetches even with the socket up
       _poll();
+    }
+  }
+
+  void _clearItsBanners() {
+    if (_isGroup) {
+      cancelConversationNotifications(conversationId: _cid.toString());
+    } else {
+      cancelConversationNotifications(senderId: widget.friendId.toString());
     }
   }
 

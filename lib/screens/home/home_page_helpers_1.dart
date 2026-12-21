@@ -476,8 +476,8 @@ extension _HomePageHelpers1 on HomePageState {
     // (app was killed), pick that up once and reconnect the call — after the
     // first frame so the root navigator exists. Guarded so socket reconnects
     // don't re-trigger it.
-    if (!_callLaunchConsumed) {
-      _callLaunchConsumed = true;
+    if (!HomePageState._callLaunchConsumed) {
+      HomePageState._callLaunchConsumed = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         _consumeCallLaunch();
         // …and if it was a message notification that launched us, open its thread.

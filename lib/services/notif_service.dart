@@ -301,6 +301,38 @@ Future<void> tidyNotificationBundles() async {
   await _tidyPersonSummaries();
 }
 
+/// The same, once Android has really taken the tapped one away.
+Future<void> _tidySoon() async {
+  await Future.delayed(const Duration(milliseconds: 400));
+  await _tidyPersonSummaries();
+}
+
+/// Is this one still in the shade? (True when Android can't tell.)
+Future<bool> notifUp(int id) async {
+  try {
+    final active = await _android?.getActiveNotifications();
+    if (active == null) return true;
+    return active.any((n) => n.id == id);
+  } catch (_) {
+    return true;
+  }
+}
+
+/// This Ozily is up to date: "Ozily … is ready" has nothing to say any more
+/// (ours, and the one Android showed by itself from the push).
+Future<void> clearUpdateNotices() async {
+  try {
+    final ours = alutaNotifId('app_update', '0');
+    final active = await _android?.getActiveNotifications();
+    if (active == null) return;
+    for (final n in active) {
+      final id = n.id;
+      if (id == null || (id != ours && n.tag != 'app_update')) continue;
+      await _fln.cancel(id: id, tag: n.tag);
+    }
+  } catch (_) {}
+}
+
 /// Drop any person bundle header whose notifications are all gone — the
 /// header otherwise lingers on its own (opened chat, answered call…).
 Future<void> _tidyPersonSummaries() async {
@@ -414,6 +446,7 @@ void _onNotifResponse(NotificationResponse r) {
   }
   // Listen Together / tune-in / Our Space / team → home routes it.
   if (p['type'] == 'aluta') {
+    if (a == kLiveLater || a == kTuneNo || a == kSongNo) _tidySoon();
     if (a == kLiveLater) {
       _declineLiveFromShade(p);
       return;
@@ -545,11 +578,18 @@ Future<void> _onNotifBgResponse(NotificationResponse r) async {
     }
     return;
   }
-  if (r.actionId == kLiveLater) {
+  // "Not now": the banner went with the tap, its person's header goes too
+  // (some phones show that one as a card of its own).
+  if (r.actionId == kLiveLater ||
+      r.actionId == kTuneNo ||
+      r.actionId == kSongNo) {
     try {
       DartPluginRegistrant.ensureInitialized();
     } catch (_) {}
-    await _declineLiveFromShade(_decodePayload(r.payload));
+    await _tidySoon();
+    if (r.actionId == kLiveLater) {
+      await _declineLiveFromShade(_decodePayload(r.payload));
+    }
     return;
   }
   if (r.actionId != kMsgReply) return;
@@ -948,6 +988,15 @@ Future<void> cancelConversationNotifications(
     if (!_ready) await initNotifications();
     await _fln.cancel(
         id: messageNotifId(senderId: senderId, conversationId: conversationId));
+    // What else pointed at this chat: reactions to my messages, a heartbeat,
+    // "they're online". Seen by being here.
+    final group = conversationId != null && conversationId.isNotEmpty;
+    await _fln.cancel(
+        id: alutaNotifId('react', group ? 'c$conversationId' : 's$senderId'));
+    if (!group) {
+      await _fln.cancel(id: alutaNotifId('beat', '$senderId'));
+      await _fln.cancel(id: alutaNotifId('online', '$senderId'));
+    }
     await _tidyPersonSummaries();
   } catch (_) {/* best-effort */}
 }
@@ -972,6 +1021,8 @@ Future<void> showMessageNotification({
   bool hushable = false,
   // Sent while I sleep (after a good night): shown without sound.
   bool quiet = false,
+  // [id] is a place of its own: never on top of this chat's unread message.
+  bool ownSlot = false,
 }) async {
   // A group the user muted stays quiet (except a mention of me).
   final gid = int.tryParse(conversationId ?? '');
@@ -1013,7 +1064,7 @@ Future<void> showMessageNotification({
         if (messageId != null && messageId.isNotEmpty) 'message_id': messageId,
       });
     }
-    final notifId = (hasGroup || hasSender)
+    final notifId = !ownSlot && (hasGroup || hasSender)
         ? messageNotifId(senderId: senderId, conversationId: conversationId)
         : id;
     // One bundle per person / group: their messages, invites, reactions and
@@ -1280,7 +1331,9 @@ const String _dlChannelId = 'aluta_downloads';
 /// Below 100000, where the messages' ids begin.
 int downloadNotifId(String key) => 70000 + (key.hashCode.abs() % 29000);
 
-Future<void> showDownloadProgress(String key, String name, int? percent) async {
+/// [open]: where a tap goes, as on a message (see [showMessageNotification]).
+Future<void> showDownloadProgress(String key, String name, int? percent,
+    {Map<String, dynamic>? open}) async {
   if (kIsWeb) return;
   try {
     await initNotifications();
@@ -1288,6 +1341,7 @@ Future<void> showDownloadProgress(String key, String name, int? percent) async {
       id: downloadNotifId(key),
       title: name,
       body: percent == null ? 'Downloading…' : 'Downloading · $percent%',
+      payload: open == null ? null : jsonEncode(open),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _dlChannelId,
@@ -1309,13 +1363,19 @@ Future<void> showDownloadProgress(String key, String name, int? percent) async {
   } catch (_) {}
 }
 
-Future<void> finishDownloadNotif(String key, String name, bool ok) async {
+Future<void> finishDownloadNotif(String key, String name, bool ok,
+    {Map<String, dynamic>? open}) async {
   if (kIsWeb) return;
   try {
     await _fln.show(
       id: downloadNotifId(key),
       title: name,
-      body: ok ? 'Downloaded · open it from the chat' : kDownloadPaused,
+      body: ok
+          ? (open == null
+              ? 'Downloaded · open it from the chat'
+              : 'Downloaded · tap to see it in the chat')
+          : kDownloadPaused,
+      payload: open == null ? null : jsonEncode(open),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _dlChannelId,
@@ -1335,6 +1395,11 @@ Future<void> finishDownloadNotif(String key, String name, bool ok) async {
 const String kDownloadPaused =
     'Paused · continues by itself when the network is better';
 
+/// By its channel; Android 7 and older have none: by its id.
+bool _isDownload(int? id, String? channel) => channel == null
+    ? id != null && id >= 70000 && id < 99000
+    : channel == _dlChannelId;
+
 /// Is this download's notice still in the shade? (True when Android can't
 /// tell.)
 Future<bool> downloadNotifUp(String key) async {
@@ -1342,7 +1407,7 @@ Future<bool> downloadNotifUp(String key) async {
     final active = await _android?.getActiveNotifications();
     if (active == null) return true;
     return active.any(
-        (n) => n.id == downloadNotifId(key) && n.channelId == _dlChannelId);
+        (n) => n.id == downloadNotifId(key) && _isDownload(n.id, n.channelId));
   } catch (_) {
     return true;
   }
@@ -1356,7 +1421,7 @@ Future<void> clearUnfinishedDownloadNotifs() async {
     if (active == null) return;
     for (final n in active) {
       final id = n.id;
-      if (id == null || n.channelId != _dlChannelId) continue;
+      if (id == null || !_isDownload(id, n.channelId)) continue;
       if ((n.body ?? '').startsWith('Downloaded')) continue;
       await _fln.cancel(id: id);
     }

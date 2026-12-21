@@ -40,10 +40,13 @@ Future<Uint8List?> _fetchPicture(String ref) async {
 
 /// Reactions on one chat collapse into one notification: the last few lines
 /// are kept on the device (fresh within 6 h) and shown as a list.
+/// Seen or swiped away → the next one starts a new list: what's been seen
+/// never comes back as "(+3 more)".
 Future<List<String>> _reactionLines(String key, String line) async {
   try {
     final p = await SharedPreferences.getInstance();
-    final raw = p.getString('rx_lines_$key');
+    final up = await notifUp(alutaNotifId('react', key));
+    final raw = up ? p.getString('rx_lines_$key') : null;
     var lines = <String>[];
     if (raw != null) {
       final d = jsonDecode(raw);
@@ -546,7 +549,8 @@ Future<void> handleFcmData(Map<String, dynamic> data,
         title: mine((data['title'] ?? '💓').toString()),
         body: mine((data['body'] ?? 'is thinking of you').toString()),
         // Its own slot (never replaces another alert); tap opens their chat.
-        id: 7300 + (int.tryParse(from) ?? 0) % 1000,
+        id: alutaNotifId('beat', from),
+        ownSlot: true,
         senderId: from.isEmpty ? null : from,
         senderName: mine((data['from_name'] ?? '').toString()),
         hushable: true,
@@ -563,7 +567,8 @@ Future<void> handleFcmData(Map<String, dynamic> data,
         body: listen
             ? 'Ready to listen together? 🎧'
             : "Say hi while they're here 👋",
-        id: 7400 + (int.tryParse(fid) ?? 0) % 1000,
+        id: alutaNotifId('online', fid),
+        ownSlot: true,
         senderId: fid.isEmpty ? null : fid,
         senderName: who,
         hushable: true,
@@ -654,6 +659,9 @@ Future<void> handleFcmData(Map<String, dynamic> data,
       await showMessageNotification(
         title: mine(data['title'].toString()),
         body: mine((data['body'] ?? '').toString()),
+        // One place per kind and person: a capsule doesn't replace a bond ask.
+        id: alutaNotifId('news', '$type:${data['from_id'] ?? ''}'),
+        ownSlot: true,
         // Our Space alerts hush during quiet hours, like the rest.
         hushable: true,
       );

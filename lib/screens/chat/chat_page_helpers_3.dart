@@ -88,6 +88,16 @@ extension _ChatPageHelpers3 on _ChatPageState {
     );
   }
 
+  /// A download's notice opens this chat, on the message it came with.
+  Map<String, dynamic> _noticeOpens(Map<String, dynamic> msg) => {
+        'type': 'message',
+        if (_isGroup) 'conversation_id': '$_cid',
+        if (_isGroup) 'group_title': widget.groupTitle,
+        if (!_isGroup) 'friend_id': '${widget.friendId}',
+        if (!_isGroup) 'sender_name': widget.friendName,
+        'message_id': '${msg['id'] ?? ''}',
+      };
+
   Widget _fileBubble(String url, Map<String, dynamic> msg, Color textColor,
       ColorScheme scheme) {
     final name = (msg['media_name'] as String?) ?? 'File';
@@ -379,6 +389,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
           headers: mediaAuthHeaders(url),
           expectedTotal: expected,
           name: name,
+          open: _noticeOpens(msg),
           onRetry: (n) {
             if (n == 1 && mounted) {
               showToast(context,
@@ -665,6 +676,7 @@ extension _ChatPageHelpers3 on _ChatPageState {
         headers: mediaAuthHeaders(url),
         expectedTotal: expected,
         name: outName,
+        open: _noticeOpens(msg),
         onRetry: (n) {
           if (n == 1 && mounted) {
             showToast(context,

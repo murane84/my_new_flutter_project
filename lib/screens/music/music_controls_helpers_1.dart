@@ -823,7 +823,7 @@ extension _MusicControlsHelpers1 on _MusicControlsState {
                                 valueListenable: _sleepVN,
                                 builder: (_, left, _) => _fsUtil(
                                   scheme,
-                                  Icons.bedtime_rounded,
+                                  Icons.snooze_rounded,
                                   'Sleep',
                                   () {
                                     _showSleepTimerDialog();

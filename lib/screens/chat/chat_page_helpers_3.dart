@@ -2185,8 +2185,10 @@ extension _ChatPageHelpers3 on _ChatPageState {
         'https://www.google.com/maps/search/?api=1&query=$lat,$lng');
     var ok = false;
     // (No canLaunchUrl: on newer Android it answers "no" for apps it isn't
-    // allowed to see, even when a maps app is there — just try.)
-    if (!kIsWeb) {
+    // allowed to see, even when a maps app is there — just try. Android
+    // only: Windows calls a geo: link opened even with no maps app, so the
+    // browser below would never get its turn.)
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
         ok = await launchUrl(geo, mode: LaunchMode.externalApplication);
       } catch (_) {}

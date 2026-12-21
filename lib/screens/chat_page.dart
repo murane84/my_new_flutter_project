@@ -3394,7 +3394,8 @@ class _ChatPageState extends State<ChatPage>
         _scrollToBottom();
         _saveMessagesCache();
       } else if (mounted) {
-        showToast(context, 'Could not send', type: ToastType.error);
+        showToast(context, ApiService.lastSendRefusal ?? 'Could not send',
+            type: ToastType.error);
       }
     } catch (_) {
       if (mounted) showToast(context, 'Could not send', type: ToastType.error);
@@ -3425,7 +3426,8 @@ class _ChatPageState extends State<ChatPage>
         _scrollToBottom();
         _saveMessagesCache();
       } else if (mounted) {
-        showToast(context, 'Could not send GIF', type: ToastType.error);
+        showToast(context, ApiService.lastSendRefusal ?? 'Could not send GIF',
+            type: ToastType.error);
       }
     } catch (_) {
       if (mounted) showToast(context, 'Could not send GIF', type: ToastType.error);
@@ -5087,6 +5089,13 @@ class _ChatPageState extends State<ChatPage>
       m[emoji] = ((m[emoji] as num?)?.toInt() ?? 0) + 1;
       p.setString(_kReactCountKey, jsonEncode(m));
     } catch (_) {}
+  }
+
+  /// A tap on the conversation (or on a bubble): the keyboard and the emoji
+  /// sheet go away.
+  void _leaveTyping() {
+    FocusScope.of(context).unfocus();
+    setState(() => _showEmoji = false);
   }
 
   /// Double-tap a message → ❤️ (double-tap again takes it back).
@@ -7201,6 +7210,8 @@ class _ChatPageState extends State<ChatPage>
                       !pending)
                   ? () => _quickHeart(msg)
                   : null,
+              // A single tap still does what a tap on the conversation does.
+              onTap: _leaveTyping,
               child: GestureDetector(
               // Press → the menu opens with the emoji strip; keep the finger
               // down and SLIDE onto an emoji, let go → reacted. Let go
@@ -8916,10 +8927,7 @@ class _ChatPageState extends State<ChatPage>
                       // Tapping the conversation drops the text-field focus so
                       // the cursor leaves and the keyboard slides away smoothly,
                       // and closes the emoji sheet.
-                      onTap: () {
-                        FocusScope.of(context).unfocus();
-                        setState(() => _showEmoji = false);
-                      },
+                      onTap: _leaveTyping,
                       child: ValueListenableBuilder<int>(
                         valueListenable: bubbleThemeRevision,
                         builder: (_, _, _) => Listener(

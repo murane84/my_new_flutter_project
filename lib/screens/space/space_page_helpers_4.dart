@@ -782,8 +782,9 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
 
     // Double-tap → ❤️ (again → take it back) — watched without holding
     // back the taps inside the card (photo, comments, reactions).
+    void heart() => _doubleTapHeart(m, () => _reactMoment(id, '❤️'));
     return QuickDoubleTap(
-      onDoubleTap: () => _doubleTapHeart(m, () => _reactMoment(id, '❤️')),
+      onDoubleTap: heart,
       child: GestureDetector(
       key: _momentKeys.putIfAbsent(id, () => GlobalKey()),
       onLongPress: mine ? () => _confirmDeleteMoment(id) : null,
@@ -987,8 +988,9 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
                   scheme,
                   // A GIF plays for a moment, then rests (CalmGif).
                   kind == 'gif'
-                      ? CalmGif(child: _momentPhoto(scheme, _full(m['ref'])!))
-                      : _momentPhoto(scheme, _full(m['ref'])!),
+                      ? CalmGif(
+                          child: _momentPhoto(scheme, _full(m['ref'])!, heart))
+                      : _momentPhoto(scheme, _full(m['ref'])!, heart),
                   caption),
             ],
             if (kind == 'voice' && _full(m['ref']) != null) ...[
@@ -1188,9 +1190,12 @@ extension _SpacePageHelpers4 on _RelationshipSpacePageState {
     );
   }
 
-  Widget _momentPhoto(ColorScheme scheme, String url) {
+  Widget _momentPhoto(ColorScheme scheme, String url, VoidCallback onHeart) {
     return GestureDetector(
       onTap: () => _openMomentPhoto(url),
+      // The photo itself waits for a second tap: opening at once would put
+      // the viewer under it, and the ❤️ could never land.
+      onDoubleTap: onHeart,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.lg),
         child: ColoredBox(

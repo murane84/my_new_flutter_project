@@ -5623,17 +5623,6 @@ class ApiService {
     throw Exception('Failed to check block status');
   }
 
-  Future<List<Map<String, dynamic>>> getFriendsList(String token) async {
-    final response = await http.get(
-      Uri.parse('${await _baseUrl}/users/friends'),
-      headers: _authHeaders(token),
-    );
-    if (response.statusCode == 200) {
-      return List<Map<String, dynamic>>.from(jsonDecode(response.body));
-    }
-    return [];
-  }
-
   // ── Stories (ephemeral 24h) ────────────────────────────────────────────────
 
   /// My + friends' active stories, grouped by author. Returns the raw group

@@ -2347,7 +2347,7 @@ class _MusicControlsState extends ConsumerState<MusicControls>
                             ],
                           ),
                         ),
-                        child: const Icon(Icons.bedtime_rounded,
+                        child: const Icon(Icons.snooze_rounded,
                             size: 18, color: Colors.white),
                       ),
                       const SizedBox(width: 10),

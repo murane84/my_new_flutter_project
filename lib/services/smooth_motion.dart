@@ -76,6 +76,10 @@ class SmoothMotion with WidgetsBindingObserver {
       return;
     }
     if (state != AppLifecycleState.resumed) return;
+    // Ask again even if the rate is the same: Android may have closed the
+    // window while music kept Ozily running, and a new window starts at the
+    // phone's default.
+    _asked = 0;
     _check();
     _watchHeat(true);
   }
@@ -87,7 +91,7 @@ class SmoothMotion with WidgetsBindingObserver {
   }
 
   /// While on screen, look at battery saver / heat once a minute (one small
-  /// call; the rate is only sent again when it changes).
+  /// call; the rate is only sent when it changes, or on coming back).
   void _watchHeat(bool on) {
     _watch?.cancel();
     _watch = on && !_weak && _verdict != 'slow'

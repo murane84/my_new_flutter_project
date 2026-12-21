@@ -17,6 +17,9 @@ AUDIO_UPLOAD_DIR = BASE_UPLOAD_DIR / "audio"
 AUDIO_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
+MAX_BYTES = 15 * 1024 * 1024  # as every voice note / song (attachments.py)
+
+
 # ✅ Upload Audio File
 @router.post("/audio")
 async def upload_audio(
@@ -35,6 +38,10 @@ async def upload_audio(
                 detail="Unsupported audio format"
             )
 
+        if (file.size or 0) > MAX_BYTES:
+            raise HTTPException(status_code=413,
+                                detail="File too large (max 15 MB).")
+
         # Generate unique filename
         unique_name = f"{uuid.uuid4()}.{file_extension}"
         file_path = AUDIO_UPLOAD_DIR / unique_name
@@ -51,4 +58,5 @@ async def upload_audio(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"⚠️ audio upload failed: {e}")
+        raise HTTPException(status_code=500, detail="Upload failed")

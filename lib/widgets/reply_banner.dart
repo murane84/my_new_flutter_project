@@ -211,7 +211,10 @@ class _ReplyBannerViewState extends State<_ReplyBannerView>
     if (!mounted) return;
     setState(() => _sending = false);
     if (res == null) {
-      showToast(context, "Couldn't send — check your connection",
+      showToast(
+          context,
+          ApiService.lastSendRefusal ??
+              "Couldn't send — check your connection",
           type: ToastType.error);
       return; // keep the draft
     }

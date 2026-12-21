@@ -159,7 +159,7 @@ class _OzilaneApproveScreenState extends State<OzilaneApproveScreen> {
     if (!_pwOk()) return;
     setState(() => _busy = true);
     final res = await _api.ozRecoverConfirm(
-        challengeId: _challengeId!, newPassword: _newPw.text);
+        challengeId: _challengeId!, newPassword: _newPw.text.trim());
     if (!mounted) return;
     setState(() => _busy = false);
     if (res['success'] == true) {
@@ -184,9 +184,9 @@ class _OzilaneApproveScreenState extends State<OzilaneApproveScreen> {
     setState(() => _busy = true);
     final res = _fallback == 'totp'
         ? await _api.ozRecoverTotp(
-            identifier: id, code: _code.text.trim(), newPassword: _newPw.text)
+            identifier: id, code: _code.text.trim(), newPassword: _newPw.text.trim())
         : await _api.ozRecoverBackup(
-            identifier: id, code: _code.text.trim(), newPassword: _newPw.text);
+            identifier: id, code: _code.text.trim(), newPassword: _newPw.text.trim());
     if (!mounted) return;
     setState(() => _busy = false);
     if (res['success'] == true) {

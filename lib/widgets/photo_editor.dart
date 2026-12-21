@@ -216,7 +216,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         ],
       ),
     );
-    ctrl.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (res != null) _addText(res);
   }
 

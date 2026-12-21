@@ -1971,7 +1971,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
           context,
           sent != null
               ? 'Sent to ${partner.name} 💞'
-              : 'Could not send it right now',
+              : (ApiService.lastSendRefusal ??
+                  'Could not send it right now'),
           type: sent != null ? ToastType.success : ToastType.error);
     }
   }
@@ -2093,7 +2094,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       context,
                       sent != null
                           ? 'Sent to ${partner.name} 💞'
-                          : 'Could not send it right now',
+                          : (ApiService.lastSendRefusal ??
+                  'Could not send it right now'),
                       type: sent != null
                           ? ToastType.success
                           : ToastType.error);
@@ -2425,7 +2427,8 @@ class HomePageState extends rp.ConsumerState<HomePage>
             context,
             sent != null
                 ? 'Sent to ${partner.name} 💞'
-                : 'Could not send it right now',
+                : (ApiService.lastSendRefusal ??
+                  'Could not send it right now'),
             type: sent != null ? ToastType.success : ToastType.error);
       }
     }

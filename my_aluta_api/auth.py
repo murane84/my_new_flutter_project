@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
@@ -151,12 +152,14 @@ def create_tokens(email: str, sid: str | None = None):
     claims = {"sub": email}
     if sid:
         claims["sid"] = sid
+    # `typ`: a short-lived access token can't be traded in for new ones
+    # (see /refresh) — one that leaks is over in minutes, not forever.
     access_token = create_token(
-        dict(claims),
+        {**claims, "typ": "access"},
         timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     refresh_token = create_token(
-        dict(claims),
+        {**claims, "typ": "refresh"},
         # Long-lived so a user who leaves the app idle/backgrounded for weeks is
         # never forced to re-enter credentials — the app silently refreshes.
         timedelta(days=365)
@@ -171,7 +174,30 @@ def update_last_seen(user_id: int, db: Session):
         db.commit()
 
 def get_user_by_email(db: Session, email: str) -> User:
-    return db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(User.email == email).first()
+    if user is not None or not email:
+        return user
+    # "Juma@x.co" and "juma@x.co" are one address. (Two older accounts that
+    # differ only so: each keeps its own exact spelling.)
+    same = db.query(User).filter(
+        func.lower(User.email) == email.lower()).limit(2).all()
+    return same[0] if len(same) == 1 else None
+
+
+def email_taken(db: Session, email: str) -> bool:
+    return db.query(User.id).filter(
+        func.lower(User.email) == (email or "").lower()).first() is not None
+
+
+# The least the server accepts, as for a reset (the app asks for more).
+MIN_PASSWORD = 6
+
+
+def check_new_password(pw: str | None) -> None:
+    if len(pw or "") < MIN_PASSWORD:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Password must be at least {MIN_PASSWORD} characters.")
 
 def check_inactivity(last_seen: datetime) -> bool:
     # Ensure last_seen is timezone-aware
@@ -281,8 +307,15 @@ def get_active_user(current_user: User = Depends(get_current_user)):
 
 @router.post("/register/")
 def register_user(user: UserCreate, db: Session = Depends(get_db)):
-    if get_user_by_email(db, user.email):
+    if email_taken(db, user.email):
         raise HTTPException(status_code=400, detail="Email already registered")
+    check_new_password(user.password)
+    name = (user.username or "").strip()
+    if not name or len(name) > 60:
+        raise HTTPException(status_code=400,
+                            detail="Enter a username (up to 60 characters).")
+    if db.query(User.id).filter(User.username == name).first():
+        raise HTTPException(status_code=400, detail="Username already taken")
 
     # Phone is mandatory and must be a valid E.164 number (+<cc><number>,
     # 8–15 digits) so it can be matched against contacts across countries.
@@ -310,7 +343,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
 
     hashed_password = get_password_hash(user.password)
     new_user = User(
-        username=user.username,
+        username=name,
         email=user.email,
         hashed_password=hashed_password,
         phone=phone,
@@ -398,6 +431,9 @@ def refresh_access_token(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
+    # (Tokens from before `typ` carry none: they go on as they were.)
+    if payload.get("typ") == "access":
+        raise HTTPException(status_code=401, detail="Invalid token")
 
     email = payload.get("sub")
     if not isinstance(email, str):
@@ -419,7 +455,7 @@ def refresh_access_token(
         if not sess or sess.revoked:
             raise HTTPException(status_code=403, detail="Session revoked")
         new_access_token = create_token(
-            {"sub": user.email, "sid": sid},
+            {"sub": user.email, "sid": sid, "typ": "access"},
             timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
         )
         return {"access_token": new_access_token, "token_type": "bearer"}

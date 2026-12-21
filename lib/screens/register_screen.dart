@@ -186,7 +186,7 @@ class RegisterPageState extends State<RegisterPage> {
       ),
     );
     final text = note.text.trim();
-    note.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (send != true || !mounted) return;
     final r = await ApiService().claimPhone(
       phone: phone,

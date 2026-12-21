@@ -20,6 +20,8 @@ from models import (
 from .users import get_current_user
 from auth import get_current_user_flexible
 
+from file_headers import upload_headers
+
 router = APIRouter(tags=["Attachments"])
 
 # Max attachment size. Media is stored in Postgres, so keep this modest —
@@ -412,9 +414,6 @@ def upload_media(
     A plain (sync) route on purpose: it runs in the thread pool, so storing
     the bytes never holds up the server's event loop (an album uploads
     several photos at once)."""
-    data = file.file.read()
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty file")
     _mime = (file.content_type or "").lower()
     # 🔒 Locked on the phone (sealed media): the bytes are unreadable here,
     # so the size check follows the kind the app says it is.
@@ -435,7 +434,11 @@ def upload_media(
         _cap = min(FILE_MAX_BYTES, _plan_cap)
     if _sealed:
         _cap += _cap // 2048 + 64  # the lock's own few bytes per 64 KiB
-    if len(data) > _cap:
+    # (Its size first: one that's too big is never read into memory.)
+    data = b"" if (file.size or 0) > _cap else file.file.read()
+    if not data and not file.size:
+        raise HTTPException(status_code=400, detail="Empty file")
+    if (file.size or 0) > _cap or len(data) > _cap:
         _mb = _cap // (1024 * 1024)
         _hint = ("" if _mime.startswith("image/") or _mime.startswith("audio/")
                  else billing.upgrade_hint(db, current_user))
@@ -494,7 +497,7 @@ def get_attachment(
     if asset.data is None:
         raise HTTPException(status_code=410, detail="Attachment no longer on server")
     headers = {
-        "Content-Disposition": f'inline; filename="{asset.name or asset_id}"',
+        **upload_headers(asset.name or asset_id, asset.mime),
         # Immutable, but PRIVATE now that access is per-user — shared proxies /
         # CDNs must not cache it; the client may.
         "Cache-Control": "private, max-age=31536000, immutable",

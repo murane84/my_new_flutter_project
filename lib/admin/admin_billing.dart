@@ -177,7 +177,7 @@ class _AdminBillingPageState extends State<AdminBillingPage> {
         ],
       ),
     );
-    why.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (reason == null || !mounted) return;
     final pw = await askPassword(context,
         title: 'Reject ${p['txn_code']}?', action: 'Reject');
@@ -475,7 +475,7 @@ class _AdminBillingPageState extends State<AdminBillingPage> {
         ),
       ),
     );
-    ctl.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (value == null || !mounted) return;
     final pw = await askPassword(context,
         title: 'Change it to ${_limitText(value, '${meter['unit']}')}?',

@@ -398,20 +398,13 @@ async def _now_playing_update(uid: int, track, playing: bool, username: str,
 # ── Database lookups for the socket, run off the event loop (to_thread) so
 # a busy connection pool can never stall every other socket and request.
 
-def _blocked_pair(a: int, b: int) -> bool:
-    import crud as _crud
-    db = SessionLocal()
-    try:
-        return bool(_crud.blocked_either(db, a, b))
-    finally:
-        db.close()
-
-
 def _typing_info(cid: int, uid: int):
     import crud_conversations as cc
     db = SessionLocal()
     try:
         members = cc.member_ids(db, cid)
+        if int(uid) not in {int(m) for m in members}:
+            return ([], "", "")  # not in that group: nobody hears it
         sender = db.query(User).filter(User.id == uid).first()
         return (members, (sender.phone or "") if sender else "",
                 (sender.username or "") if sender else "")
@@ -645,13 +638,14 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                 to = data.get("to")
                 conv = data.get("conv")
                 if to is not None:
-                    # Never across a block (typing is presence too).
+                    # Never across a block (typing is presence too), nor
+                    # from a stranger: only someone who may message them.
                     try:
                         if await asyncio.to_thread(
-                                _blocked_pair, int(user_id), int(to)):
+                                _call_blocked, int(user_id), int(to)):
                             to = None
                     except Exception:
-                        pass
+                        to = None
                 if to is not None:
                     try:
                         await notify_user(
@@ -1030,12 +1024,20 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
                         # The call ended: push a dismiss so a killed/backgrounded
                         # callee's ringing notification stops instead of ringing
                         # out the full 45s window.
+                        # (Only from someone who could have called them: a
+                        # stranger can't keep waking a phone by its id.)
                         try:
-                            asyncio.create_task(asyncio.to_thread(
-                                send_push_to_user,
-                                int(to),
-                                {"type": etype},
-                            ))
+                            try:
+                                _stop = await asyncio.to_thread(
+                                    _call_blocked, int(user_id), int(to))
+                            except Exception:
+                                _stop = False  # can't tell: stop the ringing
+                            if not _stop:
+                                asyncio.create_task(asyncio.to_thread(
+                                    send_push_to_user,
+                                    int(to),
+                                    {"type": etype},
+                                ))
                         except Exception:
                             pass
             elif etype == "now_playing":

@@ -31,6 +31,8 @@ from .users import get_current_user
 from auth import get_current_user_flexible
 from websocket_manager import safe_notify_user
 
+from file_headers import upload_headers
+
 router = APIRouter(prefix="/stories", tags=["Stories"])
 
 # A story lives for 24 hours from posting.
@@ -473,7 +475,8 @@ def get_story_media(
     return Response(
         content=asset.data,
         media_type=asset.mime or "application/octet-stream",
-        headers={"Cache-Control": "private, max-age=86400, immutable"},
+        headers={**upload_headers(asset.name or asset_id, asset.mime),
+                 "Cache-Control": "private, max-age=86400, immutable"},
     )
 
 

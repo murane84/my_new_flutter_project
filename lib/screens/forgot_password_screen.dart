@@ -120,13 +120,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       res = await ApiService().resetPasswordWithEmailCode(
         email: _email.text.trim(),
         code: _code.text.trim(),
-        newPassword: _newPw.text,
+        newPassword: _newPw.text.trim(), // as sign-in takes it
       );
     } else {
       res = await ApiService().resetPasswordWithTotp(
         email: _email.text.trim(),
         code: _code.text.trim(),
-        newPassword: _newPw.text,
+        newPassword: _newPw.text.trim(), // as sign-in takes it
       );
     }
     if (!mounted) return;

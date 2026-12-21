@@ -164,7 +164,7 @@ class _AdminCategoryNamesPageState extends State<AdminCategoryNamesPage> {
       ),
     );
     final text = ctrl.text;
-    ctrl.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (save != true || !mounted) return;
     try {
       final out = await _api.post('/admin/api/blocked-words', {

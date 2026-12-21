@@ -57,7 +57,7 @@ class _ForcePasswordChangeScreenState extends State<ForcePasswordChangeScreen> {
     setState(() => _busy = true);
     final res = await ApiService().updateProfile(
       currentPassword: widget.currentPassword,
-      newPassword: _newPw.text,
+      newPassword: _newPw.text.trim(),
     );
     if (!mounted) return;
     setState(() => _busy = false);

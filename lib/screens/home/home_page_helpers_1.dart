@@ -2126,7 +2126,8 @@ extension _HomePageHelpers1 on HomePageState {
                                 context,
                                 sent != null
                                     ? 'Sent to $name 💞'
-                                    : 'Could not send it right now',
+                                    : (ApiService.lastSendRefusal ??
+                  'Could not send it right now'),
                                 type: sent != null
                                     ? ToastType.success
                                     : ToastType.error);

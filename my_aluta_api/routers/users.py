@@ -216,6 +216,10 @@ def update_profile(
     if payload.username is not None:
         new_username = payload.username.strip()
         if new_username and new_username != current_user.username:
+            if len(new_username) > 60:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Enter a username (up to 60 characters).")
             clash = (
                 db.query(User)
                 .filter(User.username == new_username, User.id != current_user.id)
@@ -260,6 +264,8 @@ def update_profile(
             payload.current_password, current_user.hashed_password
         ):
             raise HTTPException(status_code=400, detail="Current password is incorrect")
+        from auth import check_new_password
+        check_new_password(payload.new_password)
         current_user.hashed_password = get_password_hash(payload.new_password)
         current_user.must_change_password = False
         # A new password signs out every OTHER device (this one stays), like

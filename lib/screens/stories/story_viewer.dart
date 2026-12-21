@@ -1696,21 +1696,29 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
     return sent != null;
   }
 
+  /// The GIF that went while its words didn't yet ("person|address").
+  String? _gifGone;
+
   /// 🔒 The GIF on its own, then the words (sealed like any 1:1 text) — a
   /// GIF lives on GIPHY's servers and can't be sealed, so it never carries
   /// the words in the clear. Words last, so the Circle list and the banner
   /// show what was said, not just "🎞️ GIF".
   Future<Map<String, dynamic>?> _sendWithGif(
       int to, String content, String? gifUrl) async {
-    if (gifUrl != null) {
+    // The words failed last time after the GIF had gone: a second try sends
+    // just the words, not the GIF again.
+    if (gifUrl != null && _gifGone != '$to|$gifUrl') {
       final gif = await ApiService().sendMessage(to, '',
           messageType: 'image',
           mediaUrl: gifUrl,
           mediaName: 'sticker.gif',
           mediaMime: 'image/gif');
       if (gif == null) return null;
+      _gifGone = '$to|$gifUrl';
     }
-    return ApiService().sendMessage(to, content);
+    final sent = await ApiService().sendMessage(to, content);
+    if (sent != null) _gifGone = null;
+    return sent;
   }
 
   Future<String?> _pickSticker(BuildContext ctx) => showAdaptiveSheet<String>(

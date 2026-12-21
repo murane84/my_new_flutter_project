@@ -523,7 +523,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       phone: _phone.text.trim(),
       avatarUrl: _avatarUrl,
       currentPassword: wantsPwChange ? _currentPw.text : null,
-      newPassword: wantsPwChange ? _newPw.text : null,
+      // (Without spaces at the ends, as sign-up and sign-in take it — else it
+      // could never be typed right again.)
+      newPassword: wantsPwChange ? _newPw.text.trim() : null,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -621,7 +623,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         },
       ),
     );
-    confirmCtrl.dispose();
+    // (Not disposed: the dialog's field is still on screen while it fades out.)
     if (ok != true) return;
 
     if (!mounted) return;

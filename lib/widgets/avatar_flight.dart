@@ -482,24 +482,30 @@ class _Plain extends StatelessWidget {
       Material(type: MaterialType.transparency, child: child);
 }
 
-/// The page under a header a photo is flying into (a chat's messages):
-/// held back while the photo and name are on their way, then shown in step
-/// with them — fading and rising in over the flight's second half, so it is
-/// fully there as they land. Never seen before its header: no messages
-/// drawn under a photo still crossing the screen. No flight (less motion, a
-/// chat opened from elsewhere): simply there.
+/// The page under a header a photo is flying into (a chat's messages, its
+/// header's buttons): held back while the photo and name are on their way,
+/// then shown in step with them — fading (and rising [rise] px) in over the
+/// flight's second part, so it is fully there as they land. When they fly
+/// home it fades away over the first part. [awaitHome]: the page they fly
+/// home TO (the chat list): hidden as it comes back, then fading in over the
+/// flight home's second part, so they land on it as it settles. No flight
+/// (less motion, a chat opened from elsewhere): simply there.
 class FlightReveal extends StatefulWidget {
   const FlightReveal(
       {super.key,
       required this.child,
       this.place = PanelFlight.chat,
-      this.enabled = true});
+      this.enabled = true,
+      this.awaitHome = false,
+      this.rise = 12});
   final Widget child;
   final String place;
 
-  /// false: always shown (the list the photo is leaving keeps its own
-  /// fade-out).
+  /// false: not a page a flight lands on (the list the photo leaves keeps
+  /// its own fade-out).
   final bool enabled;
+  final bool awaitHome;
+  final double rise;
 
   @override
   State<FlightReveal> createState() => _FlightRevealState();
@@ -509,13 +515,20 @@ class _FlightRevealState extends State<FlightReveal>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this,
-      value: widget.enabled && PanelFlight.flying.value == widget.place
+      value: (widget.enabled && PanelFlight.flying.value == widget.place) ||
+              widget.awaitHome
           ? 0
           : 1);
   int _seen = PanelFlight.launched.value;
+  bool _waitHome = false;
+  Timer? _noFlight;
 
   // From a third of the way in to just after the landing.
   static const Curve _inStep = Interval(0.3, 1, curve: Curves.easeOutCubic);
+  // Leaving: gone over the first part of the flight home.
+  static const Curve _outStep = Interval(0, 0.6, curve: Curves.easeInCubic);
+  // Coming back under a flight home: from a third of the way to the landing.
+  static const Curve _backStep = Interval(0.3, 1, curve: Curves.easeOutCubic);
 
   @override
   void initState() {
@@ -523,21 +536,35 @@ class _FlightRevealState extends State<FlightReveal>
     PanelFlight.flying.addListener(_onFlying);
     PanelFlight.launched.addListener(_onLaunch);
     PanelFlight.homing.addListener(_onHoming);
+    if (widget.awaitHome) _armHome();
   }
 
-  // Back to the list: the header's photo and name fly home, and this page
-  // (the chat being left) fades and sinks away over the first part of their
-  // flight — gone before they land, the list showing through.
-  static const Curve _outStep = Interval(0, 0.6, curve: Curves.easeInCubic);
+  /// Wait for the flight home; if none comes (the row is off screen, less
+  /// motion), show at once.
+  void _armHome() {
+    _waitHome = true;
+    _noFlight?.cancel();
+    _noFlight = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted || !_waitHome) return;
+      _waitHome = false;
+      _c.animateTo(1, duration: Motion.quick, curve: Curves.easeOutCubic);
+    });
+  }
 
   void _onHoming() {
     if (!mounted ||
-        !widget.enabled ||
         PanelFlight.homing.value == null ||
         PanelFlight.homingPlace != widget.place) {
       return;
     }
-    if (_c.value <= 0) return;
+    if (_waitHome) {
+      _waitHome = false;
+      _noFlight?.cancel();
+      _c.value = 0;
+      _c.animateTo(1, duration: PanelFlight.homeTime, curve: _backStep);
+      return;
+    }
+    if (!widget.enabled || _c.value <= 0) return;
     _c.animateBack(0, duration: PanelFlight.homeTime, curve: _outStep);
   }
 
@@ -548,18 +575,30 @@ class _FlightRevealState extends State<FlightReveal>
       _c.value = 0;
     } else if (_c.value < 1 && !_c.isAnimating) {
       // The flight never took off (no header found): show it now.
-      _c.animateTo(1,
-          duration: Motion.quick, curve: Curves.easeOutCubic);
+      _c.animateTo(1, duration: Motion.quick, curve: Curves.easeOutCubic);
     }
   }
 
-  // Built again as the page that's showing (a page on its way out is never
-  // rebuilt): if nothing is flying, it must be in full view — never left
-  // faded by a flight that ended some other way.
   @override
   void didUpdateWidget(FlightReveal old) {
     super.didUpdateWidget(old);
-    if (_c.value < 1 &&
+    // One spot that changes role (the header row: a chat's, then the
+    // list's): it takes on the new role's start.
+    if (widget.awaitHome && !old.awaitHome) {
+      _c.value = 0;
+      _armHome();
+      return;
+    }
+    if (widget.enabled &&
+        !old.enabled &&
+        PanelFlight.flying.value == widget.place) {
+      _c.value = 0; // a chat opening: wait for its photo to take off
+      return;
+    }
+    // Built again as the page that's showing (a page on its way out is
+    // never rebuilt): if nothing is flying, it must be in full view.
+    if (!_waitHome &&
+        _c.value < 1 &&
         !_c.isAnimating &&
         PanelFlight.flying.value != widget.place &&
         PanelFlight.homing.value == null) {
@@ -581,6 +620,7 @@ class _FlightRevealState extends State<FlightReveal>
 
   @override
   void dispose() {
+    _noFlight?.cancel();
     PanelFlight.flying.removeListener(_onFlying);
     PanelFlight.launched.removeListener(_onLaunch);
     PanelFlight.homing.removeListener(_onHoming);
@@ -593,12 +633,15 @@ class _FlightRevealState extends State<FlightReveal>
         // Fades without building anything again; nothing is painted at all
         // while hidden, and at full view it costs nothing.
         opacity: _c,
-        child: AnimatedBuilder(
-          animation: _c,
-          child: widget.child,
-          // The same widgets all the way (the chat inside is never rebuilt).
-          builder: (_, child) => Transform.translate(
-              offset: Offset(0, (1 - _c.value) * 12), child: child),
-        ),
+        child: widget.rise == 0
+            ? widget.child
+            : AnimatedBuilder(
+                animation: _c,
+                child: widget.child,
+                // The same widgets all the way (never rebuilt inside).
+                builder: (_, child) => Transform.translate(
+                    offset: Offset(0, (1 - _c.value) * widget.rise),
+                    child: child),
+              ),
       );
 }

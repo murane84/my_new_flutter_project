@@ -4351,6 +4351,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
   // still marked (came back + a new message within a second) breathes again.
   int _flashGen = 0;
   Timer? _flashTimer;
+  // True for the build that brings the list back from a chat (see
+  // FlightReveal.awaitHome).
+  bool _homeBound = false;
+  static bool _still(BuildContext c) =>
+      MediaQuery.maybeDisableAnimationsOf(c) ?? false;
   // The row I opened a chat from — it blinks when I come back.
   String? _openedKey;
   // Chats that got a new message while I was scrolled away / elsewhere →
@@ -7631,6 +7636,12 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 // header — never drawn under them while they're on the way.
                 child: FlightReveal(
                 enabled: _activeGroup != null || _activeFriendId != null,
+                // The list a chat's photo flies home to: it comes back in
+                // step with that flight, settled as the photo lands.
+                awaitHome: _homeBound &&
+                    _activeGroup == null &&
+                    _activeFriendId == null,
+                rise: _activeGroup != null || _activeFriendId != null ? 12 : 0,
                 child: RepaintBoundary(
                 child: _activeGroup != null
                   ? ChatPage(
@@ -7748,7 +7759,15 @@ class HomePageState extends rp.ConsumerState<HomePage>
       {bool phone = false, bool decorated = true}) {
     final column = Column(
         children: [
-          _buildChatHeader(context),
+          // The header's buttons and words come and go with the chat's
+          // messages (its photo and name glide on their own), so the glide
+          // lands on a calm bar, not a busy one.
+          FlightReveal(
+            enabled: _activeFriendId != null || _activeGroup != null,
+            awaitHome: _homeBound,
+            rise: 0,
+            child: _buildChatHeader(context),
+          ),
           _buildGroupJoinBanner(context),
           SizedBox(
               height: _phoneHeader &&
@@ -8341,7 +8360,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
       _searchBeforeChat = '';
       final came = _openedKey;
       _openedKey = null;
+      // This build brings the list back: it (and its header) wait for the
+      // photo's flight home and come in with it (see FlightReveal).
+      _homeBound = came != null && !_deskSplit && !_still(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _homeBound = false;
         if (!mounted || _activeFriendId != null || _activeGroup != null) {
           return;
         }

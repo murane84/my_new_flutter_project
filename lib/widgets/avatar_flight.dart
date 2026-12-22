@@ -167,6 +167,10 @@ class PanelFlight {
   /// [FlightHome]); null when none is.
   static final ValueNotifier<String?> homing = ValueNotifier<String?>(null);
 
+  /// Bumped as a flight in really takes off (its header was found): the
+  /// page under that header starts showing in step with it ([FlightReveal]).
+  static final ValueNotifier<int> launched = ValueNotifier<int>(0);
+
   static const String chat = 'chat';
 
   // Per place: where its photo (or icon) and name land — reported while a
@@ -246,6 +250,7 @@ class PanelFlight {
       if (nameFrom != null && name != null && nameTo != null)
         (nameFrom.shift(-origin), () => live('$place/name', nameTo), name),
     ];
+    launched.value++;
     await _run(overlay, legs, Motion.emphasized, Motion.move);
     if (gen == _gen) flying.value = null;
   }
@@ -465,4 +470,91 @@ class _Plain extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Material(type: MaterialType.transparency, child: child);
+}
+
+/// The page under a header a photo is flying into (a chat's messages):
+/// held back while the photo and name are on their way, then shown in step
+/// with them — fading and rising in over the flight's second half, so it is
+/// fully there as they land. Never seen before its header: no messages
+/// drawn under a photo still crossing the screen. No flight (less motion, a
+/// chat opened from elsewhere): simply there.
+class FlightReveal extends StatefulWidget {
+  const FlightReveal(
+      {super.key,
+      required this.child,
+      this.place = PanelFlight.chat,
+      this.enabled = true});
+  final Widget child;
+  final String place;
+
+  /// false: always shown (the list the photo is leaving keeps its own
+  /// fade-out).
+  final bool enabled;
+
+  @override
+  State<FlightReveal> createState() => _FlightRevealState();
+}
+
+class _FlightRevealState extends State<FlightReveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this,
+      value: widget.enabled && PanelFlight.flying.value == widget.place
+          ? 0
+          : 1);
+  int _seen = PanelFlight.launched.value;
+
+  // From a third of the way in to just after the landing.
+  static const Curve _inStep = Interval(0.3, 1, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    PanelFlight.flying.addListener(_onFlying);
+    PanelFlight.launched.addListener(_onLaunch);
+  }
+
+  void _onFlying() {
+    if (!mounted || !widget.enabled) return;
+    if (PanelFlight.flying.value == widget.place) {
+      // Another chat opened while this one shows (computers): it gives way.
+      _c.value = 0;
+    } else if (_c.value < 1 && !_c.isAnimating) {
+      // The flight never took off (no header found): show it now.
+      _c.animateTo(1,
+          duration: Motion.quick, curve: Curves.easeOutCubic);
+    }
+  }
+
+  void _onLaunch() {
+    if (!mounted || !widget.enabled || PanelFlight.launched.value == _seen) {
+      return;
+    }
+    _seen = PanelFlight.launched.value;
+    if (PanelFlight.flying.value != widget.place || _c.value >= 1) return;
+    _c.value = 0;
+    _c.animateTo(1,
+        duration: Motion.emphasized + const Duration(milliseconds: 60),
+        curve: _inStep);
+  }
+
+  @override
+  void dispose() {
+    PanelFlight.flying.removeListener(_onFlying);
+    PanelFlight.launched.removeListener(_onLaunch);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        // The same widgets all the way (the chat inside is never rebuilt).
+        builder: (_, child) => Opacity(
+          opacity: _c.value,
+          child: Transform.translate(
+              offset: Offset(0, (1 - _c.value) * 12), child: child),
+        ),
+      );
 }

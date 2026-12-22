@@ -7626,6 +7626,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
               // web at fractional scaling, and repaints stay inside.
               child: PixelSnap(
                 key: ValueKey('rb_${_activeGroup?['id']}_$_activeFriendId'),
+                // Shown in step with the photo and name gliding into the
+                // header — never drawn under them while they're on the way.
+                child: FlightReveal(
+                enabled: _activeGroup != null || _activeFriendId != null,
                 child: RepaintBoundary(
                 child: _activeGroup != null
                   ? ChatPage(
@@ -7698,6 +7702,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       initialReplyTo: _pendingReplyTo,
                     ))
                   : (split ? _pickAChat(context) : _buildFriendList(context)),
+                ),
                 ),
                 ),
                 );

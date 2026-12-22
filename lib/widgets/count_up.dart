@@ -127,6 +127,19 @@ class _CountUpTextState extends State<CountUpText>
   }
 
   @override
+  void didUpdateWidget(CountUpText old) {
+    super.didUpdateWidget(old);
+    // New words (a language switch, a refreshed figure): its amount is
+    // found again — the old one's place in the old words could be past the
+    // new words' end — and shown at once, not counted a second time.
+    if (widget.text != old.text) {
+      _m = CountUpText._amount.firstMatch(widget.text);
+      _c.stop();
+      _c.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
     _c.dispose();
     super.dispose();

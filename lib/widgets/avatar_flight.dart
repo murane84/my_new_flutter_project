@@ -167,6 +167,9 @@ class PanelFlight {
   /// [FlightHome]); null when none is.
   static final ValueNotifier<String?> homing = ValueNotifier<String?>(null);
 
+  /// How long a flight home takes (the same as the way in).
+  static const Duration homeTime = Motion.emphasized;
+
   /// Bumped as a flight in really takes off (its header was found): the
   /// page under that header starts showing in step with it ([FlightReveal]).
   static final ValueNotifier<int> launched = ValueNotifier<int>(0);
@@ -290,7 +293,9 @@ class PanelFlight {
         (n0.shift(-origin), () => (nameTo() ?? nameLand).shift(-origin), name),
     ];
     homing.value = rowKey;
-    await _run(overlay, legs, Motion.standard, Motion.move);
+    // The way in, played back: as long, the same ease ([FlightReveal] fades
+    // the page away in step).
+    await _run(overlay, legs, homeTime, Motion.move);
     if (homing.value == rowKey) homing.value = null;
   }
 
@@ -512,6 +517,20 @@ class _FlightRevealState extends State<FlightReveal>
     super.initState();
     PanelFlight.flying.addListener(_onFlying);
     PanelFlight.launched.addListener(_onLaunch);
+    PanelFlight.homing.addListener(_onHoming);
+  }
+
+  // Back to the list: the header's photo and name fly home, and this page
+  // (the chat being left) fades and sinks away over the first part of their
+  // flight — gone before they land, the list showing through.
+  static const Curve _outStep = Interval(0, 0.6, curve: Curves.easeInCubic);
+
+  void _onHoming() {
+    if (!mounted || !widget.enabled || PanelFlight.homing.value == null) {
+      return;
+    }
+    if (_c.value <= 0) return;
+    _c.animateBack(0, duration: PanelFlight.homeTime, curve: _outStep);
   }
 
   void _onFlying() {
@@ -542,6 +561,7 @@ class _FlightRevealState extends State<FlightReveal>
   void dispose() {
     PanelFlight.flying.removeListener(_onFlying);
     PanelFlight.launched.removeListener(_onLaunch);
+    PanelFlight.homing.removeListener(_onHoming);
     _c.dispose();
     super.dispose();
   }

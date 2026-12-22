@@ -167,6 +167,10 @@ class PanelFlight {
   /// [FlightHome]); null when none is.
   static final ValueNotifier<String?> homing = ValueNotifier<String?>(null);
 
+  /// Whose header the flight home ([homing]) left: a chat's, or Our Space's
+  /// (whose sections must never fade the chat still open beneath it).
+  static String? homingPlace;
+
   /// How long a flight home takes (the same as the way in).
   static const Duration homeTime = Motion.emphasized;
 
@@ -292,6 +296,7 @@ class PanelFlight {
       if (n0 != null && nameTo != null && nameLand != null && name != null)
         (n0.shift(-origin), () => (nameTo() ?? nameLand).shift(-origin), name),
     ];
+    homingPlace = place;
     homing.value = rowKey;
     // The way in, played back: as long, the same ease ([FlightReveal] fades
     // the page away in step).
@@ -526,7 +531,10 @@ class _FlightRevealState extends State<FlightReveal>
   static const Curve _outStep = Interval(0, 0.6, curve: Curves.easeInCubic);
 
   void _onHoming() {
-    if (!mounted || !widget.enabled || PanelFlight.homing.value == null) {
+    if (!mounted ||
+        !widget.enabled ||
+        PanelFlight.homing.value == null ||
+        PanelFlight.homingPlace != widget.place) {
       return;
     }
     if (_c.value <= 0) return;
@@ -542,6 +550,20 @@ class _FlightRevealState extends State<FlightReveal>
       // The flight never took off (no header found): show it now.
       _c.animateTo(1,
           duration: Motion.quick, curve: Curves.easeOutCubic);
+    }
+  }
+
+  // Built again as the page that's showing (a page on its way out is never
+  // rebuilt): if nothing is flying, it must be in full view — never left
+  // faded by a flight that ended some other way.
+  @override
+  void didUpdateWidget(FlightReveal old) {
+    super.didUpdateWidget(old);
+    if (_c.value < 1 &&
+        !_c.isAnimating &&
+        PanelFlight.flying.value != widget.place &&
+        PanelFlight.homing.value == null) {
+      _c.value = 1;
     }
   }
 
@@ -567,13 +589,15 @@ class _FlightRevealState extends State<FlightReveal>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        child: widget.child,
-        // The same widgets all the way (the chat inside is never rebuilt).
-        builder: (_, child) => Opacity(
-          opacity: _c.value,
-          child: Transform.translate(
+  Widget build(BuildContext context) => FadeTransition(
+        // Fades without building anything again; nothing is painted at all
+        // while hidden, and at full view it costs nothing.
+        opacity: _c,
+        child: AnimatedBuilder(
+          animation: _c,
+          child: widget.child,
+          // The same widgets all the way (the chat inside is never rebuilt).
+          builder: (_, child) => Transform.translate(
               offset: Offset(0, (1 - _c.value) * 12), child: child),
         ),
       );

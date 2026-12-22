@@ -169,6 +169,7 @@ class PanelFlight {
   static final Map<String, Rect> _target = {}, _last = {};
   static final Map<String, String?> _lastTag = {};
   static final List<OverlayEntry> _entries = [];
+  static int _gen = 0; // the latest flight in: an older one never ends it
 
   /// Where the open chat's header photo / name are drawn (global), for a
   /// page opened from that chat to glide them on (see [AvatarFlight.start]).
@@ -194,6 +195,7 @@ class PanelFlight {
     // Measured before waiting, so no context is used across the gap.
     final ovBox = overlay.context.findRenderObject() as RenderBox?;
     _clear();
+    final gen = ++_gen;
     homing.value = null;
     _target.remove('$place/face');
     _target.remove('$place/name');
@@ -205,7 +207,7 @@ class PanelFlight {
     final to = _target['$place/face'];
     final nameTo = _target['$place/name'];
     if (to == null) {
-      if (flying.value == place) flying.value = null;
+      if (gen == _gen) flying.value = null;
       return;
     }
     final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
@@ -215,7 +217,7 @@ class PanelFlight {
         (nameFrom.shift(-origin), nameTo.shift(-origin), name),
     ];
     await _run(overlay, legs, Motion.emphasized, Motion.move);
-    if (flying.value == place) flying.value = null;
+    if (gen == _gen) flying.value = null;
   }
 
   /// The way back: [place]'s header photo (and name) fly home to the row or
@@ -254,6 +256,11 @@ class PanelFlight {
   static Future<void> _run(OverlayState overlay,
       List<(Rect, Rect, Widget)> legs, Duration d, Curve curve) {
     final done = Completer<void>();
+    // Never left waiting: a page closed mid-flight takes its doubles away
+    // without their end, and the real photo / name must still come back.
+    Timer(d + const Duration(milliseconds: 200), () {
+      if (!done.isCompleted) done.complete();
+    });
     for (final (i, (a, b, w)) in legs.indexed) {
       late final OverlayEntry entry;
       entry = OverlayEntry(

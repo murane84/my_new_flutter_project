@@ -2387,7 +2387,8 @@ extension _HomeFriendListView on HomePageState {
             // unread badge. No call button — calling is a swipe right.
             Builder(builder: (_) {
               final playing = npLine != null;
-              final badge = _unreadBadge(scheme, textColor, unread);
+              final badge =
+                  _unreadBadge(scheme, textColor, unread, who: 's${f['id']}');
               final pin = _pinMark(f, scheme);
               final pinned = _pinnedChats.contains(_pinKeyOf(f));
               return Column(
@@ -2442,6 +2443,7 @@ extension _HomeFriendListView on HomePageState {
                     right: -6,
                     child: IgnorePointer(
                       child: _unreadBadge(scheme, textColor, unread,
+                          who: 's${f['id']}',
                           ring: Theme.of(context).colorScheme.surface),
                     ),
                   ),
@@ -2732,7 +2734,7 @@ extension _HomeFriendListView on HomePageState {
   /// The unread count pill: theme colour; soft grey when muted; [ring]
   /// outlines it when it sits on the 🎧 button's corner.
   Widget _unreadBadge(ColorScheme scheme, Color textColor, int unread,
-      {bool muted = false, Color? ring}) {
+      {bool muted = false, Color? ring, String? who}) {
     return Container(
       constraints: const BoxConstraints(minWidth: 18),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2744,6 +2746,9 @@ extension _HomeFriendListView on HomePageState {
       // New messages roll the number up (3 → 7), with one small pop.
       child: CountUp(
         value: unread,
+        // Rows are reused as the list moves: never roll from another
+        // chat's number.
+        who: who,
         text: (n) => Text(
           n > 99 ? '99+' : '$n',
           textAlign: TextAlign.center,
@@ -3151,7 +3156,8 @@ extension _HomeFriendListView on HomePageState {
                               size: 11, color: scheme.onPrimary),
                         ),
                       if (hasUnread)
-                        _unreadBadge(scheme, textColor, unread, muted: muted),
+                        _unreadBadge(scheme, textColor, unread,
+                            muted: muted, who: 'g$gid'),
                     ]),
                   ],
                 ],

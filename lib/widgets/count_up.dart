@@ -9,10 +9,14 @@ class CountUp extends StatefulWidget {
       {super.key,
       required this.value,
       required this.text,
+      this.who,
       this.pop = true,
       this.duration = const Duration(milliseconds: 400)});
 
   final int value;
+
+  /// Whose number it is: a different one shows at once, never rolls.
+  final Object? who;
 
   /// How a value reads ("99+" past 99, "200 MB"…).
   final Widget Function(int value) text;
@@ -33,7 +37,10 @@ class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
   void didUpdateWidget(CountUp old) {
     super.didUpdateWidget(old);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (widget.value > old.value && !still) {
+    if (widget.who != old.who) {
+      _made?.stop();
+      _made?.value = 1;
+    } else if (widget.value > old.value && !still) {
       // From where it stands now (a second message mid-count goes on).
       _from = _shown(old.value);
       _c.forward(from: 0);
@@ -131,9 +138,14 @@ class _CountUpTextState extends State<CountUpText>
       animation: _c,
       builder: (_, _) {
         final v = (to * Curves.easeOutCubic.transform(_c.value)).round();
+        // Same width all the way (figure spaces, even digits): the lines
+        // never re-wrap as it counts.
+        final digits = m.group(1)!.length;
         return Text(
-          widget.text.replaceRange(m.start, m.end, '$v'),
-          style: widget.style,
+          widget.text.replaceRange(
+              m.start, m.end, '$v'.padLeft(digits, '\u2007')),
+          style: (widget.style ?? const TextStyle()).copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()]),
           textAlign: widget.textAlign,
         );
       },

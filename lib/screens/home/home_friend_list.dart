@@ -34,7 +34,7 @@ extension _HomeFriendListView on HomePageState {
       // DMs by the device's UTC offset and lets groups float above DMs that are
       // actually newer. If the string carried no zone, read it as UTC so both
       // sort on the same absolute scale.
-      final hasZone = s.endsWith('Z') || RegExp(r'[+-]\d\d:?\d\d$').hasMatch(s);
+      final hasZone = s.endsWith('Z') || _zoneTail.hasMatch(s);
       final norm = hasZone
           ? dt
           : DateTime.utc(dt.year, dt.month, dt.day, dt.hour, dt.minute,
@@ -47,19 +47,30 @@ extension _HomeFriendListView on HomePageState {
                 of: m, registered: (m['username'] ?? '').toString()))
         .toString()
         .toLowerCase();
-    combined.sort((a, b) {
+    // Each chat's keys worked out ONCE (this runs on every rebuild of the
+    // list; the sort compares each chat many times — reading its time and
+    // name afresh on every comparison was the list's biggest cost).
+    final keyed = [
+      for (final m in combined)
+        (_pinnedChats.indexOf(_pinKeyOf(m)), lastMillis(m), m),
+    ];
+    final names = Map<Map<String, dynamic>, String>.identity();
+    String nameOf(Map<String, dynamic> m) => names[m] ??= nameKey(m);
+    keyed.sort((a, b) {
       // Pinned chats ride on top (in the order they were pinned), then
       // everything else by recency.
-      final pa = _pinnedChats.indexOf(_pinKeyOf(a));
-      final pb = _pinnedChats.indexOf(_pinKeyOf(b));
+      final pa = a.$1, pb = b.$1;
       if (pa != -1 || pb != -1) {
         if (pa == -1) return 1;
         if (pb == -1) return -1;
         return pa.compareTo(pb);
       }
-      final byTime = lastMillis(b).compareTo(lastMillis(a));
-      return byTime != 0 ? byTime : nameKey(a).compareTo(nameKey(b));
+      final byTime = b.$2.compareTo(a.$2);
+      return byTime != 0 ? byTime : nameOf(a.$3).compareTo(nameOf(b.$3));
     });
+    combined
+      ..clear()
+      ..addAll([for (final k in keyed) k.$3]);
 
     // "Listening now" zone: friends currently playing music rise to the top,
     // everyone else drops to "Your circle" (presence over recency — the seed of
@@ -3859,3 +3870,6 @@ class _ProgressLinePainter extends CustomPainter {
   bool shouldRepaint(_ProgressLinePainter o) =>
       o.color != color || o.track != track || o.progress != progress;
 }
+
+/// A timestamp's zone at its end ("+03:00", "-0500").
+final RegExp _zoneTail = RegExp(r'[+-]\d\d:?\d\d$');

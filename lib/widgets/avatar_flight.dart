@@ -233,8 +233,9 @@ class PanelFlight {
     }
 
     flying.addListener(check);
-    // Never longer than a flight could take.
-    Timer(const Duration(milliseconds: 900), () {
+    // Never longer than a flight could take (its wait for the chat to be
+    // ready, at most ~0.6 s, and the glide itself).
+    Timer(const Duration(milliseconds: 1500), () {
       flying.removeListener(check);
       if (!done.isCompleted) done.complete();
     });

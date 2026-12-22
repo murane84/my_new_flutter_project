@@ -7618,16 +7618,22 @@ class HomePageState extends rp.ConsumerState<HomePage>
     return AnimatedSwitcher(
               duration: Motion.standard,
               switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, anim) => FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0.04, 0),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
-                ),
-              ),
+              transitionBuilder: (child, anim) =>
+                  // The list (coming back, or leaving): a plain fade — it
+                  // never slides sideways under a photo flying home to one
+                  // of its rows. A chat slides in a touch from the side.
+                  child.key == const ValueKey('rb_null_null')
+                      ? FadeTransition(opacity: anim, child: child)
+                      : FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0.04, 0),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
+                          ),
+                        ),
               // Whole-pixel origin + own layer: no 1px twitch on desktop /
               // web at fractional scaling, and repaints stay inside.
               child: PixelSnap(

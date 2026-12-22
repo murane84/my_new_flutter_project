@@ -1124,6 +1124,10 @@ class HomePageState extends rp.ConsumerState<HomePage>
   void initState() {
     super.initState();
     AfterStart.homeOpening(); // start-up jobs wait for this Home to settle
+    // Once Home has settled: the newest chats' messages read into memory, so
+    // the first chat opened glides as smoothly as later ones (a cold read
+    // from storage held the glide back on the first opening).
+    Timer(const Duration(seconds: 4), _warmTopChats);
     // Ozily opens in the section last used.
     final savedLayer = prefsNow?.getString(_kHomeLayer);
     if (savedLayer != null &&
@@ -5453,6 +5457,26 @@ class HomePageState extends rp.ConsumerState<HomePage>
           fontWeight: bold ? FontWeight.bold : FontWeight.w500,
           fontSize: 14,
           color: Theme.of(context).colorScheme.onSurface));
+
+  /// The three most recent chats' saved messages, read into memory ahead of
+  /// time (quietly; the reading happens off the drawing thread when long).
+  Future<void> _warmTopChats() async {
+    final me = _myUserId;
+    if (!mounted || me == null || kIsWeb) return;
+    String ts(Map m) => (m['last_timestamp'] ?? '').toString();
+    final all = <(String, String)>[
+      for (final f in _allFriends)
+        if (f['id'] != null) (ts(f), 'chat_cache_${me}_${f['id']}'),
+      for (final g in _groups)
+        if (g['id'] != null) (ts(g), 'chat_cache_${me}_g${g['id']}'),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (_, key) in all.take(3)) {
+      if (!mounted) return;
+      try {
+        await ChatCacheStore.read(key);
+      } catch (_) {}
+    }
+  }
 
   /// Back to the list: the header's photo and name fly home to the row I
   /// came from ([key] `s<id>` / `g<id>`), if it's on screen.

@@ -522,6 +522,14 @@ class _FlightRevealState extends State<FlightReveal>
   int _seen = PanelFlight.launched.value;
   bool _waitHome = false;
   Timer? _noFlight;
+  // Mostly unseen (still coming, or going): taps pass it by — never a tap
+  // on a row or a button that can't be seen yet.
+  late bool _blocked = _c.value < 0.6;
+
+  void _onValue() {
+    final b = _c.value < 0.6;
+    if (b != _blocked && mounted) setState(() => _blocked = b);
+  }
 
   // From a third of the way in to just after the landing.
   static const Curve _inStep = Interval(0.3, 1, curve: Curves.easeOutCubic);
@@ -536,6 +544,7 @@ class _FlightRevealState extends State<FlightReveal>
     PanelFlight.flying.addListener(_onFlying);
     PanelFlight.launched.addListener(_onLaunch);
     PanelFlight.homing.addListener(_onHoming);
+    _c.addListener(_onValue);
     if (widget.awaitHome) _armHome();
   }
 
@@ -633,7 +642,9 @@ class _FlightRevealState extends State<FlightReveal>
         // Fades without building anything again; nothing is painted at all
         // while hidden, and at full view it costs nothing.
         opacity: _c,
-        child: widget.rise == 0
+        child: IgnorePointer(
+          ignoring: _blocked,
+          child: widget.rise == 0
             ? widget.child
             : AnimatedBuilder(
                 animation: _c,
@@ -643,5 +654,6 @@ class _FlightRevealState extends State<FlightReveal>
                     offset: Offset(0, (1 - _c.value) * widget.rise),
                     child: child),
               ),
+        ),
       );
 }

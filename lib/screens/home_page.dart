@@ -5461,21 +5461,16 @@ class HomePageState extends rp.ConsumerState<HomePage>
     }
 
     Rect? nameRect() => _rectOf((group ? _groupNameCtx : _tileNameCtx)[id]);
-    final scheme = Theme.of(context).colorScheme;
+    // Drawn at the row's own size, so it's the very picture the row holds
+    // (already loaded at that size: no blank circle while it flies).
+    final d = face()?.width ?? 56;
     late final Widget photo;
     late final String name;
     if (group) {
       final g = _groups.firstWhere((e) => e['id']?.toString() == '$id',
           orElse: () => <String, dynamic>{});
       name = (g['title'] ?? 'Group').toString();
-      final url = _avatarFull(g['avatar_url']);
-      photo = url != null
-          ? InitialsAvatar(name: name, radius: 22, imageUrl: url)
-          : CircleAvatar(
-              radius: 22,
-              backgroundColor: scheme.primaryContainer,
-              child: Icon(Icons.groups_rounded,
-                  color: scheme.onPrimaryContainer, size: 24));
+      photo = _groupFlyFace(g, d);
     } else {
       final f = _allFriends.firstWhere((e) => e['id']?.toString() == '$id',
           orElse: () => <String, dynamic>{});
@@ -5484,7 +5479,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
           f['phone'] as String?, (f['username'] ?? '').toString());
       photo = InitialsAvatar(
           name: name,
-          radius: 22,
+          radius: d / 2,
           imageUrl: _avatarFull(f['avatar_url'] as String?));
     }
     await PanelFlight.flyHome(context, key,
@@ -5502,23 +5497,40 @@ class HomePageState extends rp.ConsumerState<HomePage>
     if (box == null || !box.hasSize || !box.attached) return;
     final from = box.localToGlobal(Offset.zero) & box.size;
     final face = _faceIn(from);
-    final scheme = Theme.of(context).colorScheme;
-    final url = _avatarFull(conv['avatar_url']);
+    final g = _groups.firstWhere((e) => e['id']?.toString() == '$gid',
+        orElse: () => conv);
     PanelFlight.fly(
         context,
         face,
         nameFrom: _rectOf(_groupNameCtx[gid]),
         name: _flyingName((conv['title'] ?? 'Group').toString()),
-        url != null
-            ? InitialsAvatar(
-                name: (conv['title'] ?? 'Group').toString(),
-                radius: 22,
-                imageUrl: url)
-            : CircleAvatar(
-                radius: 22,
-                backgroundColor: scheme.primaryContainer,
-                child: Icon(Icons.groups_rounded,
-                    color: scheme.onPrimaryContainer, size: 24)));
+        _groupFlyFace(g, face.width));
+  }
+
+  /// A group's photo as its row draws it ([d] across): the picture, loaded
+  /// the same way and size as the row's (no reload while it flies), or —
+  /// no picture — the same pile of members' faces.
+  Widget _groupFlyFace(Map<String, dynamic> g, double d) {
+    final scheme = Theme.of(context).colorScheme;
+    final url = _avatarFull(g['avatar_url']);
+    final others = ((g['members'] as List?) ?? const [])
+        .whereType<Map>()
+        .where((m) => (m['user_id'] as num?)?.toInt() != _myUserId)
+        .toList();
+    if (url == null && others.isNotEmpty) {
+      return _groupFacePile(others, d, scheme);
+    }
+    return CircleAvatar(
+      radius: d / 2,
+      backgroundColor: scheme.primaryContainer,
+      backgroundImage: url != null
+          ? authNetworkImageProvider(url, mediaAuthHeaders(url), cacheSize: 150)
+          : null,
+      child: url == null
+          ? Icon(Icons.groups_rounded,
+              color: scheme.onPrimaryContainer, size: d * 0.55)
+          : null,
+    );
   }
 
   /// The flight from the tapped photo into the chat header.
@@ -5528,13 +5540,17 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final box = c.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize || !box.attached) return;
     final from = box.localToGlobal(Offset.zero) & box.size;
+    final face = _faceIn(from);
     PanelFlight.fly(
         context,
-        _faceIn(from),
+        face,
         nameFrom: _rectOf(_tileNameCtx[id]),
         name: _flyingName(name),
+        // The row's own size: the picture it already holds, no reload.
         InitialsAvatar(
-            name: name, radius: 22, imageUrl: _avatarFull(avatarRel)));
+            name: name,
+            radius: face.width / 2,
+            imageUrl: _avatarFull(avatarRel)));
   }
 
   /// The story rim on a friend's photo — the SAME language as the status
@@ -6654,19 +6670,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                           color: scheme.primary,
                           color2: const Color(0xFFF2A541),
                           gapColor: scheme.surface,
-                          child: CircleAvatar(
-                            radius: 17,
-                            backgroundColor: scheme.primaryContainer,
-                            backgroundImage: groupAvatar != null
-                                ? authNetworkImageProvider(
-                                    groupAvatar, mediaAuthHeaders(groupAvatar), cacheSize: 102)
-                                : null,
-                            child: groupAvatar == null
-                                ? Icon(Icons.groups_rounded,
-                                    color: scheme.onPrimaryContainer,
-                                    size: 20)
-                                : null,
-                          ),
+                          // No picture: the same pile of faces as its row
+                          // (and its photo glides in as that pile).
+                          child: _groupFlyFace(g, 34),
                         );
                       },
                     )),

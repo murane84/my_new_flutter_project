@@ -2382,8 +2382,9 @@ extension _HomePageHelpers1 on HomePageState {
       if (mounted && !quiet) {
         showToast(context, 'Checking your contacts…', type: ToastType.info);
       }
-      final contacts =
-          await FlutterContacts.getContacts(withProperties: true);
+      // Unsorted (see ContactNames): order doesn't matter here.
+      final contacts = await FlutterContacts.getContacts(
+          withProperties: true, sorted: false);
       // Contacts are authorised now — populate the phonebook-name map too so
       // group headers immediately show saved names (a pull re-reads it so a
       // freshly saved name appears without restarting).

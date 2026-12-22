@@ -82,7 +82,9 @@ class ConnectedContactsService {
       // Needs read (to list numbers) AND write (to add the rows).
       final granted = await FlutterContacts.requestPermission(readonly: false);
       if (!granted) return;
-      final contacts = await FlutterContacts.getContacts(withProperties: true);
+      // Unsorted (see ContactNames): order doesn't matter here.
+      final contacts = await FlutterContacts.getContacts(
+          withProperties: true, sorted: false);
       final phones = <String>{};
       // Digit-keys of numbers that ALREADY have a saved name in the phone book,
       // so we never overwrite the user's own name for them (we only write a

@@ -151,7 +151,11 @@ class ContactNames {
       final List<Contact> contacts;
       final stamp = await LibraryChanges.contacts();
       try {
-        contacts = await FlutterContacts.getContacts(withProperties: true);
+        // Unsorted: the plugin's sort strips accents with a regex on every
+        // comparison, on the app's one thread — a big phone book froze Ozily
+        // for 5 s+ ("isn't responding"). Nothing here needs an order.
+        contacts = await FlutterContacts.getContacts(
+            withProperties: true, sorted: false);
       } catch (_) {
         _loading = null; // not granted yet — retry later
         return;
@@ -197,11 +201,13 @@ class ContactNames {
   // A cheap fingerprint of the address book (count + a rolling hash of each
   // contact's id and display name). Changes when a contact is added, removed
   // or renamed — the common cases we must detect.
+  // In any order (the phone book is read unsorted): each contact's own
+  // hash, added up.
   String _signatureOf(List<Contact> contacts) {
-    int h = 17;
+    int h = 0;
     for (final c in contacts) {
-      h = 0x1fffffff & (h * 31 + c.id.hashCode);
-      h = 0x1fffffff & (h * 31 + c.displayName.hashCode);
+      h = 0x1fffffff &
+          (h + (0x1fffffff & (c.id.hashCode * 31 + c.displayName.hashCode)));
     }
     return '${contacts.length}:$h';
   }
@@ -223,7 +229,8 @@ class ContactNames {
       final veryStale = _at == null ||
           DateTime.now().difference(_at!) > const Duration(days: 7);
       if (!veryStale && _sig.isNotEmpty) {
-        final light = await FlutterContacts.getContacts(); // ids + names only
+        final light = await FlutterContacts.getContacts(
+            sorted: false); // ids + names only
         // Nothing changed — keep the names. (Android's stamp is only kept
         // from a FULL read: a number edited since the last one wouldn't show
         // here, and the stamp must never hide it.)

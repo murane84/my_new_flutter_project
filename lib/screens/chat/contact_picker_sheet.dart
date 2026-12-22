@@ -50,10 +50,15 @@ class _ContactPickerSheetState extends State<ContactPickerSheet> {
     try {
       // Names only — no per-contact phone/email lookup, so this returns fast
       // even on a large phone book. The number is fetched when a row is tapped.
-      final list = await FlutterContacts.getContacts();
+      // Unsorted from the plugin (its sort runs a regex per comparison and
+      // froze big phone books); sorted here on keys worked out once each.
+      final list = await FlutterContacts.getContacts(sorted: false);
       list.retainWhere((c) => c.displayName.trim().isNotEmpty);
-      list.sort((a, b) =>
-          a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+      final keyed = [for (final c in list) (c.displayName.toLowerCase(), c)]
+        ..sort((a, b) => a.$1.compareTo(b.$1));
+      list
+        ..clear()
+        ..addAll([for (final k in keyed) k.$2]);
       if (!mounted) return;
       setState(() => _all = list);
       widget.onLoaded?.call(list);

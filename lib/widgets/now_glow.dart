@@ -170,6 +170,7 @@ class BreathGlow extends StatefulWidget {
     this.pulse = 0,
     this.radius = 18,
     this.line = false,
+    this.shapes,
   });
 
   final bool active;
@@ -181,6 +182,11 @@ class BreathGlow extends StatefulWidget {
   /// wash inside (it covered the names for that instant), no halo, no
   /// hearts. For the Circle row you come back to.
   final bool line;
+
+  /// With [line]: the outlines to trace, for a row made of separate parts
+  /// (a photo beside its card) — each part gets its own line. Null: one
+  /// rounded line round the whole child.
+  final List<RRect> Function(Size size)? shapes;
   final Widget child;
 
   static const Color rose = Color(0xFFFF5C8A);
@@ -240,7 +246,11 @@ class _BreathGlowState extends State<BreathGlow>
               foregroundPainter: idle
                   ? null
                   : _TracedLine(
-                      t: t, color: c, radius: widget.radius, still: still),
+                      t: t,
+                      color: c,
+                      radius: widget.radius,
+                      still: still,
+                      shapes: widget.shapes),
               child: child,
             ),
           );
@@ -280,8 +290,10 @@ class _TracedLine extends CustomPainter {
       {required this.t,
       required this.color,
       required this.radius,
-      this.still = false});
+      this.still = false,
+      this.shapes});
 
+  final List<RRect> Function(Size size)? shapes;
   final double t;
   final Color color;
   final double radius;
@@ -295,22 +307,27 @@ class _TracedLine extends CustomPainter {
         : Curves.easeOutCubic.transform((t / 0.45).clamp(0.0, 1.0));
     final fade = t < 0.7 ? 1.0 : 1 - Curves.easeIn.transform((t - 0.7) / 0.3);
     if (draw <= 0 || fade <= 0) return;
-    final rrect = RRect.fromRectAndRadius(
-        (Offset.zero & size).deflate(0.8), Radius.circular(radius));
+    final all = shapes?.call(size) ??
+        [
+          RRect.fromRectAndRadius(
+              (Offset.zero & size).deflate(0.8), Radius.circular(radius))
+        ];
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round
       ..color = color.withValues(alpha: 0.9 * fade);
+    for (final rrect in all) {
     if (draw >= 1) {
       canvas.drawRRect(rrect, paint);
-      return;
+      continue;
     }
     // Half the rim each way from the top-left, so both ends meet opposite.
     for (final m in (Path()..addRRect(rrect)).computeMetrics()) {
       final half = m.length / 2 * draw;
       canvas.drawPath(m.extractPath(0, half), paint);
       canvas.drawPath(m.extractPath(m.length - half, m.length), paint);
+    }
     }
   }
 

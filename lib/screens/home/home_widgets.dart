@@ -499,6 +499,27 @@ enum FlashTier { circle, bond, partner }
 /// line draws round the card once with a little bounce ([BreathGlow.line]).
 /// Only the colour changes with closeness ([tier]): the theme colour,
 /// warmed toward rose for a bond, more for the Harmony partner.
+/// The parts of a Circle row (see the friend / group tiles: 2 px side and
+/// 3 px top padding; the photo's slot is as tall as the 64 px card, 58 on a
+/// narrow list; then a 4 px gap, 3 when narrow; the card's corners are
+/// [Radii.lg]).
+List<RRect> _rowParts(Size s) {
+  final narrow = s.width - 4 < 330;
+  final slot = narrow ? 58.0 : 64.0;
+  final gap = narrow ? 3.0 : 4.0;
+  final cy = s.height / 2;
+  final r = slot / 2 - 0.8;
+  return [
+    RRect.fromRectAndRadius(
+        Rect.fromCircle(center: Offset(2 + slot / 2, cy), radius: r),
+        Radius.circular(r)),
+    RRect.fromRectAndRadius(
+        Rect.fromLTRB(2 + slot + gap, 3, s.width - 2, s.height - 3)
+            .deflate(0.8),
+        const Radius.circular(Radii.lg)),
+  ];
+}
+
 class _RowFlash extends StatelessWidget {
   const _RowFlash(
       {required this.active,
@@ -522,6 +543,9 @@ class _RowFlash extends StatelessWidget {
       // The accent line with a little bounce — no wash over the names, no
       // hearts circling (they read as glitches); the tier still tints it.
       line: true,
+      // A ring round the photo, a line round the card: each part gets its
+      // own, never one box over both (the photo sits outside the card).
+      shapes: _rowParts,
       color: switch (tier) {
         FlashTier.circle => color,
         FlashTier.bond => Color.lerp(color, BreathGlow.rose, 0.45)!,

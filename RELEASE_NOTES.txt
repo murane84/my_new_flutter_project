@@ -1,15 +1,7 @@
-🖱️ Windows: clicks and typing always get through, even while Ozily is busy.
-🖥️ Windows: Ozily no longer gets stuck on its opening screen after being closed suddenly.
-🔑 Windows: a power cut no longer costs you your sign-in or your keys.
-🔕 Android: old download notices no longer keep coming back. Swipe one away and it stays away. Opening a chat also clears its messages, reactions and heartbeats from your notifications.
-🗂️ Your memories, backed up: voice notes from your chats are kept free, up to 200 MB. With Ozily Together, photos, videos, songs and files too. Locked on your phone with a key only you have. Turn it on in Backup & restore.
-📱 New phone: your chats come back first, then voice notes and photos. A video, song or file comes when you open it.
-☁️ Server backup now updates by itself as you chat, at most once a day. New chats wait for Wi-Fi for up to three days.
-🔔 No backup yet? Ozily reminds you on the day you choose, or never if you say so.
-🔐 Google's own phone backup no longer gets a copy of your Ozily data. You alone decide where it goes.
-🛡️ More private: someone who adds you by username can't see your phone number until you add them back. Too many wrong sign-in tries now have to wait, and an old phone can't replace your new phone's backup.
-❤️ Song in a heart: pick it straight from your own playlist. Double-tap hearts are quicker, and taps answer at once.
-📍 Sharing a location shows in the chat right away, and maps open properly on Windows.
-🔋 Lighter on your battery: Ozily rests in the background and eases off when your phone gets warm.
-⚡ Chats, friends and Our Space load faster.
-🛠️ Smaller fixes: Harmony no longer says "No spaces yet" after a failed load, new groups show at once, steadier lock-screen controls, and clearer reasons when something can't be done.
+✨ Calmer motion: opening a chat, its photo and name glide from the list into the top bar, and the chat comes in as they land. Going back plays it in reverse, landing on the same row.
+💗 The chat you come back to shows a soft ring round its photo and a line round its card.
+🫧 New messages arrive one after another with a gentle rise, and unread counts roll up.
+🏡 Our Space and Wallet Diary: sections and the diary open and close with the same glide.
+👥 A group with no picture shows its members' faces in the top bar too.
+🧊 Fixed: Ozily could freeze for a few seconds ("isn't responding") on phones with a big phone book.
+⚡ The chat list and saved names are lighter to draw.

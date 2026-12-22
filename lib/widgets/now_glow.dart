@@ -302,11 +302,8 @@ class _TracedLine extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final draw = still
-        ? 1.0
-        : Curves.easeOutCubic.transform((t / 0.45).clamp(0.0, 1.0));
     final fade = t < 0.7 ? 1.0 : 1 - Curves.easeIn.transform((t - 0.7) / 0.3);
-    if (draw <= 0 || fade <= 0) return;
+    if (fade <= 0) return;
     final all = shapes?.call(size) ??
         [
           RRect.fromRectAndRadius(
@@ -317,7 +314,16 @@ class _TracedLine extends CustomPainter {
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round
       ..color = color.withValues(alpha: 0.9 * fade);
-    for (final rrect in all) {
+    // Several parts: one after the other (the photo first, then its card),
+    // so the eye goes from the face to the words — not two shapes at once.
+    for (var i = 0; i < all.length; i++) {
+    final rrect = all[i];
+    final from = 0.14 * i;
+    final draw = still
+        ? 1.0
+        : Curves.easeOutCubic
+            .transform(((t - from) / 0.45).clamp(0.0, 1.0));
+    if (draw <= 0) continue;
     if (draw >= 1) {
       canvas.drawRRect(rrect, paint);
       continue;

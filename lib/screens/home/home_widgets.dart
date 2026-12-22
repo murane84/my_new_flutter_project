@@ -502,13 +502,15 @@ enum FlashTier { circle, bond, partner }
 /// The parts of a Circle row (see the friend / group tiles: 2 px side and
 /// 3 px top padding; the photo's slot is as tall as the 64 px card, 58 on a
 /// narrow list; then a 4 px gap, 3 when narrow; the card's corners are
-/// [Radii.lg]).
+/// [Radii.lg]). The photo is traced first, then its card.
 List<RRect> _rowParts(Size s) {
   final narrow = s.width - 4 < 330;
   final slot = narrow ? 58.0 : 64.0;
   final gap = narrow ? 3.0 : 4.0;
   final cy = s.height / 2;
-  final r = slot / 2 - 0.8;
+  // Just outside the photo's own ring (music, typing, a story sit on its
+  // rim), in the row's spare 2–3 px: the two never draw over each other.
+  final r = slot / 2 + 1.4;
   return [
     RRect.fromRectAndRadius(
         Rect.fromCircle(center: Offset(2 + slot / 2, cy), radius: r),

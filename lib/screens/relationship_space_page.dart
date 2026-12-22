@@ -838,6 +838,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   final Map<String, BuildContext> _tileIconCtx = {};
   final Map<String, BuildContext> _tileNameCtx = {};
   String? _shownSection; // what the last build showed (for the glide home)
+  // This build brings the dashboard back: its cards come in with the icon
+  // gliding home (see FlightReveal.awaitHome), as the chat list does.
+  bool _homeBound = false;
 
   static Rect? _rectIn(BuildContext? c) {
     if (c == null || !c.mounted) return null;
@@ -1804,8 +1807,13 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     // Back on the dashboard from a section: its icon and name glide home.
     final was = _shownSection;
     _shownSection = _section;
+    _homeBound = was != null &&
+        _section == null &&
+        !_settingsOpen &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (was != null && _section == null && !_settingsOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _homeBound = false;
         if (mounted && _section == null) _glideHome(was);
       });
     }
@@ -1863,7 +1871,13 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
             ? OzilyRefresh(
                 key: const ValueKey('dashboard'),
                 onRefresh: _load,
-                child: _spaceDashboard(scheme, title, moments),
+                child: FlightReveal(
+                  place: 'space',
+                  enabled: false,
+                  awaitHome: _homeBound,
+                  rise: 0,
+                  child: _spaceDashboard(scheme, title, moments),
+                ),
               )
             : Padding(
                 key: const ValueKey('section'),

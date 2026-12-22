@@ -689,12 +689,16 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
                   ),
                   // Where its icon and name are: opening the section glides
                   // them into its header, and back here on return.
-                  child: Builder(builder: (c) {
-                    _tileIconCtx[label] = c;
-                    return FlightHome(
-                        rowKey: 'space/$label',
-                        child: Icon(icon, color: _accent, size: 21));
-                  }),
+                  // (Centred: measured as the icon itself, not the whole
+                  // 42 px well — a flight from the well began twice its size.)
+                  child: Center(
+                    child: Builder(builder: (c) {
+                      _tileIconCtx[label] = c;
+                      return FlightHome(
+                          rowKey: 'space/$label',
+                          child: Icon(icon, color: _accent, size: 21));
+                    }),
+                  ),
                 ),
                 const SizedBox(width: 13),
                 Expanded(

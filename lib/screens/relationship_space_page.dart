@@ -879,12 +879,10 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   void _glideHome(String key) {
     final look = _sectionLook(key);
     if (look == null) return;
-    final icon = _rectIn(_tileIconCtx[look.$2]);
-    if (icon == null) return;
     PanelFlight.flyHome(context, 'space/${look.$2}',
-        faceTo: icon,
+        faceTo: () => _rectIn(_tileIconCtx[look.$2]),
         face: _flyIcon(look.$1),
-        nameTo: _rectIn(_tileNameCtx[look.$2]),
+        nameTo: () => _rectIn(_tileNameCtx[look.$2]),
         name: _flyTitle(look.$2),
         place: 'space',
         tag: look.$2);

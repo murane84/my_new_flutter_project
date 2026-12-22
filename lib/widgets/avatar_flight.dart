@@ -60,6 +60,11 @@ class _AvatarFlightState extends State<AvatarFlight> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_anim != null) return;
+    // Less motion asked for: it's simply there.
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      AvatarFlight._pending = null;
+      return;
+    }
     final a = ModalRoute.of(context)?.animation;
     final src = widget.start ??
         AvatarFlight._pending ??
@@ -168,6 +173,21 @@ class PanelFlight {
   // there; the header itself is gone by then).
   static final Map<String, Rect> _target = {}, _last = {};
   static final Map<String, String?> _lastTag = {};
+  // The header spots themselves, so a flight follows one still moving in.
+  static final Map<String, (BuildContext, double?)> _spot = {};
+
+  static Rect? _measure(String key) {
+    final s = _spot[key];
+    if (s == null || !s.$1.mounted) return null;
+    final box = s.$1.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    final o = box.localToGlobal(Offset.zero);
+    final sz = s.$2;
+    return sz == null
+        ? o & box.size
+        : Rect.fromCenter(
+            center: o + box.size.center(Offset.zero), width: sz, height: sz);
+  }
   static final List<OverlayEntry> _entries = [];
   static int _gen = 0; // the latest flight in: an older one never ends it
 
@@ -211,21 +231,25 @@ class PanelFlight {
       return;
     }
     final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
-    final legs = [
-      (from.shift(-origin), to.shift(-origin), face),
+    // Followed live: a header that slides in as the page opens is met where
+    // it is at each moment, not where it was when the flight began.
+    Rect live(String k, Rect at) => (_measure(k) ?? at).shift(-origin);
+    final legs = <(Rect, Rect Function(), Widget)>[
+      (from.shift(-origin), () => live('$place/face', to), face),
       if (nameFrom != null && name != null && nameTo != null)
-        (nameFrom.shift(-origin), nameTo.shift(-origin), name),
+        (nameFrom.shift(-origin), () => live('$place/name', nameTo), name),
     ];
     await _run(overlay, legs, Motion.emphasized, Motion.move);
     if (gen == _gen) flying.value = null;
   }
 
   /// The way back: [place]'s header photo (and name) fly home to the row or
-  /// card [rowKey], landing on [faceTo] / [nameTo] (global rects).
+  /// card [rowKey], landing on [faceTo] / [nameTo] (global rects, read at
+  /// every step: the list may still be sliding into place).
   static Future<void> flyHome(BuildContext context, String rowKey,
-      {required Rect faceTo,
+      {required Rect? Function() faceTo,
       required Widget face,
-      Rect? nameTo,
+      Rect? Function()? nameTo,
       Widget? name,
       String place = chat,
       String? tag}) async {
@@ -235,18 +259,20 @@ class PanelFlight {
     // The header last drawn there was another page's: nothing to bring home.
     if (tag != null && _lastTag['$place/face'] != tag) return;
     final ovBox = overlay.context.findRenderObject() as RenderBox?;
-    // Off screen (scrolled away): no flight out of view.
+    final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
+    final land = faceTo();
+    // Gone, or off screen (scrolled away): no flight out of view.
     final screen = Offset.zero & (ovBox?.size ?? Size.zero);
-    if (ovBox != null && !screen.overlaps(faceTo.shift(-(ovBox.localToGlobal(Offset.zero))))) {
+    if (land == null || (ovBox != null && !screen.overlaps(land.shift(-origin)))) {
       return;
     }
-    final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
+    final nameLand = nameTo?.call();
     _clear();
     final n0 = _last['$place/name'];
-    final legs = [
-      (f0.shift(-origin), faceTo.shift(-origin), face),
-      if (n0 != null && nameTo != null && name != null)
-        (n0.shift(-origin), nameTo.shift(-origin), name),
+    final legs = <(Rect, Rect Function(), Widget)>[
+      (f0.shift(-origin), () => (faceTo() ?? land).shift(-origin), face),
+      if (n0 != null && nameTo != null && nameLand != null && name != null)
+        (n0.shift(-origin), () => (nameTo() ?? nameLand).shift(-origin), name),
     ];
     homing.value = rowKey;
     await _run(overlay, legs, Motion.standard, Motion.move);
@@ -254,7 +280,7 @@ class PanelFlight {
   }
 
   static Future<void> _run(OverlayState overlay,
-      List<(Rect, Rect, Widget)> legs, Duration d, Curve curve) {
+      List<(Rect, Rect Function(), Widget)> legs, Duration d, Curve curve) {
     final done = Completer<void>();
     // Never left waiting: a page closed mid-flight takes its doubles away
     // without their end, and the real photo / name must still come back.
@@ -275,7 +301,7 @@ class PanelFlight {
               if (i == 0 && !done.isCompleted) done.complete();
             },
             builder: (_, v, child) => Stack(children: [
-              Positioned.fromRect(rect: Rect.lerp(a, b, v)!, child: child!),
+              Positioned.fromRect(rect: Rect.lerp(a, b(), v)!, child: child!),
             ]),
             child: FittedBox(alignment: Alignment.centerLeft, child: w),
           ),
@@ -341,6 +367,7 @@ class _FlightSpot extends StatelessWidget {
       child: child,
       builder: (context, f, child) {
         final on = f == place;
+        PanelFlight._spot['$place/$part'] = (context, size);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           final box = context.findRenderObject() as RenderBox?;

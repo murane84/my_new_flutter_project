@@ -78,7 +78,12 @@ class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
         // The pop: up a hair at the end, and settled.
         final p = !widget.pop || t < 0.6 ? 0.0 : (t - 0.6) / 0.4;
         final s = 1 + 0.18 * (p <= 0.5 ? p * 2 : (1 - p) * 2);
-        return Transform.scale(scale: s, child: widget.text(v));
+        // Screen readers hear the real number, never the roll.
+        return Semantics(
+          label: t >= 1 ? null : '${widget.value}',
+          excludeSemantics: t < 1,
+          child: Transform.scale(scale: s, child: widget.text(v)),
+        );
       },
     );
   }

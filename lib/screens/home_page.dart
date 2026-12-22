@@ -5446,9 +5446,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final id = int.tryParse(key.substring(1));
     if (id == null) return;
     final group = key.startsWith('g');
-    final face = _rectOf((group ? _groupAvatarCtx : _tileAvatarCtx)[id]);
-    if (face == null) return;
-    final nameRect = _rectOf((group ? _groupNameCtx : _tileNameCtx)[id]);
+    // Read at every step: the list may still be sliding back in.
+    Rect? face() {
+      final r = _rectOf((group ? _groupAvatarCtx : _tileAvatarCtx)[id]);
+      return r == null ? null : _faceIn(r);
+    }
+
+    Rect? nameRect() => _rectOf((group ? _groupNameCtx : _tileNameCtx)[id]);
     final scheme = Theme.of(context).colorScheme;
     late final Widget photo;
     late final String name;
@@ -5476,7 +5480,7 @@ class HomePageState extends rp.ConsumerState<HomePage>
           imageUrl: _avatarFull(f['avatar_url'] as String?));
     }
     PanelFlight.flyHome(context, key,
-        faceTo: _faceIn(face),
+        faceTo: face,
         face: photo,
         nameTo: nameRect,
         name: _flyingName(name));

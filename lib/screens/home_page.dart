@@ -8,6 +8,7 @@ import 'dart:io' show File;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/foundation.dart'
@@ -8361,8 +8362,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
         // Its photo and name glide back into the row first (the list is
         // shown in place of the chat: phones, a single column); the ring
         // draws as they land, never round an empty slot.
+        // (A search put back above draws its rows on the next frame: the
+        // flight waits for them, or it would find no row to land on.)
         final home = (came != null && !_deskSplit)
-            ? _flyHomeFor(came)
+            ? (q.isNotEmpty
+                ? SchedulerBinding.instance.endOfFrame.then((_) =>
+                    mounted ? _flyHomeFor(came) : Future<void>.value())
+                : _flyHomeFor(came))
             : Future<void>.value();
         home.whenComplete(() {
           if (mounted && flash.isNotEmpty) _flashRows(flash);

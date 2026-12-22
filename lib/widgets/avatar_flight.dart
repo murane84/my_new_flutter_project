@@ -303,7 +303,12 @@ class PanelFlight {
             builder: (_, v, child) => Stack(children: [
               Positioned.fromRect(rect: Rect.lerp(a, b(), v)!, child: child!),
             ]),
-            child: FittedBox(alignment: Alignment.centerLeft, child: w),
+            // The photo / icon scales into its spot; a name keeps its
+            // letters' size and ends in "…" if its spot is narrower (scaling
+            // a long name down to a short row read as it shrinking away).
+            child: i == 0
+                ? FittedBox(child: w)
+                : Align(alignment: Alignment.centerLeft, child: w),
           ),
         ),
       );

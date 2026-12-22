@@ -857,6 +857,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   Widget _flyTitle(String t) => Text(t,
       maxLines: 1,
       softWrap: false,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
           fontWeight: FontWeight.w800,
           fontSize: 16,

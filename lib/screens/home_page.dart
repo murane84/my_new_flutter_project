@@ -5427,22 +5427,30 @@ class HomePageState extends rp.ConsumerState<HomePage>
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
-  /// A row's photo rect as a flight sees it: the face, centred, ≤ 44 px.
-  static Rect _faceIn(Rect r) => Rect.fromCenter(
-      center: r.center, width: min(r.width, 44), height: min(r.height, 44));
+  /// A row's photo as a flight sees it: the face itself, centred in its
+  /// slot (a row's slot is the face + its 4 px live rim all round), so the
+  /// double starts and lands exactly on the photo — no size jump.
+  static Rect _faceIn(Rect r) {
+    final s = r.shortestSide;
+    final face = s >= 50 ? s - 8 : s;
+    return Rect.fromCenter(center: r.center, width: face, height: face);
+  }
 
   /// The name as it flies: the header's own style, one line.
-  Widget _flyingName(String name) => Text(name,
+  /// ([bold]: as the header and an unread row show it; a row read just now
+  /// shows it regular.)
+  Widget _flyingName(String name, {bool bold = true}) => Text(name,
       maxLines: 1,
       softWrap: false,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
-          fontWeight: FontWeight.bold,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w500,
           fontSize: 14,
           color: Theme.of(context).colorScheme.onSurface));
 
   /// Back to the list: the header's photo and name fly home to the row I
   /// came from ([key] `s<id>` / `g<id>`), if it's on screen.
-  void _flyHomeFor(String key) {
+  Future<void> _flyHomeFor(String key) async {
     final id = int.tryParse(key.substring(1));
     if (id == null) return;
     final group = key.startsWith('g');
@@ -5479,11 +5487,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
           radius: 22,
           imageUrl: _avatarFull(f['avatar_url'] as String?));
     }
-    PanelFlight.flyHome(context, key,
+    await PanelFlight.flyHome(context, key,
         faceTo: face,
         face: photo,
         nameTo: nameRect,
-        name: _flyingName(name));
+        name: _flyingName(name, bold: false));
   }
 
   /// The flight from a group's photo into the chat header.
@@ -8343,18 +8351,22 @@ class HomePageState extends rp.ConsumerState<HomePage>
         // The row I came back from blinks softly, so my eye lands on it —
         // and, at the top of the list, so do chats that got news meanwhile.
         final c = _circleScroll;
+        Set<String> flash = {?came};
         if (_newWhileAway.isNotEmpty &&
             _circleListVisible &&
             (!c.hasClients || _offsetOf(c) <= 40)) {
-          final fresh = Set<String>.of(_newWhileAway);
+          flash = {?came, ...Set<String>.of(_newWhileAway)};
           setState(_newWhileAway.clear);
-          _flashRows({?came, ...fresh});
-        } else if (came != null) {
-          _flashRows({came});
         }
-        // …and its photo and name glide back into it (the list is shown
-        // in place of the chat: phones, a single column).
-        if (came != null && !_deskSplit) _flyHomeFor(came);
+        // Its photo and name glide back into the row first (the list is
+        // shown in place of the chat: phones, a single column); the ring
+        // draws as they land, never round an empty slot.
+        final home = (came != null && !_deskSplit)
+            ? _flyHomeFor(came)
+            : Future<void>.value();
+        home.whenComplete(() {
+          if (mounted && flash.isNotEmpty) _flashRows(flash);
+        });
       });
     }
     _wasInChat = inChat;

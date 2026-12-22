@@ -469,14 +469,25 @@ class _ChatPageState extends State<ChatPage>
 
   // One-shot fade+rise for a freshly-arrived bubble, so it eases into the spot
   // the typing indicator just vacated rather than snapping in.
+  // Kept here, not on the message: a message is saved to the phone, and a
+  // flag saved mid-rise made that bubble rise again on every opening.
+  final Map<String, int> _rising = {}; // id → its delay in a burst
+  final Set<String> _risen = {};
+
   Widget _animateInWrap(Map<String, dynamic> msg, Widget child) {
-    if (msg['__animateIn'] != true) return child;
+    final id = msg['id'].toString();
+    final delay = _rising[id];
+    // Once a bubble has risen in it keeps the same wrapper (settled), so the
+    // bubble inside — a photo, a voice note playing — isn't built again from
+    // nothing when the rise ends (that flashed it).
+    if (delay == null && !_risen.contains(id)) return child;
     // The next photo of an album joining its grid: the grid is already on
     // screen, so it mustn't fade in from nothing again.
     if (_albumOf(msg) != null) return child;
     return ArriveIn(
-      key: ValueKey('in-${msg['id']}'),
-      delay: Duration(milliseconds: (msg['__inDelay'] as int?) ?? 0),
+      key: ValueKey('in-$id'),
+      play: delay != null,
+      delay: Duration(milliseconds: delay ?? 0),
       child: child,
     );
   }
@@ -1891,8 +1902,7 @@ class _ChatPageState extends State<ChatPage>
                 // Hand the typing indicator's spot to the real message: fade
                 // the bubble in, and clear the typist so the indicator fades
                 // out (it re-rises below the bubble if they keep typing).
-                msg['__animateIn'] = true;
-                msg['__inDelay'] = _nextArriveDelay();
+                _rising[id] = _nextArriveDelay();
                 _clearTypist(msg['sender_id']?.toString());
                 _lastRxAt = DateTime.now();
               }
@@ -1903,10 +1913,11 @@ class _ChatPageState extends State<ChatPage>
           if (incoming && inserted) {
             // Let the fade play once, then retire the flag so scrolling the
             // bubble back into view doesn't replay it.
-            Timer(
-                Duration(
-                    milliseconds: 460 + ((msg['__inDelay'] as int?) ?? 0)),
-                () => msg['__animateIn'] = false);
+            final id = msg['id'].toString();
+            Timer(Duration(milliseconds: 460 + (_rising[id] ?? 0)), () {
+              _rising.remove(id);
+              _risen.add(id);
+            });
           }
           if (incoming) {
             // Soft ding for a new message in the chat you're looking at

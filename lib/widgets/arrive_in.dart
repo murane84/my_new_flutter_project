@@ -10,10 +10,16 @@ class ArriveIn extends StatefulWidget {
       {super.key,
       required this.child,
       this.delay = Duration.zero,
-      this.alignment = Alignment.bottomLeft});
+      this.alignment = Alignment.bottomLeft,
+      this.play = true});
 
   final Widget child;
   final Duration delay;
+
+  /// false: already in its place (no rise). A bubble that arrived keeps its
+  /// ArriveIn after the rise is over, so the bubble inside it (a photo, a
+  /// voice note playing) isn't built again from nothing, which flashed it.
+  final bool play;
 
   /// Where it grows from (an incoming bubble: its own side).
   final Alignment alignment;
@@ -34,7 +40,9 @@ class _ArriveInState extends State<ArriveIn>
   @override
   void initState() {
     super.initState();
-    if (widget.delay == Duration.zero) {
+    if (!widget.play) {
+      _c.value = 1;
+    } else if (widget.delay == Duration.zero) {
       _c.forward();
     } else {
       _wait = Timer(widget.delay, () {

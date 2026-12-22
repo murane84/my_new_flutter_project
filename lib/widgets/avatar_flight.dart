@@ -322,21 +322,21 @@ class PanelFlight {
               // wide as the spot allows and ending in "…" past it — never
               // squeezed down to fit (that read as it shrinking away).
               final s = end.height <= 0 ? 1.0 : r.height / end.height;
-              final w = s <= 0 ? r.width : r.width / s;
+              final lw = s <= 0 ? r.width : r.width / s;
               return Stack(children: [
                 Positioned.fromRect(
                   rect: r,
                   child: OverflowBox(
                     alignment: Alignment.centerLeft,
                     minWidth: 0,
-                    maxWidth: w,
+                    maxWidth: lw,
                     minHeight: 0,
                     maxHeight: end.height,
                     child: Transform.scale(
                       scale: s,
                       alignment: Alignment.centerLeft,
                       child: SizedBox(
-                        width: w,
+                        width: lw,
                         height: end.height,
                         child: Align(
                             alignment: Alignment.centerLeft, child: child),

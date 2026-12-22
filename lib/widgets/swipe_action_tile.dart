@@ -91,7 +91,10 @@ class _SwipeActionTileState extends State<SwipeActionTile>
     final flung = v.abs() > 900 && v.sign == _dx.sign && _dx != 0;
     if (!(_armed || flung) || _dx == 0) {
       _armed = false;
-      await _animateTo(0, const Duration(milliseconds: 260), Curves.easeOutBack);
+      // Settles back without overshooting: a spring past the middle showed
+      // the OTHER action's colour for a frame (a green swipe flashing blue
+      // at the far edge), which read as a stutter.
+      await _animateTo(0, const Duration(milliseconds: 300), Curves.easeOutCubic);
       return;
     }
     _busy = true;

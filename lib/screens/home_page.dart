@@ -5535,6 +5535,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
         nameFrom: _rectOf(_groupNameCtx[gid]),
         name: _flyingName((conv['title'] ?? 'Group').toString()),
         waitReady: true,
+        fromNow: () {
+          final r = _rectOf(_groupAvatarCtx[gid]);
+          return r == null ? null : _faceIn(r);
+        },
+        nameFromNow: () => _rectOf(_groupNameCtx[gid]),
         _groupFlyFace(g, face.width));
   }
 
@@ -5578,6 +5583,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
         nameFrom: _rectOf(_tileNameCtx[id]),
         name: _flyingName(name),
         waitReady: true,
+        fromNow: () {
+          final r = _rectOf(_tileAvatarCtx[id]);
+          return r == null ? null : _faceIn(r);
+        },
+        nameFromNow: () => _rectOf(_tileNameCtx[id]),
         // The row's own size: the picture it already holds, no reload.
         InitialsAvatar(
             name: name,

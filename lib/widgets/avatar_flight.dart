@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 
 import '../utils/motion.dart';
 import '../utils/popup_shell.dart' show gLastTapDownGlobal;
@@ -241,20 +241,12 @@ class PanelFlight {
     return done.future;
   }
 
-  static void _hold(List<(Rect, Widget, int)> parts, OverlayState overlay) {
+  static void _hold(
+      List<(Rect Function(), Widget, int)> parts, OverlayState overlay) {
     for (final (r, w, i) in parts) {
       final e = OverlayEntry(
         builder: (_) => IgnorePointer(
-          child: _Plain(
-            child: Stack(children: [
-              Positioned.fromRect(
-                rect: r,
-                child: i == 0
-                    ? FittedBox(child: w)
-                    : Align(alignment: Alignment.centerLeft, child: w),
-              ),
-            ]),
-          ),
+          child: _Plain(child: _HoldSpot(at: r, isFace: i == 0, child: w)),
         ),
       );
       _entries.add(e);
@@ -278,7 +270,9 @@ class PanelFlight {
       {Rect? nameFrom,
       Widget? name,
       String place = chat,
-      bool waitReady = false}) async {
+      bool waitReady = false,
+      Rect? Function()? fromNow,
+      Rect? Function()? nameFromNow}) async {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || _still(context)) return;
     // Measured before waiting, so no context is used across the gap.
@@ -298,10 +292,19 @@ class PanelFlight {
     flying.value = place;
     final origin0 = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
     // Held where they were tapped while the page gets ready: on screen from
-    // the very first frame, so they never vanish and pop back.
+    // the very first frame, so they never vanish and pop back — and kept
+    // on their row as the list settles under them (the bar above it changes
+    // height as the chat opens, moving the row a little).
+    final held = _Held(from.shift(-origin0), nameFrom?.shift(-origin0));
+    Rect follow(Rect? Function()? now, Rect last) {
+      final r = now?.call();
+      return r == null ? last : r.shift(-origin0);
+    }
+
     _hold([
-      (from.shift(-origin0), face, 0),
-      if (nameFrom != null && name != null) (nameFrom.shift(-origin0), name, 1),
+      (() => held.face = follow(fromNow, held.face), face, 0),
+      if (nameFrom != null && name != null)
+        (() => held.name = follow(nameFromNow, held.name!), name, 1),
     ], overlay);
     // The header is built on the next frame or two: wait for it to report.
     for (var i = 0; i < 4 && _target['$place/face'] == null; i++) {
@@ -317,6 +320,16 @@ class PanelFlight {
             onTimeout: () {});
       }
       _readyWait.remove(place);
+      // …and the frames have gone quiet (images settling, the list's last
+      // layout): two in a row drawn in time, or a quarter second at most.
+      final sw = Stopwatch()..start();
+      var calm = 0;
+      for (var i = 0; i < 16 && calm < 2 && sw.elapsedMilliseconds < 250; i++) {
+        final t = sw.elapsedMilliseconds;
+        await SchedulerBinding.instance.endOfFrame;
+        calm = sw.elapsedMilliseconds - t <= 22 ? calm + 1 : 0;
+        if (gen != _gen) return;
+      }
     }
     if (gen != _gen) return; // a newer flight took over
     _clear();
@@ -333,10 +346,12 @@ class PanelFlight {
     // Followed live: a header that slides in as the page opens is met where
     // it is at each moment, not where it was when the flight began.
     Rect live(String k, Rect at) => (_measure(k) ?? at).shift(-origin);
+    // From where they were held (their row, as it settled).
+    final dO = origin - origin0;
     final legs = <(Rect, Rect Function(), Widget)>[
-      (from.shift(-origin), () => live('$place/face', to), face),
-      if (nameFrom != null && name != null && nameTo != null)
-        (nameFrom.shift(-origin), () => live('$place/name', nameTo), name),
+      (held.face.shift(-dO), () => live('$place/face', to), face),
+      if (held.name != null && name != null && nameTo != null)
+        (held.name!.shift(-dO), () => live('$place/name', nameTo), name),
     ];
     launched.value++;
     await _run(overlay, legs, Motion.emphasized, Motion.move);
@@ -737,4 +752,45 @@ class _FlightRevealState extends State<FlightReveal>
               ),
         ),
       );
+}
+
+/// Where a held photo and name are now (see [PanelFlight.fly]).
+class _Held {
+  _Held(this.face, this.name);
+  Rect face;
+  Rect? name;
+}
+
+/// A photo or name held on its row while the chat gets ready: placed anew
+/// on every frame, following the row.
+class _HoldSpot extends StatefulWidget {
+  const _HoldSpot(
+      {required this.at, required this.isFace, required this.child});
+  final Rect Function() at;
+  final bool isFace;
+  final Widget child;
+
+  @override
+  State<_HoldSpot> createState() => _HoldSpotState();
+}
+
+class _HoldSpotState extends State<_HoldSpot>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _t = createTicker((_) => setState(() {}))..start();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fromRect(
+          rect: widget.at(),
+          child: widget.isFace
+              ? FittedBox(child: widget.child)
+              : Align(alignment: Alignment.centerLeft, child: widget.child),
+        ),
+      ]);
 }

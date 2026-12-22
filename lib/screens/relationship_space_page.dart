@@ -854,13 +854,14 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   }
 
   Widget _flyIcon(IconData i) => Icon(i, color: _accent, size: 20);
-  Widget _flyTitle(String t) => Text(t,
+  /// ([size]: 16 as in a section's header, 15 as on its card.)
+  Widget _flyTitle(String t, {double size = 16}) => Text(t,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
           fontWeight: FontWeight.w800,
-          fontSize: 16,
+          fontSize: size,
           color: Theme.of(context).colorScheme.onSurface));
 
   /// From the dashboard into a section: its card's icon and name glide
@@ -884,7 +885,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
         faceTo: () => _rectIn(_tileIconCtx[look.$2]),
         face: _flyIcon(look.$1),
         nameTo: () => _rectIn(_tileNameCtx[look.$2]),
-        name: _flyTitle(look.$2),
+        name: _flyTitle(look.$2, size: 15),
         place: 'space',
         tag: look.$2);
   }
@@ -922,7 +923,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
       if (start != null &&
           mounted &&
           _visibleSections().any((s) => s.$1 == start)) {
-        _goSection(start);
+        // Opened straight into it (a notification…): the page itself is
+        // still arriving, so nothing glides.
+        _goSection(start, glide: false);
       }
     });
     if (!_localPainted) _loadLocalPrefs();
@@ -1978,9 +1981,9 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
     return _shownForward;
   }
 
-  void _goSection(String key) {
+  void _goSection(String key, {bool glide = true}) {
     if (key != _section) Haptics.tab();
-    if (_section == null && !_settingsOpen) _glideIn(key);
+    if (glide && _section == null && !_settingsOpen) _glideIn(key);
     // Which way the new section comes from: its place vs. the one I'm on.
     final order = _visibleSections().map((s) => s.$1).toList();
     _sectionFrom = _section == null ? -1 : order.indexOf(_section!);
@@ -2362,7 +2365,12 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
               // on wide) instead of two separate chips crowding the corner.
               _diaryNavCluster(scheme, onMenu),
               const SizedBox(width: 10),
-              Icon(Icons.menu_book_rounded, color: _accent, size: 20),
+              // Its card's icon glides in here (its name differs: no name).
+              AvatarFlightTarget(
+                  place: 'space',
+                  faceSize: null,
+                  tag: 'Our Diary',
+                  child: Icon(Icons.menu_book_rounded, color: _accent, size: 20)),
               const SizedBox(width: 6),
               // Just "Diary" here — "Our Diary" reads awkwardly right beneath the
               // "Our Space" app header.

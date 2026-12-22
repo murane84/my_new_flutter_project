@@ -214,6 +214,12 @@ class PanelFlight {
     if (overlay == null || _still(context)) return;
     // Measured before waiting, so no context is used across the gap.
     final ovBox = overlay.context.findRenderObject() as RenderBox?;
+    // A row that isn't on screen (scrolled away, a page beside this one):
+    // nothing flies in from out of view.
+    if (ovBox != null && ovBox.hasSize) {
+      final screen = ovBox.localToGlobal(Offset.zero) & ovBox.size;
+      if (!screen.overlaps(from)) return;
+    }
     _clear();
     final gen = ++_gen;
     homing.value = null;
@@ -268,7 +274,10 @@ class PanelFlight {
     }
     final nameLand = nameTo?.call();
     _clear();
-    final n0 = _last['$place/name'];
+    // The name only if it was this page's too (Our Diary's header has none).
+    final n0 = _lastTag['$place/name'] == _lastTag['$place/face']
+        ? _last['$place/name']
+        : null;
     final legs = <(Rect, Rect Function(), Widget)>[
       (f0.shift(-origin), () => (faceTo() ?? land).shift(-origin), face),
       if (n0 != null && nameTo != null && nameLand != null && name != null)
@@ -300,15 +309,44 @@ class PanelFlight {
               _entries.remove(entry);
               if (i == 0 && !done.isCompleted) done.complete();
             },
-            builder: (_, v, child) => Stack(children: [
-              Positioned.fromRect(rect: Rect.lerp(a, b(), v)!, child: child!),
-            ]),
-            // The photo / icon scales into its spot; a name keeps its
-            // letters' size and ends in "…" if its spot is narrower (scaling
-            // a long name down to a short row read as it shrinking away).
-            child: i == 0
-                ? FittedBox(child: w)
-                : Align(alignment: Alignment.centerLeft, child: w),
+            builder: (_, v, child) {
+              final end = b();
+              final r = Rect.lerp(a, end, v)!;
+              if (i == 0) {
+                return Stack(children: [
+                  Positioned.fromRect(rect: r, child: FittedBox(child: child)),
+                ]);
+              }
+              // A name: drawn in its landing spot's own size and eased from
+              // the size it had where it started (15 → 16 px…), laid out as
+              // wide as the spot allows and ending in "…" past it — never
+              // squeezed down to fit (that read as it shrinking away).
+              final s = end.height <= 0 ? 1.0 : r.height / end.height;
+              final w = s <= 0 ? r.width : r.width / s;
+              return Stack(children: [
+                Positioned.fromRect(
+                  rect: r,
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: 0,
+                    maxWidth: w,
+                    minHeight: 0,
+                    maxHeight: end.height,
+                    child: Transform.scale(
+                      scale: s,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: w,
+                        height: end.height,
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: child),
+                      ),
+                    ),
+                  ),
+                ),
+              ]);
+            },
+            child: w,
           ),
         ),
       );
@@ -344,13 +382,17 @@ class AvatarFlightTarget extends StatelessWidget {
 /// The same for the header's name.
 class NameFlightTarget extends StatelessWidget {
   const NameFlightTarget(
-      {super.key, required this.child, this.place = PanelFlight.chat});
+      {super.key,
+      required this.child,
+      this.place = PanelFlight.chat,
+      this.tag});
   final Widget child;
   final String place;
+  final String? tag;
 
   @override
   Widget build(BuildContext context) =>
-      _FlightSpot(place: place, part: 'name', child: child);
+      _FlightSpot(place: place, part: 'name', tag: tag, child: child);
 }
 
 class _FlightSpot extends StatelessWidget {

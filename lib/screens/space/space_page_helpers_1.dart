@@ -1404,6 +1404,7 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
                   alignment: Alignment.centerLeft,
                   child: NameFlightTarget(
                     place: 'space',
+                    tag: title,
                     child: Text(title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

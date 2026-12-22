@@ -687,7 +687,14 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
                     borderRadius: BorderRadius.circular(Radii.md),
                     color: _accent.withValues(alpha: 0.16),
                   ),
-                  child: Icon(icon, color: _accent, size: 21),
+                  // Where its icon and name are: opening the section glides
+                  // them into its header, and back here on return.
+                  child: Builder(builder: (c) {
+                    _tileIconCtx[label] = c;
+                    return FlightHome(
+                        rowKey: 'space/$label',
+                        child: Icon(icon, color: _accent, size: 21));
+                  }),
                 ),
                 const SizedBox(width: 13),
                 Expanded(
@@ -695,13 +702,19 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: scheme.onSurface)),
+                      Builder(builder: (c) {
+                        _tileNameCtx[label] = c;
+                        return FlightHome(
+                          rowKey: 'space/$label',
+                          child: Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  color: scheme.onSurface)),
+                        );
+                      }),
                       const SizedBox(height: 2),
                       Text(subtitle,
                           maxLines: 1,
@@ -1380,16 +1393,26 @@ extension _SpacePageHelpers1 on _RelationshipSpacePageState {
               // so every section header reads as one unit, not two loose chips.
               _diaryNavCluster(scheme, onMenu),
               const SizedBox(width: 10),
-              Icon(icon, color: _accent, size: 20),
+              AvatarFlightTarget(
+                  place: 'space',
+                  faceSize: null,
+                  tag: title,
+                  child: Icon(icon, color: _accent, size: 20)),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        color: scheme.onSurface)),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: NameFlightTarget(
+                    place: 'space',
+                    child: Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: scheme.onSurface)),
+                  ),
+                ),
               ),
               _guideButton(scheme),
             ],

@@ -19,6 +19,7 @@ import '../utils/radii.dart';
 import '../utils/readable.dart';
 import '../utils/toast_helper.dart';
 import 'stories/camera_capture.dart' show capturePhoto;
+import '../widgets/avatar_flight.dart';
 import '../widgets/genie_menu.dart';
 import 'wallet_report_sheet.dart';
 import '../widgets/ozily_refresh.dart';
@@ -91,7 +92,7 @@ Future<void> openSpaceWallet(BuildContext context, int spaceId,
 /// partner it is our Our Space wallet; otherwise it starts when we both agree.
 /// Asks for the wallet lock first (from inside Our Space it isn't asked).
 Future<void> openPairWallet(BuildContext context, int friendId,
-    {String? name, WalletEntryPrefill? prefill, int? focusEntry}) async {
+    {String? name, WalletEntryPrefill? prefill, int? focusEntry, Widget? face}) async {
   if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
     return;
   }
@@ -104,6 +105,8 @@ Future<void> openPairWallet(BuildContext context, int friendId,
       edgeToEdge: true,
       // Wide screens get two columns (totals | entries), not a phone strip.
       desktopMaxWidth: 1240,
+      lead: _flyingLead(face),
+      subtitle: _flyingName(face, name),
       builder: (context, isWide) => WalletGate(
         reason: 'Open Our Wallet Diary',
         // Locked again while open: "Not now" or a cancelled check closes it.
@@ -124,7 +127,7 @@ Future<void> openPairWallet(BuildContext context, int friendId,
 /// A group's Our Wallet Diary as its own page (from the group's ☰ menu or a
 /// notification). Our Space shows [OurWalletView] inside its section panel.
 Future<void> openGroupWallet(BuildContext context, int cid,
-    {String? groupTitle, WalletEntryPrefill? prefill, int? focusEntry}) async {
+    {String? groupTitle, WalletEntryPrefill? prefill, int? focusEntry, Widget? face}) async {
   if (!await WalletLock.instance.ensureUnlocked(context, 'Open Our Wallet Diary')) {
     return;
   }
@@ -137,6 +140,8 @@ Future<void> openGroupWallet(BuildContext context, int cid,
       edgeToEdge: true,
       // Wide screens get two columns (totals | entries), not a phone strip.
       desktopMaxWidth: 1240,
+      lead: _flyingLead(face),
+      subtitle: _flyingName(face, groupTitle),
       builder: (context, isWide) => WalletGate(
         reason: 'Open Our Wallet Diary',
         // Locked again while open: "Not now" or a cancelled check closes it.
@@ -152,6 +157,30 @@ Future<void> openGroupWallet(BuildContext context, int cid,
       ),
     ),
   );
+}
+
+/// Opened from a chat: its header photo glides into the Diary's title, and
+/// back home when it closes (null otherwise: the usual icon).
+Widget? _flyingLead(Widget? face) {
+  final from = PanelFlight.headerFace;
+  if (face == null || from == null) return null;
+  return AvatarFlight(
+      start: from, child: SizedBox(width: 34, height: 34, child: face));
+}
+
+/// …and the chat's name under the title, the same way.
+Widget? _flyingName(Widget? face, String? name) {
+  final from = PanelFlight.headerName;
+  if (face == null || name == null || name.isEmpty) return null;
+  return Builder(builder: (context) {
+    final text = Text(name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+            fontSize: 12.5,
+            color: Theme.of(context).colorScheme.onSurfaceVariant));
+    return from == null ? text : AvatarFlight(start: from, child: text);
+  });
 }
 
 /// Our Wallet Diary for one group or Our Space bond: the state (off, out,

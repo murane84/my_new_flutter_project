@@ -2279,7 +2279,9 @@ extension _HomePageHelpers1 on HomePageState {
     return Builder(builder: (photoCtx) {
       // Remember where this photo is: opening the chat flies it from here.
       _tileAvatarCtx[id] = photoCtx;
-      return GestureDetector(
+      return FlightHome(
+      rowKey: 's$id',
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       // Long-press the photo → a quick peek (song, progress, Tune in, ❤️)
       // without leaving the list.
@@ -2322,7 +2324,7 @@ extension _HomePageHelpers1 on HomePageState {
         );
       },
       child: core,
-    );
+    ));
     });
   }
 

@@ -44,6 +44,7 @@ import '../utils/popup_shell.dart';
 import '../utils/chat_background.dart';
 import '../utils/net_image.dart';
 import '../widgets/quick_double_tap.dart';
+import '../widgets/avatar_flight.dart';
 import '../widgets/calm_gif.dart';
 import '../widgets/glimpse_video.dart';
 import '../utils/app_config.dart';
@@ -832,6 +833,62 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   // 'playlist' | 'moments' | 'diary' | 'song'. On wide screens a left sidebar
   // lets you jump between sections without returning to the dashboard.
   String? _section;
+  // The dashboard cards' icon and name, by the section's title (the glide
+  // into a section's header and back).
+  final Map<String, BuildContext> _tileIconCtx = {};
+  final Map<String, BuildContext> _tileNameCtx = {};
+  String? _shownSection; // what the last build showed (for the glide home)
+
+  static Rect? _rectIn(BuildContext? c) {
+    if (c == null || !c.mounted) return null;
+    final b = c.findRenderObject();
+    if (b is! RenderBox || !b.hasSize || !b.attached) return null;
+    return b.localToGlobal(Offset.zero) & b.size;
+  }
+
+  (IconData, String)? _sectionLook(String key) {
+    for (final s in _visibleSections()) {
+      if (s.$1 == key) return (s.$2, s.$3);
+    }
+    return null;
+  }
+
+  Widget _flyIcon(IconData i) => Icon(i, color: _accent, size: 20);
+  Widget _flyTitle(String t) => Text(t,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 16,
+          color: Theme.of(context).colorScheme.onSurface));
+
+  /// From the dashboard into a section: its card's icon and name glide
+  /// into the section's header.
+  void _glideIn(String key) {
+    final look = _sectionLook(key);
+    if (look == null) return;
+    final icon = _rectIn(_tileIconCtx[look.$2]);
+    if (icon == null) return;
+    PanelFlight.fly(context, icon, _flyIcon(look.$1),
+        nameFrom: _rectIn(_tileNameCtx[look.$2]),
+        name: _flyTitle(look.$2),
+        place: 'space');
+  }
+
+  /// …and back to its card on the dashboard.
+  void _glideHome(String key) {
+    final look = _sectionLook(key);
+    if (look == null) return;
+    final icon = _rectIn(_tileIconCtx[look.$2]);
+    if (icon == null) return;
+    PanelFlight.flyHome(context, 'space/${look.$2}',
+        faceTo: icon,
+        face: _flyIcon(look.$1),
+        nameTo: _rectIn(_tileNameCtx[look.$2]),
+        name: _flyTitle(look.$2),
+        place: 'space',
+        tag: look.$2);
+  }
   // Per-moment keys so a diary entry can glide back to the exact Pinned moment
   // it grew from; _highlightMomentId briefly glows that card on arrival.
   final Map<int, GlobalKey> _momentKeys = {};
@@ -1742,6 +1799,14 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Back on the dashboard from a section: its icon and name glide home.
+    final was = _shownSection;
+    _shownSection = _section;
+    if (was != null && _section == null && !_settingsOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _section == null) _glideHome(was);
+      });
+    }
     final title = deriveSpaceName(_space, widget.myUserId);
     final moments = ((_space['moments'] as List?) ?? const [])
         .whereType<Map>()
@@ -1916,6 +1981,7 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
 
   void _goSection(String key) {
     if (key != _section) Haptics.tab();
+    if (_section == null && !_settingsOpen) _glideIn(key);
     // Which way the new section comes from: its place vs. the one I'm on.
     final order = _visibleSections().map((s) => s.$1).toList();
     _sectionFrom = _section == null ? -1 : order.indexOf(_section!);

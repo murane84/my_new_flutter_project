@@ -978,9 +978,11 @@ extension _HomeFriendListView on HomePageState {
           // them, never a dead end.
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
+            // Arrives in step: the heart, the words, then the way in.
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                for (final (i, w) in <Widget>[
                 Icon(Icons.favorite_border_rounded,
                     size: 48, color: scheme.primary.withAlpha(170)),
                 const SizedBox(height: 14),
@@ -1017,6 +1019,13 @@ extension _HomeFriendListView on HomePageState {
                   onPressed: _showAddFriend,
                   child: const Text('Add someone by name or number'),
                 ),
+                ].indexed)
+                  w is SizedBox
+                      ? w
+                      : ArriveIn(
+                          delay: Duration(milliseconds: 90 * i ~/ 2),
+                          alignment: Alignment.center,
+                          child: w),
               ],
             ),
           ),
@@ -2306,6 +2315,11 @@ extension _HomeFriendListView on HomePageState {
                   Row(children: [
                     Flexible(
                       // The letters a search matched, marked.
+                      child: Builder(builder: (nameCtx) {
+                      // Where the name is: it glides into the chat's header.
+                      _tileNameCtx[(f['id'] as num).toInt()] = nameCtx;
+                      return FlightHome(
+                      rowKey: 's${f['id']}',
                       child: Text.rich(
                         TextSpan(
                             children: matchSpans(name, _searchQuery,
@@ -2318,7 +2332,8 @@ extension _HomeFriendListView on HomePageState {
                           color: textColor,
                         ),
                         overflow: TextOverflow.ellipsis,
-                      ),
+                      ));
+                      }),
                     ),
                     // Their quick status ("📞 Free to talk"), while it lasts.
                     if (QuickStatus.instance
@@ -2726,13 +2741,18 @@ extension _HomeFriendListView on HomePageState {
         borderRadius: BorderRadius.circular(Radii.md),
         border: ring == null ? null : Border.all(color: ring, width: 2),
       ),
-      child: Text(
-        unread > 99 ? '99+' : '$unread',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: muted ? textColor.withValues(alpha: 0.75) : scheme.onPrimary,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
+      // New messages roll the number up (3 → 7), with one small pop.
+      child: CountUp(
+        value: unread,
+        text: (n) => Text(
+          n > 99 ? '99+' : '$n',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: muted ? textColor.withValues(alpha: 0.75) : scheme.onPrimary,
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );
@@ -2873,9 +2893,12 @@ extension _HomeFriendListView on HomePageState {
             // into the chat header, like a friend's photo.
             return Builder(builder: (photoCtx) {
               _groupAvatarCtx[gid] = photoCtx;
-              return mode == RingMode.none
-                  ? _circlePlate(scheme, isDark, photo)
-                  : photo;
+              return FlightHome(
+                rowKey: 'g$gid',
+                child: mode == RingMode.none
+                    ? _circlePlate(scheme, isDark, photo)
+                    : photo,
+              );
             });
           },
         ),
@@ -2958,6 +2981,10 @@ extension _HomeFriendListView on HomePageState {
                       // members count after it — smaller, muted, so it reads
                       // as a detail of the name, not part of it: Family · 👥 4
                       Flexible(
+                        child: Builder(builder: (nameCtx) {
+                        _groupNameCtx[gid] = nameCtx;
+                        return FlightHome(
+                        rowKey: 'g$gid',
                         child: Text.rich(
                           TextSpan(
                               children: matchSpans(name, _searchQuery,
@@ -2971,7 +2998,8 @@ extension _HomeFriendListView on HomePageState {
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                        ),
+                        ));
+                        }),
                       ),
                       if (muted)
                         Padding(

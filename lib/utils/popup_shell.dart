@@ -289,6 +289,12 @@ class AppPopupShell extends StatelessWidget {
   /// tile and the bar a faint wash of it.
   final Color? titleTint;
 
+  /// In place of the icon tile: who this page is about (a 34 px photo).
+  final Widget? lead;
+
+  /// A line under the title (their name).
+  final Widget? subtitle;
+
   const AppPopupShell({
     super.key,
     required this.title,
@@ -304,6 +310,8 @@ class AppPopupShell extends StatelessWidget {
     this.raisedActions = true,
     this.showClose = true,
     this.titleTint,
+    this.lead,
+    this.subtitle,
   });
 
   /// The shared header bar (icon + title + optional action + close/minimize).
@@ -325,19 +333,31 @@ class AppPopupShell extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: (titleTint ?? scheme.primary).withAlpha(28),
-              borderRadius: BorderRadius.circular(Radii.md),
-            ),
-            child: Icon(icon,
-                size: 19, color: titleTint ?? accentInk(scheme)),
-          ),
+          lead ??
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: (titleTint ?? scheme.primary).withAlpha(28),
+                  borderRadius: BorderRadius.circular(Radii.md),
+                ),
+                child: Icon(icon,
+                    size: 19, color: titleTint ?? accentInk(scheme)),
+              ),
           const SizedBox(width: 12),
           Expanded(
-            child: titleTint == null
+            child: subtitle != null
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: 16.5, fontWeight: FontWeight.w700)),
+                      subtitle!,
+                    ],
+                  )
+                : titleTint == null
                 ? Text(
                     title,
                     style: const TextStyle(

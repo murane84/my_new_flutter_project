@@ -306,7 +306,12 @@ extension _HomePageHelpers2 on HomePageState {
                                   : Icons.lock_outline_rounded,
                               size: 16,
                               color: scheme.onSurfaceVariant),
-                      onTap: () => openPairWallet(context, fid, name: name),
+                      onTap: () => openPairWallet(context, fid,
+                          name: name,
+                          face: InitialsAvatar(
+                              name: name,
+                              radius: 17,
+                              imageUrl: _avatarFull(_activeFriendAvatar))),
                     );
                   }(),
                 if (fid > 0)

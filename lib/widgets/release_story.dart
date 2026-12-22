@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/haptics.dart';
 import '../utils/app_config.dart';
+import 'count_up.dart';
 
 /// ✨ A named release, told once (brand strategy: "each release with a name
 /// and a short story — an event, not a list of fixes").
@@ -109,7 +110,8 @@ class _ReleaseStory extends StatelessWidget {
                       fontWeight: FontWeight.w800)),
               if (story.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(story,
+                // An amount in it ("200 MB") counts up once.
+                CountUpText(story,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         color: Colors.white.withAlpha(200),

@@ -28,6 +28,7 @@ import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:video_player/video_player.dart';
+import '../widgets/arrive_in.dart';
 import '../widgets/quick_double_tap.dart';
 import '../widgets/glimpse_video.dart';
 import '../widgets/spin_clock.dart';
@@ -473,17 +474,26 @@ class _ChatPageState extends State<ChatPage>
     // The next photo of an album joining its grid: the grid is already on
     // screen, so it mustn't fade in from nothing again.
     if (_albumOf(msg) != null) return child;
-    return TweenAnimationBuilder<double>(
+    return ArriveIn(
       key: ValueKey('in-${msg['id']}'),
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: Motion.emphasized,
-      curve: Curves.easeOutCubic,
-      builder: (_, t, c) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: c),
-      ),
+      delay: Duration(milliseconds: (msg['__inDelay'] as int?) ?? 0),
       child: child,
     );
+  }
+
+  // Bubbles that land together (a burst) come one after another, 70 ms
+  // apart, instead of all at once.
+  DateTime? _lastArrive;
+  int _arriveRun = 0;
+  int _nextArriveDelay() {
+    final now = DateTime.now();
+    final last = _lastArrive;
+    _lastArrive = now;
+    _arriveRun = (last != null &&
+            now.difference(last) < const Duration(milliseconds: 300))
+        ? (_arriveRun + 1).clamp(0, 4)
+        : 0;
+    return _arriveRun * 70;
   }
 
   String get _draftKey => 'draft_$_convKey';
@@ -1882,6 +1892,7 @@ class _ChatPageState extends State<ChatPage>
                 // the bubble in, and clear the typist so the indicator fades
                 // out (it re-rises below the bubble if they keep typing).
                 msg['__animateIn'] = true;
+                msg['__inDelay'] = _nextArriveDelay();
                 _clearTypist(msg['sender_id']?.toString());
                 _lastRxAt = DateTime.now();
               }
@@ -1892,7 +1903,9 @@ class _ChatPageState extends State<ChatPage>
           if (incoming && inserted) {
             // Let the fade play once, then retire the flag so scrolling the
             // bubble back into view doesn't replay it.
-            Timer(const Duration(milliseconds: 360),
+            Timer(
+                Duration(
+                    milliseconds: 460 + ((msg['__inDelay'] as int?) ?? 0)),
                 () => msg['__animateIn'] = false);
           }
           if (incoming) {

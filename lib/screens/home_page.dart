@@ -61,6 +61,8 @@ import '../utils/popup_shell.dart';
 import '../utils/bounce_tap.dart';
 import '../utils/brand_theme.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/arrive_in.dart';
+import '../widgets/count_up.dart';
 import '../widgets/ozily_refresh.dart';
 import '../widgets/spin_clock.dart';
 import '../services/install_id.dart';
@@ -5413,6 +5415,72 @@ class HomePageState extends rp.ConsumerState<HomePage>
   final Map<int, BuildContext> _tileAvatarCtx = {};
   // The same for groups (their own ids, kept apart from friends').
   final Map<int, BuildContext> _groupAvatarCtx = {};
+  // …and where each row's NAME is (it glides into the header with the photo,
+  // and both glide back on return).
+  final Map<int, BuildContext> _tileNameCtx = {};
+  final Map<int, BuildContext> _groupNameCtx = {};
+
+  static Rect? _rectOf(BuildContext? c) {
+    if (c == null || !c.mounted) return null;
+    final box = c.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// A row's photo rect as a flight sees it: the face, centred, ≤ 44 px.
+  static Rect _faceIn(Rect r) => Rect.fromCenter(
+      center: r.center, width: min(r.width, 44), height: min(r.height, 44));
+
+  /// The name as it flies: the header's own style, one line.
+  Widget _flyingName(String name) => Text(name,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+          color: Theme.of(context).colorScheme.onSurface));
+
+  /// Back to the list: the header's photo and name fly home to the row I
+  /// came from ([key] `s<id>` / `g<id>`), if it's on screen.
+  void _flyHomeFor(String key) {
+    final id = int.tryParse(key.substring(1));
+    if (id == null) return;
+    final group = key.startsWith('g');
+    final face = _rectOf((group ? _groupAvatarCtx : _tileAvatarCtx)[id]);
+    if (face == null) return;
+    final nameRect = _rectOf((group ? _groupNameCtx : _tileNameCtx)[id]);
+    final scheme = Theme.of(context).colorScheme;
+    late final Widget photo;
+    late final String name;
+    if (group) {
+      final g = _groups.firstWhere((e) => e['id']?.toString() == '$id',
+          orElse: () => <String, dynamic>{});
+      name = (g['title'] ?? 'Group').toString();
+      final url = _avatarFull(g['avatar_url']);
+      photo = url != null
+          ? InitialsAvatar(name: name, radius: 22, imageUrl: url)
+          : CircleAvatar(
+              radius: 22,
+              backgroundColor: scheme.primaryContainer,
+              child: Icon(Icons.groups_rounded,
+                  color: scheme.onPrimaryContainer, size: 24));
+    } else {
+      final f = _allFriends.firstWhere((e) => e['id']?.toString() == '$id',
+          orElse: () => <String, dynamic>{});
+      if (f.isEmpty) return;
+      name = _contactDisplayName(
+          f['phone'] as String?, (f['username'] ?? '').toString());
+      photo = InitialsAvatar(
+          name: name,
+          radius: 22,
+          imageUrl: _avatarFull(f['avatar_url'] as String?));
+    }
+    PanelFlight.flyHome(context, key,
+        faceTo: _faceIn(face),
+        face: photo,
+        nameTo: nameRect,
+        name: _flyingName(name));
+  }
 
   /// The flight from a group's photo into the chat header.
   void _flyGroupFor(int gid, Map<String, dynamic> conv) {
@@ -5421,15 +5489,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final box = c.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize || !box.attached) return;
     final from = box.localToGlobal(Offset.zero) & box.size;
-    final face = Rect.fromCenter(
-        center: from.center,
-        width: min(from.width, 44),
-        height: min(from.height, 44));
+    final face = _faceIn(from);
     final scheme = Theme.of(context).colorScheme;
     final url = _avatarFull(conv['avatar_url']);
     PanelFlight.fly(
         context,
         face,
+        nameFrom: _rectOf(_groupNameCtx[gid]),
+        name: _flyingName((conv['title'] ?? 'Group').toString()),
         url != null
             ? InitialsAvatar(
                 name: (conv['title'] ?? 'Group').toString(),
@@ -5449,13 +5516,11 @@ class HomePageState extends rp.ConsumerState<HomePage>
     final box = c.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize || !box.attached) return;
     final from = box.localToGlobal(Offset.zero) & box.size;
-    final face = Rect.fromCenter(
-        center: from.center,
-        width: min(from.width, 44),
-        height: min(from.height, 44));
     PanelFlight.fly(
         context,
-        face,
+        _faceIn(from),
+        nameFrom: _rectOf(_tileNameCtx[id]),
+        name: _flyingName(name),
         InitialsAvatar(
             name: name, radius: 22, imageUrl: _avatarFull(avatarRel)));
   }
@@ -6599,11 +6664,13 @@ class HomePageState extends rp.ConsumerState<HomePage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            (g['title'] ?? 'Group').toString(),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14),
-                            overflow: TextOverflow.ellipsis,
+                          NameFlightTarget(
+                            child: Text(
+                              (g['title'] ?? 'Group').toString(),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           // The group's line, same rules as a friend's
                           // header (strongest first): someone typing /
@@ -6773,7 +6840,20 @@ class HomePageState extends rp.ConsumerState<HomePage>
                   break;
                 case 'wallet':
                   openGroupWallet(context, (g['id'] as num).toInt(),
-                      groupTitle: (g['title'] ?? 'Group').toString());
+                      groupTitle: (g['title'] ?? 'Group').toString(),
+                      face: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: scheme.primaryContainer,
+                        backgroundImage: groupAvatar != null
+                            ? authNetworkImageProvider(groupAvatar,
+                                mediaAuthHeaders(groupAvatar),
+                                cacheSize: 102)
+                            : null,
+                        child: groupAvatar == null
+                            ? Icon(Icons.groups_rounded,
+                                color: scheme.onPrimaryContainer, size: 20)
+                            : null,
+                      ));
                   break;
                 case 'wallpaper':
                   showChatWallpaperSheet(
@@ -7004,12 +7084,14 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 children: [
                   Row(children: [
                     Flexible(
-                      child: Text(
-                        _contactDisplayName(
-                            _activeFriendPhone, _activeFriendName ?? ''),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14),
-                        overflow: TextOverflow.ellipsis,
+                      child: NameFlightTarget(
+                        child: Text(
+                          _contactDisplayName(
+                              _activeFriendPhone, _activeFriendName ?? ''),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 14),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                     // Our Space's "your song": ♪ — tap to play it. Tight
@@ -8266,6 +8348,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
         } else if (came != null) {
           _flashRows({came});
         }
+        // …and its photo and name glide back into it (the list is shown
+        // in place of the chat: phones, a single column).
+        if (came != null && !_deskSplit) _flyHomeFor(came);
       });
     }
     _wasInChat = inChat;

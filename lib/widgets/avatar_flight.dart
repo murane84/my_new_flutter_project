@@ -17,7 +17,11 @@ import '../utils/popup_shell.dart' show gLastTapDownGlobal;
 /// recorded with [AvatarFlight.from] just before opening, else a small circle
 /// at the last tap anywhere in the app. With neither, it simply shows.
 class AvatarFlight extends StatefulWidget {
-  const AvatarFlight({super.key, required this.child, this.startSize = 40});
+  const AvatarFlight(
+      {super.key, required this.child, this.startSize = 40, this.start});
+
+  /// Where it starts (global rect), when the caller knows it exactly.
+  final Rect? start;
 
   final Widget child;
 
@@ -57,7 +61,8 @@ class _AvatarFlightState extends State<AvatarFlight> {
     super.didChangeDependencies();
     if (_anim != null) return;
     final a = ModalRoute.of(context)?.animation;
-    final src = AvatarFlight._pending ??
+    final src = widget.start ??
+        AvatarFlight._pending ??
         (gLastTapDownGlobal == null
             ? null
             : Rect.fromCenter(
@@ -148,86 +153,221 @@ class _AvatarFlightState extends State<AvatarFlight> {
 class PanelFlight {
   PanelFlight._();
 
-  static final ValueNotifier<bool> flying = ValueNotifier<bool>(false);
-  static Rect? _target;
-  static OverlayEntry? _entry;
+  /// The place a flight is landing in right now ([chat], or another page's
+  /// own, e.g. 'space'); null when none is.
+  static final ValueNotifier<String?> flying = ValueNotifier<String?>(null);
 
-  /// Fly [face] from [from] (global rect) to wherever the target reports.
-  static Future<void> fly(BuildContext context, Rect from, Widget face) async {
+  /// The row / card a flight is going back to (its parts wait hidden, see
+  /// [FlightHome]); null when none is.
+  static final ValueNotifier<String?> homing = ValueNotifier<String?>(null);
+
+  static const String chat = 'chat';
+
+  // Per place: where its photo (or icon) and name land — reported while a
+  // flight is on — and where they were last drawn (a flight home starts
+  // there; the header itself is gone by then).
+  static final Map<String, Rect> _target = {}, _last = {};
+  static final Map<String, String?> _lastTag = {};
+  static final List<OverlayEntry> _entries = [];
+
+  /// Where the open chat's header photo / name are drawn (global), for a
+  /// page opened from that chat to glide them on (see [AvatarFlight.start]).
+  static Rect? get headerFace => _last['$chat/face'];
+  static Rect? get headerName => _last['$chat/name'];
+
+  static void _clear() {
+    for (final e in _entries) {
+      e.remove();
+    }
+    _entries.clear();
+  }
+
+  static bool _still(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// Fly [face] from [from] (global rect) to wherever [place]'s header
+  /// reports — and [name] from [nameFrom] to its name, alongside.
+  static Future<void> fly(BuildContext context, Rect from, Widget face,
+      {Rect? nameFrom, Widget? name, String place = chat}) async {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
+    if (overlay == null || _still(context)) return;
     // Measured before waiting, so no context is used across the gap.
     final ovBox = overlay.context.findRenderObject() as RenderBox?;
-    _entry?.remove();
-    _entry = null;
-    _target = null;
-    flying.value = true;
+    _clear();
+    homing.value = null;
+    _target.remove('$place/face');
+    _target.remove('$place/name');
+    flying.value = place;
     // The header is built on the next frame or two: wait for it to report.
-    for (var i = 0; i < 4 && _target == null; i++) {
+    for (var i = 0; i < 4 && _target['$place/face'] == null; i++) {
       await SchedulerBinding.instance.endOfFrame;
     }
-    final to = _target;
+    final to = _target['$place/face'];
+    final nameTo = _target['$place/name'];
     if (to == null) {
-      flying.value = false;
+      if (flying.value == place) flying.value = null;
       return;
     }
     final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
-    final a = from.shift(-origin), b = to.shift(-origin);
+    final legs = [
+      (from.shift(-origin), to.shift(-origin), face),
+      if (nameFrom != null && name != null && nameTo != null)
+        (nameFrom.shift(-origin), nameTo.shift(-origin), name),
+    ];
+    await _run(overlay, legs, Motion.emphasized, Motion.move);
+    if (flying.value == place) flying.value = null;
+  }
+
+  /// The way back: [place]'s header photo (and name) fly home to the row or
+  /// card [rowKey], landing on [faceTo] / [nameTo] (global rects).
+  static Future<void> flyHome(BuildContext context, String rowKey,
+      {required Rect faceTo,
+      required Widget face,
+      Rect? nameTo,
+      Widget? name,
+      String place = chat,
+      String? tag}) async {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final f0 = _last['$place/face'];
+    if (overlay == null || f0 == null || _still(context)) return;
+    // The header last drawn there was another page's: nothing to bring home.
+    if (tag != null && _lastTag['$place/face'] != tag) return;
+    final ovBox = overlay.context.findRenderObject() as RenderBox?;
+    // Off screen (scrolled away): no flight out of view.
+    final screen = Offset.zero & (ovBox?.size ?? Size.zero);
+    if (ovBox != null && !screen.overlaps(faceTo.shift(-(ovBox.localToGlobal(Offset.zero))))) {
+      return;
+    }
+    final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
+    _clear();
+    final n0 = _last['$place/name'];
+    final legs = [
+      (f0.shift(-origin), faceTo.shift(-origin), face),
+      if (n0 != null && nameTo != null && name != null)
+        (n0.shift(-origin), nameTo.shift(-origin), name),
+    ];
+    homing.value = rowKey;
+    await _run(overlay, legs, Motion.standard, Motion.move);
+    if (homing.value == rowKey) homing.value = null;
+  }
+
+  static Future<void> _run(OverlayState overlay,
+      List<(Rect, Rect, Widget)> legs, Duration d, Curve curve) {
     final done = Completer<void>();
-    _entry = OverlayEntry(
-      builder: (_) => IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: Motion.emphasized,
-          curve: Motion.move,
-          onEnd: () {
-            _entry?.remove();
-            _entry = null;
-            flying.value = false;
-            if (!done.isCompleted) done.complete();
-          },
-          builder: (_, v, child) {
-            final r = Rect.lerp(a, b, v)!;
-            return Stack(children: [
-              Positioned.fromRect(rect: r, child: child!),
-            ]);
-          },
-          child: FittedBox(child: face),
+    for (final (i, (a, b, w)) in legs.indexed) {
+      late final OverlayEntry entry;
+      entry = OverlayEntry(
+        builder: (_) => IgnorePointer(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: d,
+            curve: curve,
+            onEnd: () {
+              entry.remove();
+              _entries.remove(entry);
+              if (i == 0 && !done.isCompleted) done.complete();
+            },
+            builder: (_, v, child) => Stack(children: [
+              Positioned.fromRect(rect: Rect.lerp(a, b, v)!, child: child!),
+            ]),
+            child: FittedBox(alignment: Alignment.centerLeft, child: w),
+          ),
         ),
-      ),
-    );
-    overlay.insert(_entry!);
+      );
+      _entries.add(entry);
+      overlay.insert(entry);
+    }
     return done.future;
   }
 }
 
-/// Marks the header photo a flight lands on: reports where it is while a
-/// flight is on, and stays hidden until the flying photo arrives.
+/// Marks the header photo (or icon) a flight lands on: reports where it is,
+/// and stays hidden until the flying double arrives. [faceSize]: the photo
+/// centred in a bigger slot; null: the widget's own box.
 class AvatarFlightTarget extends StatelessWidget {
-  const AvatarFlightTarget({super.key, required this.child});
+  const AvatarFlightTarget(
+      {super.key,
+      required this.child,
+      this.place = PanelFlight.chat,
+      this.faceSize = 34,
+      this.tag});
+  final Widget child;
+  final String place;
+  final double? faceSize;
+
+  /// Which page's header this is (see [PanelFlight.flyHome]).
+  final String? tag;
+
+  @override
+  Widget build(BuildContext context) => _FlightSpot(
+      place: place, part: 'face', size: faceSize, tag: tag, child: child);
+}
+
+/// The same for the header's name.
+class NameFlightTarget extends StatelessWidget {
+  const NameFlightTarget(
+      {super.key, required this.child, this.place = PanelFlight.chat});
+  final Widget child;
+  final String place;
+
+  @override
+  Widget build(BuildContext context) =>
+      _FlightSpot(place: place, part: 'name', child: child);
+}
+
+class _FlightSpot extends StatelessWidget {
+  const _FlightSpot(
+      {required this.place,
+      required this.part,
+      required this.child,
+      this.size,
+      this.tag});
+  final String place, part;
+  final String? tag;
+  final double? size;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
+    return ValueListenableBuilder<String?>(
       valueListenable: PanelFlight.flying,
       child: child,
-      builder: (context, on, child) {
-        if (on) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box != null && box.hasSize && box.attached) {
-              final o = box.localToGlobal(Offset.zero);
-              // The photo itself sits centred in the slot.
-              PanelFlight._target = Rect.fromCenter(
+      builder: (context, f, child) {
+        final on = f == place;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize || !box.attached) return;
+          final o = box.localToGlobal(Offset.zero);
+          final sz = size;
+          final r = sz == null
+              ? o & box.size
+              : Rect.fromCenter(
                   center: o + box.size.center(Offset.zero),
-                  width: 34,
-                  height: 34);
-            }
-          });
-        }
+                  width: sz,
+                  height: sz);
+          PanelFlight._last['$place/$part'] = r;
+          PanelFlight._lastTag['$place/$part'] = tag;
+          if (on) PanelFlight._target['$place/$part'] = r;
+        });
         return Opacity(opacity: on ? 0 : 1, child: child);
       },
     );
   }
+}
+
+/// A list row's photo or name: hidden while the header's double flies home
+/// to it ([PanelFlight.flyHome] with the same [rowKey]).
+class FlightHome extends StatelessWidget {
+  const FlightHome({super.key, required this.rowKey, required this.child});
+  final String rowKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: PanelFlight.homing,
+        child: child,
+        builder: (context, k, child) =>
+            Opacity(opacity: k == rowKey ? 0 : 1, child: child),
+      );
 }

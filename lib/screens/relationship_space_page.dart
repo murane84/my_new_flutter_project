@@ -1868,7 +1868,11 @@ class _RelationshipSpacePageState extends State<RelationshipSpacePage> {
             : Padding(
                 key: const ValueKey('section'),
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-                child: _sectionScaffold(scheme),
+                // As a chat: the section shows in step with its card's icon
+                // and name gliding into its header, and fades away as they
+                // glide home.
+                child: FlightReveal(
+                    place: 'space', child: _sectionScaffold(scheme)),
               ),
       ),
     );

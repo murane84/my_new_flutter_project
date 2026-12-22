@@ -52,7 +52,14 @@ class ContactNames {
   /// (mobile only). Exposed so UI can gate contact-save affordances.
   static bool get isSupported => _mobile;
 
-  static String _digits(String s) => s.replaceAll(RegExp(r'[^0-9]'), '');
+  static final RegExp _nonDigit = RegExp(r'[^0-9]');
+  static final RegExp _notNumberish = RegExp(r'[^0-9+()\s-]');
+  static String _digits(String s) => s.replaceAll(_nonDigit, '');
+
+  // Every row, header and bubble asks for a name on each build: the answer
+  // for a number is kept until the names change (see [_realSaved]).
+  final Map<String, String?> _memo = {};
+  (int, int)? _memoAt;
 
   /// Build the number → saved-name map. By default this is SILENT: it only runs
   /// if contacts permission is ALREADY granted (so opening a chat never triggers
@@ -323,9 +330,28 @@ class ContactNames {
           '${userId ?? (of == null ? '' : (of['id'] ?? of['user_id'] ?? ''))}');
       if (id != null) ph = _phoneById[id] ?? '';
     }
-    if (ph.isEmpty || !hasRealName(ph)) return registered;
-    final saved = nameFor(ph)?.trim();
-    return (saved == null || saved.isEmpty) ? registered : saved;
+    if (ph.isEmpty) return registered;
+    return _realSaved(ph) ?? registered;
+  }
+
+  /// The real saved name for [phone] (as [displayName] shows it), or null —
+  /// worked out once per number until the names change.
+  String? _realSaved(String phone) {
+    final at = (revision.value, _byKey.length);
+    if (_memoAt != at) {
+      _memo.clear();
+      _memoAt = at;
+    }
+    if (_memo.containsKey(phone)) return _memo[phone];
+    String? out;
+    if (hasRealName(phone)) {
+      final saved = nameFor(phone)?.trim();
+      if (saved != null && saved.isNotEmpty) out = saved;
+    }
+    // (A miss is kept too: a phone-book check that finds the number bumps
+    // [revision], which empties this.)
+    _memo[phone] = out;
+    return out;
   }
 
   String? nameFor(String phone) {
@@ -383,6 +409,6 @@ class ContactNames {
       return false;
     }
     // The "name" has some letters/content beyond the number — treat as real.
-    return RegExp(r'[^0-9+()\s-]').hasMatch(n);
+    return _notNumberish.hasMatch(n);
   }
 }

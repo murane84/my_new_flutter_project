@@ -129,7 +129,8 @@ class _AvatarFlightState extends State<AvatarFlight> {
       child: IgnorePointer(
         child: FittedBox(
           fit: BoxFit.contain,
-          child: SizedBox.fromSize(size: box.size, child: widget.child),
+          child: SizedBox.fromSize(
+              size: box.size, child: _Plain(child: widget.child)),
         ),
       ),
     );
@@ -300,7 +301,7 @@ class PanelFlight {
       late final OverlayEntry entry;
       entry = OverlayEntry(
         builder: (_) => IgnorePointer(
-          child: TweenAnimationBuilder<double>(
+          child: _Plain(child: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
             duration: d,
             curve: curve,
@@ -347,7 +348,7 @@ class PanelFlight {
               ]);
             },
             child: w,
-          ),
+          )),
         ),
       );
       _entries.add(entry);
@@ -451,4 +452,17 @@ class FlightHome extends StatelessWidget {
         builder: (context, k, child) =>
             Opacity(opacity: k == rowKey ? 0 : 1, child: child),
       );
+}
+
+/// A double flies in the app's top layer, above any page — where text has
+/// no page style to inherit and Flutter's fallback draws it in another font
+/// with a yellow double underline (a flying name showed exactly that). This
+/// gives it the page's own text style, as the real name has.
+class _Plain extends StatelessWidget {
+  const _Plain({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Material(type: MaterialType.transparency, child: child);
 }

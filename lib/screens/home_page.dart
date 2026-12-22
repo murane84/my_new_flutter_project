@@ -6621,7 +6621,6 @@ class HomePageState extends rp.ConsumerState<HomePage>
       final walletGid = (g['id'] as num?)?.toInt();
       if (walletGid != null) OurWalletService.prefetchGroup(walletGid);
       final members = (g['members'] as List?) ?? const [];
-      final groupAvatar = _avatarFull(g['avatar_url']);
       return Row(
         children: [
           _PanelToggleBtn(
@@ -6859,19 +6858,9 @@ class HomePageState extends rp.ConsumerState<HomePage>
                 case 'wallet':
                   openGroupWallet(context, (g['id'] as num).toInt(),
                       groupTitle: (g['title'] ?? 'Group').toString(),
-                      face: CircleAvatar(
-                        radius: 17,
-                        backgroundColor: scheme.primaryContainer,
-                        backgroundImage: groupAvatar != null
-                            ? authNetworkImageProvider(groupAvatar,
-                                mediaAuthHeaders(groupAvatar),
-                                cacheSize: 102)
-                            : null,
-                        child: groupAvatar == null
-                            ? Icon(Icons.groups_rounded,
-                                color: scheme.onPrimaryContainer, size: 20)
-                            : null,
-                      ));
+                      // The header's own photo (pile of faces when none), so
+                      // what glides into the Diary is what was there.
+                      face: _groupFlyFace(g, 34));
                   break;
                 case 'wallpaper':
                   showChatWallpaperSheet(

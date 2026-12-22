@@ -208,6 +208,60 @@ class PanelFlight {
   static Rect? get headerFace => _last['$chat/face'];
   static Rect? get headerName => _last['$chat/name'];
 
+  // The page a flight lands on says it has drawn its content ([ready]).
+  static final Map<String, bool> _ready = {};
+  static final Map<String, Completer<void>> _readyWait = {};
+
+  /// Called by the page under [place]'s header once its first content is on
+  /// screen (a chat: its first messages drawn).
+  static void ready(String place) {
+    _ready[place] = true;
+    final w = _readyWait[place];
+    if (w != null && !w.isCompleted) w.complete();
+  }
+
+  /// Completes once no flight is on its way into [place] (at once if none):
+  /// a page holds heavy work (a big list's refresh) until its glide landed.
+  static Future<void> landed(String place) {
+    if (flying.value != place) return Future.value();
+    final done = Completer<void>();
+    void check() {
+      if (flying.value != place && !done.isCompleted) {
+        flying.removeListener(check);
+        done.complete();
+      }
+    }
+
+    flying.addListener(check);
+    // Never longer than a flight could take.
+    Timer(const Duration(milliseconds: 900), () {
+      flying.removeListener(check);
+      if (!done.isCompleted) done.complete();
+    });
+    return done.future;
+  }
+
+  static void _hold(List<(Rect, Widget, int)> parts, OverlayState overlay) {
+    for (final (r, w, i) in parts) {
+      final e = OverlayEntry(
+        builder: (_) => IgnorePointer(
+          child: _Plain(
+            child: Stack(children: [
+              Positioned.fromRect(
+                rect: r,
+                child: i == 0
+                    ? FittedBox(child: w)
+                    : Align(alignment: Alignment.centerLeft, child: w),
+              ),
+            ]),
+          ),
+        ),
+      );
+      _entries.add(e);
+      overlay.insert(e);
+    }
+  }
+
   static void _clear() {
     for (final e in _entries) {
       e.remove();
@@ -221,7 +275,10 @@ class PanelFlight {
   /// Fly [face] from [from] (global rect) to wherever [place]'s header
   /// reports — and [name] from [nameFrom] to its name, alongside.
   static Future<void> fly(BuildContext context, Rect from, Widget face,
-      {Rect? nameFrom, Widget? name, String place = chat}) async {
+      {Rect? nameFrom,
+      Widget? name,
+      String place = chat,
+      bool waitReady = false}) async {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || _still(context)) return;
     // Measured before waiting, so no context is used across the gap.
@@ -237,15 +294,39 @@ class PanelFlight {
     homing.value = null;
     _target.remove('$place/face');
     _target.remove('$place/name');
+    _ready.remove(place);
     flying.value = place;
+    final origin0 = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;
+    // Held where they were tapped while the page gets ready: on screen from
+    // the very first frame, so they never vanish and pop back.
+    _hold([
+      (from.shift(-origin0), face, 0),
+      if (nameFrom != null && name != null) (nameFrom.shift(-origin0), name, 1),
+    ], overlay);
     // The header is built on the next frame or two: wait for it to report.
     for (var i = 0; i < 4 && _target['$place/face'] == null; i++) {
       await SchedulerBinding.instance.endOfFrame;
     }
+    // A chat's first messages take a few heavy frames to lay out: the glide
+    // starts once they're drawn (or after a short wait at most), so it never
+    // stalls half-way while the page builds under it.
+    if (waitReady && gen == _gen && _target['$place/face'] != null) {
+      final w = _readyWait[place] ??= Completer<void>();
+      if (_ready[place] != true) {
+        await w.future.timeout(const Duration(milliseconds: 320),
+            onTimeout: () {});
+      }
+      _readyWait.remove(place);
+    }
+    if (gen != _gen) return; // a newer flight took over
+    _clear();
     final to = _target['$place/face'];
     final nameTo = _target['$place/name'];
     if (to == null) {
-      if (gen == _gen) flying.value = null;
+      if (gen == _gen) {
+        _clear();
+        flying.value = null;
+      }
       return;
     }
     final origin = ovBox?.localToGlobal(Offset.zero) ?? Offset.zero;

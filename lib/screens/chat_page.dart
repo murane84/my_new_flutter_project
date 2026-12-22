@@ -29,6 +29,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:video_player/video_player.dart';
 import '../widgets/arrive_in.dart';
+import '../widgets/avatar_flight.dart' show PanelFlight;
 import '../widgets/quick_double_tap.dart';
 import '../widgets/glimpse_video.dart';
 import '../widgets/spin_clock.dart';
@@ -1497,6 +1498,10 @@ class _ChatPageState extends State<ChatPage>
     // same message the badge / peek / notification showed, on the first frame.
     _mergeLiveInbox();
     if (mounted && _isLoading) setState(() => _isLoading = false);
+    // Its first messages are on screen once this frame is drawn: the photo
+    // and name waiting at the list can glide up now (PanelFlight.fly).
+    SchedulerBinding.instance.endOfFrame
+        .then((_) => PanelFlight.ready(PanelFlight.chat));
     // The "N new messages" divider can go up now too (re-checked after fetch).
     _placeUnreadDivider();
     _syncUploads(); // re-attach any media upload still running for this chat
@@ -1570,6 +1575,9 @@ class _ChatPageState extends State<ChatPage>
           ? msgs.any((m) => m['sender_id'].toString() != _myId)
           : msgs.any((m) =>
               m['receiver_id'].toString() == _myId && m['is_read'] == false);
+      // Not while this chat's photo is still gliding in: a big merge and
+      // relayout mid-glide made it stutter. It waits for the landing.
+      await PanelFlight.landed(PanelFlight.chat);
       if (!mounted) return;
       // Paint first; the read receipt follows (it used to hold the bubbles
       // back for a whole extra round-trip).

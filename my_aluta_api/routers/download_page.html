@@ -298,13 +298,6 @@ background:linear-gradient(#ff3a60,var(--accent) 55%,#a00024)}
   <h1 class="rise d1" data-i18n="h1">Your people, <em>close</em>.</h1>
   <p class="lead rise d2" data-i18n="lead">A private place for the few who matter — your words, your music and your moments.</p>
   <p class="manifesto rise d2" data-i18n="mani">The world taught us to collect people. Followers. Likes. Strangers. Ozily is for the few who matter. Here, nobody reaches you unless you have chosen each other. Your words are yours — not even we can read them. Hear the same song at the same second, across the city. Keep the moments that are only yours. Made in Dar es Salaam, built for the world. <b>Ozily. Your people, close.</b></p>
-  <div class="promo rise d2">
-    <video controls playsinline preload="none" poster="/download/ozily-ad-poster.jpg"
-      src="/download/ozily-ad.mp4" aria-label="Ozily in 60 seconds"></video>
-    <div><b data-i18n="ad_t">Ozily in 60 seconds</b>
-      <span data-i18n="ad_s">Chats and calls, Listen Together, Our Space, Glow and the Wallet Diary, all in one minute.</span>
-      <small data-i18n="ad_n">Tap to watch · about 2.5 MB</small></div>
-  </div>
 </section>
 <aside class="side rise d2" id="get">
   {{AND_CARD}}
@@ -321,6 +314,15 @@ background:linear-gradient(#ff3a60,var(--accent) 55%,#a00024)}
   {{QR}}
 </aside>
 <section class="extra">
+  <!-- After the download cards on a phone (the button stays near the top);
+       under the welcome words on a computer. -->
+  <div class="promo rise d3">
+    <video controls playsinline preload="none" poster="/download/ozily-ad-poster.jpg"
+      src="/download/ozily-ad.mp4" aria-label="Ozily in 60 seconds"></video>
+    <div><b data-i18n="ad_t">Ozily in 60 seconds</b>
+      <span data-i18n="ad_s">Chats and calls, Listen Together, Our Space, Glow and the Wallet Diary, all in one minute.</span>
+      <small data-i18n="ad_n">Tap to watch · about 2.5 MB</small></div>
+  </div>
   {{WIN_TILE}}
   {{AND_TILE}}
   <div class="feats rise d3">

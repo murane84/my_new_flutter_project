@@ -47,10 +47,24 @@ class AppConfig {
 
   // ── Public API ────────────────────────────────────────────────────────────
 
+  /// On the web, the address the page itself was opened at, when it is one
+  /// of ours (aluta.ozilane.com, ozily.ozilane.com, Railway's own): the app
+  /// then talks to the server on its own origin, whichever name was typed.
+  static String get _origin {
+    if (kIsWeb) {
+      final h = Uri.base.host;
+      if (Uri.base.scheme == 'https' &&
+          (h.endsWith('.ozilane.com') || h.endsWith('.up.railway.app'))) {
+        return Uri.base.origin;
+      }
+    }
+    return _prodUrl;
+  }
+
   static Future<String> get baseUrl async {
     // Web (and any release build) always talks to the production server on the
     // same origin — there is no LAN to scan in a browser.
-    if (kIsWeb || _toProd) return _prodUrl;
+    if (kIsWeb || _toProd) return _origin;
     return 'http://${await _resolveIp()}:$port';
   }
 
@@ -58,7 +72,7 @@ class AppConfig {
     if (kIsWeb || _toProd) {
       // Derive the WebSocket URL from the production URL so there is a single
       // source of truth: https:// -> wss://, http:// -> ws://
-      return _prodUrl
+      return _origin
           .replaceFirst('https://', 'wss://')
           .replaceFirst('http://', 'ws://');
     }

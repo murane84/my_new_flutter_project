@@ -326,6 +326,32 @@ def download_apk():
     return _serve("android")
 
 
+# The short film on the download page (Ozily in 60 seconds) and its still.
+# Shipped with the server (assets/promo), not with a release; the browser
+# fetches it only when someone taps play (preload="none" on the page).
+_PROMO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "assets", "promo")
+
+
+def _promo(name: str, mime: str):
+    path = os.path.join(_PROMO, name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Not here")
+    resp = FileResponse(path, media_type=mime)
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@router.get("/download/ozily-ad.mp4", include_in_schema=False)
+def promo_video():
+    return _promo("ozily-ad.mp4", "video/mp4")
+
+
+@router.get("/download/ozily-ad-poster.jpg", include_in_schema=False)
+def promo_poster():
+    return _promo("ozily-ad-poster.jpg", "image/jpeg")
+
+
 @router.get("/download/aluta-universal.apk", include_in_schema=False)
 def download_universal():
     return _serve("android-universal")

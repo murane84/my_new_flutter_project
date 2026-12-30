@@ -519,7 +519,7 @@ def download_page(request: Request):
         new = (f'<div class="new"><h3 data-i18n="new">What’s new</h3>'
                f'{story_html}<ul>{notes}</ul></div>'
                if (notes or story_html) else "")
-        and_card = f"""<div class="card" id="c-and">
+        and_card = f"""<div class="card" id="c-and" data-ver="{e(str(a.get('version', '')))}" data-build="{e(str(a.get('build', '')))}">
     <div class="app"><img src="/icons/Icon-192.png" alt="">
       <div><h2>Ozily for Android</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
     {_facts(a, 'Android', 'f_and_min', '7.0 and above')}
@@ -542,7 +542,7 @@ def download_page(request: Request):
         wn = _notes_li(w.get("notes"))
         win_new = (f'<div class="new"><h3 data-i18n="new">What’s new</h3><ul>{wn}</ul></div>'
                    if wn else "")
-        win_card = f"""<div class="card" id="c-win">
+        win_card = f"""<div class="card" id="c-win" data-ver="{e(str(w.get('version', '')))}" data-build="{e(str(w.get('build', '')))}">
     <div class="app"><span class="winic">{_WINDOWS_SVG}</span>
       <div><h2>Ozily for Windows</h2><p data-i18n="free">Free · no ads in the way</p></div></div>
     {_facts(w, 'Windows', 'f_win_min', '10 and 11')}
